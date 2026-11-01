@@ -23,6 +23,7 @@ import {
   StreakProtectionState,
   StreakStatusInfo,
   StreakRecoveryRecord,
+  StreakTargetMilestone,
   WeeklyReviewSummary,
   WeeklyReviewInsight,
   AICoachInputData,
@@ -896,17 +897,47 @@ class StorageService {
   public saveHabit(habitData: Omit<Habit, 'id' | 'createdAt'> & { id?: string }): Habit {
     const habits = this.getHabits();
     const now = new Date().toISOString();
+    const todayIST = getCurrentIST().dateStr;
 
     if (habitData.id) {
       const index = habits.findIndex((h) => h.id === habitData.id);
       if (index !== -1) {
+        const wasActive = habits[index].active;
+        const willBeActive = habitData.active !== undefined ? habitData.active : habits[index].active;
+        let endDate = habitData.endDate !== undefined ? habitData.endDate : habits[index].endDate;
+
+        if (wasActive && !willBeActive && !endDate) {
+          endDate = todayIST;
+        } else if (!wasActive && willBeActive) {
+          endDate = null;
+        }
+
         const updated: Habit = {
           ...habits[index],
           ...habitData,
           id: habitData.id,
+          endDate,
+          updatedAt: now,
         };
         habits[index] = updated;
         localStorage.setItem(STORAGE_KEYS.HABITS, JSON.stringify(habits));
+
+        // If stopped, prune ONLY future daily priorities (> todayIST)
+        if (wasActive && !willBeActive) {
+          const allPriorities = this.getAllDailyPriorities();
+          let priorityChanged = false;
+          const habitItemId = `h_item_${updated.id}`;
+          for (const date in allPriorities) {
+            if (date > todayIST && (allPriorities[date]?.includes(habitItemId) || allPriorities[date]?.includes(updated.id))) {
+              allPriorities[date] = allPriorities[date].filter((id) => id !== habitItemId && id !== updated.id);
+              priorityChanged = true;
+            }
+          }
+          if (priorityChanged) {
+            localStorage.setItem(STORAGE_KEYS.DAILY_PRIORITIES, JSON.stringify(allPriorities));
+          }
+        }
+
         this.syncWithServer();
         return updated;
       }
@@ -917,8 +948,10 @@ class StorageService {
     const newHabit: Habit = {
       ...habitData,
       userId: resolvedUserId,
-      id: `habit_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`,
+      id: habitData.id || `habit_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`,
       createdAt: now,
+      endDate: habitData.endDate || null,
+      updatedAt: now,
     };
     habits.push(newHabit);
     localStorage.setItem(STORAGE_KEYS.HABITS, JSON.stringify(habits));
@@ -926,21 +959,37 @@ class StorageService {
     return newHabit;
   }
 
-  public toggleHabitActive(habitId: string): Habit | null {
+  public toggleHabitActive(habitId: string, effectiveDate?: string): Habit | null {
     const habits = this.getHabits();
     const index = habits.findIndex((h) => h.id === habitId);
     if (index === -1) return null;
 
-    habits[index].active = !habits[index].active;
+    const todayIST = getCurrentIST().dateStr;
+    const targetDate = effectiveDate || todayIST;
+    const willBeActive = !habits[index].active;
+
+    habits[index].active = willBeActive;
+    if (!willBeActive) {
+      // Stopping habit on targetDate:
+      // Preserves history for past dates and historical completions.
+      // Future dates (> targetDate) will have NO tasks added.
+      habits[index].endDate = targetDate;
+    } else {
+      // Reactivating habit: clear the stop date so active tasks resume
+      habits[index].endDate = null;
+    }
+
+    habits[index].updatedAt = new Date().toISOString();
     localStorage.setItem(STORAGE_KEYS.HABITS, JSON.stringify(habits));
 
-    // If deactivated, prune from all daily priorities
-    if (!habits[index].active) {
+    // When stopping a habit, ONLY prune it from future daily priorities (> targetDate).
+    // NEVER prune from past daily priorities (<= targetDate)!
+    if (!willBeActive) {
       const allPriorities = this.getAllDailyPriorities();
       let priorityChanged = false;
       const habitItemId = `h_item_${habitId}`;
       for (const date in allPriorities) {
-        if (allPriorities[date]?.includes(habitItemId) || allPriorities[date]?.includes(habitId)) {
+        if (date > targetDate && (allPriorities[date]?.includes(habitItemId) || allPriorities[date]?.includes(habitId))) {
           allPriorities[date] = allPriorities[date].filter((id) => id !== habitItemId && id !== habitId);
           priorityChanged = true;
         }
@@ -950,8 +999,72 @@ class StorageService {
       }
     }
 
-    this.syncWithServer();
+    authenticatedFetch(`/api/habits/${habitId}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ active: willBeActive, endDate: habits[index].endDate }),
+    }).catch(() => {});
+
+    this.syncWithServer(true);
     return habits[index];
+  }
+
+  /**
+   * Retrieves all habits applicable for a specific date:
+   * 1. If a habit was completed on dateStr, it is ALWAYS included (historical done habits are never removed).
+   * 2. If dateStr < habit.startDate, it is excluded (unless completed, handled in 1).
+   * 3. If habit is currently active:
+   *    - Included unless it has a future endDate and dateStr > endDate.
+   * 4. If habit is inactive / stopped:
+   *    - If dateStr < stopDate, it was active during this historical period, so it remains in history.
+   *    - If dateStr >= stopDate and not completed, no task is added (no future tasks for stopped habits).
+   */
+  public getHabitsForDate(dateStr: string): Habit[] {
+    const habits = this.getHabits();
+    const completions = this.getHabitCompletions().filter((c) => c.date === dateStr && c.completed);
+    const completedHabitIdSet = new Set(completions.map((c) => c.habitId));
+    const todayIST = getCurrentIST().dateStr;
+
+    return habits.filter((h) => {
+      // 1. If completed on this date, ALWAYS include to preserve historical record
+      if (completedHabitIdSet.has(h.id)) {
+        return true;
+      }
+
+      // 2. Habit cannot generate tasks before its start date
+      if (h.startDate && dateStr < h.startDate) {
+        return false;
+      }
+
+      // 3. If currently active:
+      if (h.active) {
+        if (h.endDate && dateStr > h.endDate) {
+          return false;
+        }
+        return true;
+      }
+
+      // 4. If stopped / deactivated:
+      let stopDate = h.endDate;
+      if (!stopDate) {
+        const habitComps = this.getHabitCompletions().filter((c) => c.habitId === h.id && c.completed);
+        if (habitComps.length > 0) {
+          const compDates = habitComps.map((c) => c.date).sort();
+          stopDate = compDates[compDates.length - 1];
+        } else {
+          stopDate = h.createdAt ? h.createdAt.split('T')[0] : todayIST;
+        }
+      }
+
+      // If viewing a past date strictly before the stop date:
+      // Habit was active during that timeframe
+      if (dateStr < stopDate) {
+        return true;
+      }
+
+      // On or after the stop date: habit is stopped and not completed, so NO future task is added
+      return false;
+    });
   }
 
   public deleteHabit(habitId: string): boolean {
@@ -1048,6 +1161,52 @@ class StorageService {
     }).catch(() => {});
     this.syncWithServer(true);
     return !wasCompleted;
+  }
+
+  /**
+   * Calculates consecutive active days and total completed days for a specific habit.
+   */
+  public getHabitStreak(habitId: string, asOfDate?: string): { currentStreak: number; totalCompletedDays: number } {
+    const todayIST = asOfDate || getCurrentIST().dateStr;
+    const completions = this.getHabitCompletions().filter((c) => c.habitId === habitId && c.completed);
+    const dateSet = new Set(completions.map((c) => c.date));
+    const totalCompletedDays = dateSet.size;
+
+    let currentStreak = 0;
+    const checkDate = parseDateKey(todayIST);
+
+    if (dateSet.has(todayIST)) {
+      currentStreak++;
+      checkDate.setDate(checkDate.getDate() - 1);
+      while (true) {
+        const dKey = formatDateKey(checkDate);
+        if (dateSet.has(dKey)) {
+          currentStreak++;
+          checkDate.setDate(checkDate.getDate() - 1);
+        } else {
+          break;
+        }
+      }
+    } else {
+      // Check if yesterday was completed
+      checkDate.setDate(checkDate.getDate() - 1);
+      const yesterdayKey = formatDateKey(checkDate);
+      if (dateSet.has(yesterdayKey)) {
+        currentStreak++;
+        checkDate.setDate(checkDate.getDate() - 1);
+        while (true) {
+          const dKey = formatDateKey(checkDate);
+          if (dateSet.has(dKey)) {
+            currentStreak++;
+            checkDate.setDate(checkDate.getDate() - 1);
+          } else {
+            break;
+          }
+        }
+      }
+    }
+
+    return { currentStreak, totalCompletedDays };
   }
 
   // --- DAILY TOP 3 PRIORITIES API ---
@@ -1180,7 +1339,7 @@ class StorageService {
       return compDate === dateStr && !scheduledTaskIds.has(t.id);
     });
 
-    const habits = this.getHabits().filter((h) => h.active && h.startDate <= dateStr);
+    const habits = this.getHabitsForDate(dateStr);
 
     const valid = new Set<string>();
     for (const t of scheduledTasks) valid.add(t.id);
@@ -1444,7 +1603,7 @@ class StorageService {
       return compDate === dateStr && !scheduledTaskIds.has(t.id);
     });
 
-    const habits = this.getHabits().filter((h) => h.active && h.startDate <= dateStr);
+    const habits = this.getHabitsForDate(dateStr);
     const completions = this.getHabitCompletions().filter((c) => c.date === dateStr && c.completed);
     const completedHabitIdSet = new Set(completions.map((c) => c.habitId));
     const priorityIds = this.getDailyPriorities(dateStr);
@@ -1669,35 +1828,73 @@ class StorageService {
     const frozenSet = new Set(streakState.frozenDates);
     const recoveredSet = new Set(streakState.recoveredDates);
 
-    // Current Streak calculation
+    // Current Streak calculation with 1-day miss grace period:
+    // - 1 missed day (yesterday) does NOT break the streak (danger grace period)
+    // - 2 consecutive missed days breaks the streak and resets to 0
+    const yesterdayDate = new Date(todayObj);
+    yesterdayDate.setDate(yesterdayDate.getDate() - 1);
+    const yesterdayStr = formatDateKey(yesterdayDate);
+    const yesterdayActive = activeDateSet.has(yesterdayStr) || frozenSet.has(yesterdayStr) || recoveredSet.has(yesterdayStr);
+
+    const dayBeforeYesterdayDate = new Date(yesterdayDate);
+    dayBeforeYesterdayDate.setDate(dayBeforeYesterdayDate.getDate() - 1);
+    const dayBeforeYesterdayStr = formatDateKey(dayBeforeYesterdayDate);
+    const dayBeforeYesterdayActive = activeDateSet.has(dayBeforeYesterdayStr) || frozenSet.has(dayBeforeYesterdayStr) || recoveredSet.has(dayBeforeYesterdayStr);
+
     let currentStreak = 0;
-    const checkDate = new Date(todayObj);
     const todayActive = activeDateSet.has(todayStr);
 
     if (todayActive) {
       currentStreak++;
-      checkDate.setDate(checkDate.getDate() - 1);
-    } else {
-      // If today is not completed yet, check if streak from yesterday is still alive
-      checkDate.setDate(checkDate.getDate() - 1);
-    }
-
-    // Traverse backwards:
-    // - Active days add +1 to streak
-    // - Recovered days add +1 to streak (earned via recovery challenge)
-    // - Frozen days protect continuity, but do NOT increment count (anti-inflation safeguard)
-    while (true) {
-      const dKey = formatDateKey(checkDate);
-      if (activeDateSet.has(dKey)) {
-        currentStreak++;
-      } else if (recoveredSet.has(dKey)) {
-        currentStreak++;
-      } else if (frozenSet.has(dKey)) {
-        // Protected by streak freeze: preserves streak without inflating count
-      } else {
-        break;
+      const checkDate = new Date(yesterdayDate);
+      let allowedGraceGap = true;
+      while (true) {
+        const dKey = formatDateKey(checkDate);
+        if (activeDateSet.has(dKey) || recoveredSet.has(dKey)) {
+          currentStreak++;
+        } else if (frozenSet.has(dKey)) {
+          // Protected by streak freeze
+        } else if (allowedGraceGap) {
+          // 1-Day Miss Grace Period: allows bridging 1 missed day when today is active
+          allowedGraceGap = false;
+        } else {
+          break;
+        }
+        checkDate.setDate(checkDate.getDate() - 1);
       }
-      checkDate.setDate(checkDate.getDate() - 1);
+    } else {
+      if (yesterdayActive) {
+        // Yesterday active: streak continues intact
+        const checkDate = new Date(yesterdayDate);
+        while (true) {
+          const dKey = formatDateKey(checkDate);
+          if (activeDateSet.has(dKey) || recoveredSet.has(dKey)) {
+            currentStreak++;
+          } else if (frozenSet.has(dKey)) {
+            // Protected
+          } else {
+            break;
+          }
+          checkDate.setDate(checkDate.getDate() - 1);
+        }
+      } else if (dayBeforeYesterdayActive) {
+        // 1-Day Miss Grace Period: preserve streak from day before yesterday!
+        const checkDate = new Date(dayBeforeYesterdayDate);
+        while (true) {
+          const dKey = formatDateKey(checkDate);
+          if (activeDateSet.has(dKey) || recoveredSet.has(dKey)) {
+            currentStreak++;
+          } else if (frozenSet.has(dKey)) {
+            // Protected
+          } else {
+            break;
+          }
+          checkDate.setDate(checkDate.getDate() - 1);
+        }
+      } else {
+        // 2 consecutive days missed: streak breaks and starts from zero
+        currentStreak = 0;
+      }
     }
 
     // Longest Streak calculation
@@ -1778,6 +1975,13 @@ class StorageService {
       mostConsistentHabit,
       streakStatus,
     };
+  }
+
+  // --- STREAK TARGET MILESTONES (7, 15, 30 DAYS) ---
+
+  public getStreakTargetMilestones(todayStr: string = getCurrentIST().dateStr): StreakTargetMilestone[] {
+    const stats = this.calculateStats(todayStr);
+    return buildStreakTargetMilestones(stats.currentStreak, stats.longestStreak);
   }
 
   // --- STREAK PROTECTION & RECOVERY ENGINE ---
@@ -1907,38 +2111,111 @@ class StorageService {
     const isTodayActive = activeDateSet.has(todayStr);
     const isTodayFrozen = streakState.activeFreezeDate === todayStr || streakState.frozenDates.includes(todayStr);
 
+    // Consecutive missed days & 1-day grace period detection
+    const yesterdayDate = parseDateKey(todayStr);
+    yesterdayDate.setDate(yesterdayDate.getDate() - 1);
+    const yesterdayStr = formatDateKey(yesterdayDate);
+    const isYesterdayActive = activeDateSet.has(yesterdayStr);
+    const isYesterdayFrozen = streakState.frozenDates.includes(yesterdayStr);
+    const isYesterdayRecovered = streakState.recoveredDates.includes(yesterdayStr);
+    const wasYesterdayCompleted = isYesterdayActive || isYesterdayFrozen || isYesterdayRecovered;
+
+    const dayBeforeYesterdayDate = new Date(yesterdayDate);
+    dayBeforeYesterdayDate.setDate(dayBeforeYesterdayDate.getDate() - 1);
+    const dayBeforeYesterdayStr = formatDateKey(dayBeforeYesterdayDate);
+    const isDayBeforeYesterdayActive = activeDateSet.has(dayBeforeYesterdayStr);
+    const isDayBeforeYesterdayFrozen = streakState.frozenDates.includes(dayBeforeYesterdayStr);
+    const isDayBeforeYesterdayRecovered = streakState.recoveredDates.includes(dayBeforeYesterdayStr);
+    const wasDayBeforeYesterdayCompleted = isDayBeforeYesterdayActive || isDayBeforeYesterdayFrozen || isDayBeforeYesterdayRecovered;
+
     let currentStreak = passedCurrentStreak;
     let longestStreak = passedLongestStreak;
+    let consecutiveMissedDays = 0;
+    let isInGracePeriod = false;
 
     if (currentStreak === undefined || longestStreak === undefined) {
       let streak = 0;
-      const checkDate = parseDateKey(todayStr);
       if (isTodayActive) {
         streak++;
-        checkDate.setDate(checkDate.getDate() - 1);
-      } else {
-        checkDate.setDate(checkDate.getDate() - 1);
-      }
-      while (true) {
-        const dKey = formatDateKey(checkDate);
-        if (activeDateSet.has(dKey) || streakState.recoveredDates.includes(dKey)) {
-          streak++;
-        } else if (streakState.frozenDates.includes(dKey)) {
-          // Protected
-        } else {
-          break;
+        const checkDate = new Date(yesterdayDate);
+        let allowedGraceGap = true;
+        while (true) {
+          const dKey = formatDateKey(checkDate);
+          if (activeDateSet.has(dKey) || streakState.recoveredDates.includes(dKey)) {
+            streak++;
+          } else if (streakState.frozenDates.includes(dKey)) {
+            // Protected by freeze
+          } else if (allowedGraceGap) {
+            // 1-Day Miss Grace Period: allows bridging 1 missed day when today is active
+            allowedGraceGap = false;
+          } else {
+            break;
+          }
+          checkDate.setDate(checkDate.getDate() - 1);
         }
-        checkDate.setDate(checkDate.getDate() - 1);
+      } else {
+        if (wasYesterdayCompleted) {
+          consecutiveMissedDays = 0;
+          const checkDate = new Date(yesterdayDate);
+          while (true) {
+            const dKey = formatDateKey(checkDate);
+            if (activeDateSet.has(dKey) || streakState.recoveredDates.includes(dKey)) {
+              streak++;
+            } else if (streakState.frozenDates.includes(dKey)) {
+              // Protected
+            } else {
+              break;
+            }
+            checkDate.setDate(checkDate.getDate() - 1);
+          }
+        } else if (wasDayBeforeYesterdayCompleted) {
+          // 1-Day Miss Grace Period: preserve streak from day before yesterday!
+          consecutiveMissedDays = 1;
+          isInGracePeriod = true;
+          const checkDate = new Date(dayBeforeYesterdayDate);
+          while (true) {
+            const dKey = formatDateKey(checkDate);
+            if (activeDateSet.has(dKey) || streakState.recoveredDates.includes(dKey)) {
+              streak++;
+            } else if (streakState.frozenDates.includes(dKey)) {
+              // Protected
+            } else {
+              break;
+            }
+            checkDate.setDate(checkDate.getDate() - 1);
+          }
+        } else {
+          // 2 consecutive days missed: streak breaks and starts from zero
+          consecutiveMissedDays = 2;
+          streak = 0;
+          isInGracePeriod = false;
+        }
       }
       currentStreak = streak;
       longestStreak = streak;
+    } else {
+      if (!isTodayActive && !isTodayFrozen) {
+        if (!wasYesterdayCompleted && wasDayBeforeYesterdayCompleted && currentStreak > 0) {
+          consecutiveMissedDays = 1;
+          isInGracePeriod = true;
+        } else if (!wasYesterdayCompleted && !wasDayBeforeYesterdayCompleted) {
+          consecutiveMissedDays = 2;
+        }
+      }
     }
 
-    // Streak is at risk if there is an existing streak from yesterday (or active), but 0 items done today and not frozen
-    const isAtRisk = !isTodayActive && !isTodayFrozen && currentStreak > 0;
+    // Streak is at risk if active from yesterday, but today has 0 items and is not frozen
+    const isAtRisk = !isTodayActive && !isTodayFrozen && currentStreak > 0 && !isInGracePeriod;
+    const isInDanger = isInGracePeriod || isAtRisk;
 
+    let dangerMessage: string | undefined;
     let riskMessage = '';
-    if (isAtRisk) {
+
+    if (isInGracePeriod) {
+      dangerMessage = `⚠️ STREAK ENDS TOMORROW! You missed tasks yesterday. Your ${currentStreak}-day streak is in the 1-day grace period. Complete at least 1 task today before 23:59 IST or your streak permanently resets to 0 tomorrow!`;
+      riskMessage = `⚠️ CRITICAL STREAK DANGER: Your streak will end tomorrow! Complete a task today to save your ${currentStreak}-day streak from resetting to 0.`;
+    } else if (isAtRisk) {
+      dangerMessage = `🔥 Today's streak is pending! Complete a task before midnight IST to extend your ${currentStreak}-day streak.`;
       riskMessage = "Today's streak is at risk. Complete a task or habit before midnight to keep it alive, or equip a Streak Freeze.";
     } else if (isTodayFrozen) {
       riskMessage = "Today's streak is protected by a Streak Freeze. Your streak won't break even if no tasks are finished today.";
@@ -1948,18 +2225,16 @@ class StorageService {
       riskMessage = "Complete your first task today to start a new streak!";
     }
 
-    // Broken streak & recovery detection
-    const yesterdayStr = addDaysToDateKey(todayStr, -1);
-    const isYesterdayActive = activeDateSet.has(yesterdayStr);
-    const isYesterdayFrozen = streakState.frozenDates.includes(yesterdayStr);
-    const isYesterdayRecovered = streakState.recoveredDates.includes(yesterdayStr);
+    // Target Milestones (7, 15, 30 Days)
+    const targets = buildStreakTargetMilestones(currentStreak, longestStreak);
+    const completedTargetsCount = targets.filter((t) => t.isCompleted).length;
 
+    // Broken streak & recovery detection (when >= 2 days missed)
     let isBrokenStreakDetected = false;
     let brokenStreakDays = 0;
     let missedDateToRecover: string | null = null;
 
-    // If yesterday was NOT active, NOT frozen, and NOT recovered, yesterday was missed!
-    if (!isYesterdayActive && !isYesterdayFrozen && !isYesterdayRecovered) {
+    if (consecutiveMissedDays >= 2) {
       // Calculate what streak existed ending on 2 days ago (day before yesterday)
       const dayBeforeYesterdayStr = addDaysToDateKey(todayStr, -2);
       let priorCount = 0;
@@ -2029,6 +2304,13 @@ class StorageService {
       availableFreezes: streakState.availableFreezes,
       maxFreezes: streakState.maxFreezes,
       activeFreezeDate: streakState.activeFreezeDate,
+      isInDanger,
+      isInGracePeriod,
+      dangerMessage,
+      graceExpiresDate: addDaysToDateKey(todayStr, 1),
+      consecutiveMissedDays,
+      targets,
+      completedTargetsCount,
       canRecover,
       isBrokenStreakDetected,
       brokenStreakDays,
@@ -4083,6 +4365,96 @@ class StorageService {
     localStorage.removeItem(STORAGE_KEYS.SPACED_REVISIONS);
     seedInitialData();
   }
+}
+
+export function buildStreakTargetMilestones(currentStreak: number, longestStreak: number): StreakTargetMilestone[] {
+  const effectiveStreak = Math.max(currentStreak, 0);
+  const targetsDef: Array<{
+    id: string;
+    targetDays: number;
+    title: string;
+    badgeName: string;
+    badgeIcon: string;
+    tier: 'bronze' | 'silver' | 'gold';
+    rewardText: string;
+    description: string;
+  }> = [
+    {
+      id: 'target_7',
+      targetDays: 7,
+      title: '7-Day Foundation',
+      badgeName: 'Week Warrior',
+      badgeIcon: '🔥',
+      tier: 'bronze',
+      rewardText: '+1 Free Streak Freeze Banked',
+      description: 'Establish momentum with 7 consecutive active days of unbroken focus.',
+    },
+    {
+      id: 'target_15',
+      targetDays: 15,
+      title: '15-Day Iron Will',
+      badgeName: 'Fortnight Champion',
+      badgeIcon: '⚡',
+      tier: 'silver',
+      rewardText: 'Silver Flame Badge & Shield',
+      description: 'Cement daily habits into automatic second nature and build real discipline.',
+    },
+    {
+      id: 'target_30',
+      targetDays: 30,
+      title: '30-Day Master Habit',
+      badgeName: 'Monthly Legend',
+      badgeIcon: '👑',
+      tier: 'gold',
+      rewardText: 'Gold Master Trophy & Grand Celebration',
+      description: 'A complete month of unrelenting daily consistency. Top 1% achievement.',
+    },
+  ];
+
+  return targetsDef.map((def) => {
+    const isCompleted = effectiveStreak >= def.targetDays || longestStreak >= def.targetDays;
+    const progressDays = Math.min(effectiveStreak, def.targetDays);
+    const progressPercent = Math.min(100, Math.round((progressDays / def.targetDays) * 100));
+    const daysRemaining = Math.max(0, def.targetDays - effectiveStreak);
+
+    return {
+      ...def,
+      isCompleted,
+      progressDays,
+      progressPercent,
+      daysRemaining,
+    };
+  });
+}
+
+export function detectHabitTargetReached(
+  prevStats: { currentStreak: number; totalCompletedDays: number },
+  newStats: { currentStreak: number; totalCompletedDays: number },
+  habitTargetStr?: string
+): 7 | 15 | 30 | null {
+  const targets: Array<7 | 15 | 30> = [30, 15, 7];
+
+  for (const t of targets) {
+    // 1. Streak reached target (e.g. from 6 to 7, 14 to 15, 29 to 30)
+    const streakReached = prevStats.currentStreak < t && newStats.currentStreak >= t;
+    // 2. Total completed days reached target
+    const totalReached = prevStats.totalCompletedDays < t && newStats.totalCompletedDays >= t;
+
+    // 3. Explicit habit target match
+    let explicitReached = false;
+    if (habitTargetStr) {
+      const match = habitTargetStr.match(/(\d+)/);
+      if (match && parseInt(match[1], 10) === t) {
+        if (streakReached || totalReached) explicitReached = true;
+      }
+    }
+
+    if (streakReached || totalReached || explicitReached) {
+      return t;
+    }
+  }
+
+  return null;
 }
 
 export const storageService = new StorageService();

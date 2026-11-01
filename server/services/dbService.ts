@@ -18,6 +18,8 @@ export interface DbUserAuth {
   passwordHash: string;
   role: 'user' | 'admin';
   createdAt: string;
+  isDeactivated?: boolean;
+  deactivatedAt?: string | null;
 }
 
 interface DatabaseSchema {
@@ -855,6 +857,74 @@ export class DbService {
       this.data.users.push(user);
     }
     this.persistData();
+  }
+
+  /**
+   * Multi-user: update user display name
+   */
+  public updateUserName(id: string, name: string): boolean {
+    this.reloadIfDiskExists();
+    if (!this.data.users) return false;
+    const idx = this.data.users.findIndex((u) => u.id === id);
+    if (idx >= 0) {
+      this.data.users[idx].name = name.trim();
+      this.persistData();
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * Multi-user: deactivate user account
+   */
+  public deactivateUserById(id: string): boolean {
+    this.reloadIfDiskExists();
+    if (!this.data.users) return false;
+    const idx = this.data.users.findIndex((u) => u.id === id);
+    if (idx >= 0) {
+      this.data.users[idx].isDeactivated = true;
+      this.data.users[idx].deactivatedAt = new Date().toISOString();
+      this.persistData();
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * Multi-user: permanently delete user and associated user records
+   */
+  public deleteUserById(id: string): boolean {
+    this.reloadIfDiskExists();
+    if (!this.data.users) return false;
+    const prevCount = this.data.users.length;
+    this.data.users = this.data.users.filter((u) => u.id !== id);
+    if (this.data.users.length === prevCount) return false;
+
+    // Prune all user-owned data
+    if (this.data.tasks) {
+      this.data.tasks = this.data.tasks.filter((t) => t.userId !== id);
+    }
+    if (this.data.habits) {
+      this.data.habits = this.data.habits.filter((h) => h.userId !== id);
+    }
+    if (this.data.habitCompletions) {
+      this.data.habitCompletions = this.data.habitCompletions.filter((c) => c.userId !== id);
+    }
+    if (this.data.taskCompletions) {
+      this.data.taskCompletions = this.data.taskCompletions.filter((c) => c.userId !== id);
+    }
+    if (this.data.categories) {
+      this.data.categories = this.data.categories.filter((c) => c.userId !== id);
+    }
+    if (this.data.dailyPrioritiesByUser) {
+      delete this.data.dailyPrioritiesByUser[id];
+    }
+    if (this.data.dailyNotesByUser) {
+      delete this.data.dailyNotesByUser[id];
+    }
+
+    this.persistData();
+    return true;
   }
 
   /**

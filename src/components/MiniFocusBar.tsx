@@ -1,5 +1,5 @@
 import React from 'react';
-import { Play, Pause, Maximize2, CheckCircle2, Sparkles } from 'lucide-react';
+import { Play, Pause, Maximize2, CheckCircle2 } from 'lucide-react';
 import { ActiveFocusTimerState } from '../types';
 
 interface MiniFocusBarProps {
@@ -31,22 +31,24 @@ export const MiniFocusBar: React.FC<MiniFocusBarProps> = ({
   };
 
   const isRunning = timerState.status === 'running';
+  const handleOpen = onOpenFocusModal || onOpenZenMode;
 
   return (
-    <div
+    <aside
       id="mini-focus-bar"
-      className="fixed bottom-3 sm:bottom-4 left-3 right-3 sm:left-auto sm:right-4 z-40 bg-stone-950 text-white rounded-2xl shadow-2xl border border-stone-800 p-2.5 sm:px-4 sm:py-3 flex items-center justify-between sm:justify-start space-x-2 sm:space-x-4 animate-in slide-in-from-bottom-5 duration-200 backdrop-blur-md"
+      aria-label="Active Focus Session Widget"
+      className="fixed bottom-3 sm:bottom-5 left-3 right-3 sm:left-auto sm:right-6 z-40 bg-stone-950/95 backdrop-blur-xl text-stone-100 rounded-2xl shadow-2xl border border-stone-800/90 p-2.5 sm:px-4 sm:py-3 flex items-center justify-between sm:justify-start space-x-2.5 sm:space-x-4 animate-in slide-in-from-bottom-4 duration-200 ring-1 ring-white/5"
     >
-      {/* Status Pulse */}
-      <div className="flex items-center space-x-2 min-w-0">
+      {/* Status Beacon & Task Title */}
+      <div className="flex items-center space-x-2.5 min-w-0">
         <span
           className={`w-2.5 h-2.5 rounded-full shrink-0 ${
             isRunning ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'
           }`}
         />
-        <div className="max-w-[110px] sm:max-w-[200px] truncate">
-          <span className="text-[10px] text-stone-400 block leading-tight uppercase font-mono">
-            {timerState.isBreakPhase ? 'Break' : 'Focus Session'}
+        <div className="max-w-[120px] sm:max-w-[220px] truncate">
+          <span className="text-[10px] text-stone-400 block leading-tight uppercase font-mono tracking-wider">
+            {timerState.isBreakPhase ? 'Restorative Break' : 'Zen Deep Work'}
           </span>
           <span className="text-xs font-semibold text-stone-100 truncate block">
             {timerState.taskTitle}
@@ -55,7 +57,7 @@ export const MiniFocusBar: React.FC<MiniFocusBarProps> = ({
       </div>
 
       {/* Countdown Timer */}
-      <div className="font-mono font-bold text-xs sm:text-base text-emerald-400 px-2 py-0.5 rounded-lg bg-stone-900 border border-stone-800 shrink-0">
+      <div className="font-mono font-bold text-xs sm:text-base text-emerald-400 px-2.5 py-0.5 rounded-xl bg-stone-900 border border-stone-800 shrink-0 tabular-nums">
         {formatTime(timerState.remainingSeconds)}
       </div>
 
@@ -64,7 +66,7 @@ export const MiniFocusBar: React.FC<MiniFocusBarProps> = ({
         {isRunning ? (
           <button
             onClick={onPause}
-            className="p-1.5 rounded-lg bg-stone-900 hover:bg-stone-800 text-stone-300 hover:text-white transition-colors"
+            className="p-1.5 rounded-xl bg-stone-900 hover:bg-stone-850 text-stone-300 hover:text-white transition-colors cursor-pointer border border-stone-800"
             title="Pause Focus Session"
           >
             <Pause className="w-3.5 h-3.5" />
@@ -72,41 +74,30 @@ export const MiniFocusBar: React.FC<MiniFocusBarProps> = ({
         ) : (
           <button
             onClick={onResume}
-            className="p-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-stone-950 font-bold transition-colors"
+            className="p-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-bold transition-colors cursor-pointer"
             title="Resume Focus Session"
           >
-            <Play className="w-3.5 h-3.5 fill-stone-950" />
+            <Play className="w-3.5 h-3.5 fill-current" />
           </button>
         )}
 
         <button
           onClick={() => onComplete()}
-          className="p-1.5 rounded-lg bg-stone-900 hover:bg-emerald-950 text-emerald-400 transition-colors hidden sm:inline-flex"
-          title="Mark Session Complete"
+          className="p-1.5 rounded-xl bg-stone-900 hover:bg-emerald-950/80 text-stone-400 hover:text-emerald-400 transition-colors hidden sm:inline-flex border border-stone-800 cursor-pointer"
+          title="Complete Session & Log Time"
         >
           <CheckCircle2 className="w-3.5 h-3.5" />
         </button>
 
-        {onOpenZenMode && (
-          <button
-            onClick={onOpenZenMode}
-            className="p-1.5 rounded-lg bg-emerald-950/80 hover:bg-emerald-900 text-emerald-300 transition-colors flex items-center space-x-1 border border-emerald-800/60"
-            title="Launch Zen Fullscreen Mode"
-          >
-            <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
-            <span className="text-[11px] font-medium hidden sm:inline">Zen</span>
-          </button>
-        )}
-
         <button
-          onClick={onOpenFocusModal}
-          className="p-1.5 rounded-lg bg-stone-900 hover:bg-stone-800 text-stone-300 hover:text-white transition-colors flex items-center space-x-1"
-          title="Open Full Distraction-Free Focus Mode"
+          onClick={handleOpen}
+          className="px-2.5 py-1.5 rounded-xl bg-stone-800 hover:bg-stone-750 text-stone-200 hover:text-white transition-colors flex items-center space-x-1 text-xs font-semibold cursor-pointer border border-stone-700"
+          title="Expand Unified Zen Focus Mode"
         >
           <Maximize2 className="w-3.5 h-3.5" />
-          <span className="text-[11px] font-medium hidden sm:inline">Open</span>
+          <span className="hidden sm:inline">Open</span>
         </button>
       </div>
-    </div>
+    </aside>
   );
 };

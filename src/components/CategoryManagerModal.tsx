@@ -133,22 +133,22 @@ export const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-stone-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="relative bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-stone-200 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150">
+      <div className="relative bg-white dark:bg-stone-900 rounded-2xl max-w-lg w-full shadow-2xl border border-stone-200 dark:border-stone-800 text-stone-900 dark:text-stone-100 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         {/* Header */}
-        <div className="px-6 py-4 border-b border-stone-100 flex items-center justify-between bg-stone-50/50">
+        <div className="px-6 py-4 border-b border-stone-100 dark:border-stone-800 flex items-center justify-between bg-stone-50/50 dark:bg-stone-800/40">
           <div className="flex items-center space-x-2">
-            <div className="w-8 h-8 rounded-lg bg-purple-100 text-purple-700 flex items-center justify-center">
+            <div className="w-8 h-8 rounded-lg bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 flex items-center justify-center">
               <Tag className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-stone-900">Manage Categories</h2>
-              <p className="text-xs text-stone-500">Create, edit, or customize your task categories</p>
+              <h2 className="text-base font-bold text-stone-900 dark:text-stone-100">Manage Categories</h2>
+              <p className="text-xs text-stone-500 dark:text-stone-400">Create, edit, or customize your task categories</p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 text-stone-400 hover:text-stone-700 hover:bg-stone-100 rounded-lg transition-colors cursor-pointer"
+            className="p-1.5 text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 rounded-lg transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -157,16 +157,16 @@ export const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
         {/* Content */}
         <div className="p-6 space-y-6 max-h-[75vh] overflow-y-auto">
           {error && (
-            <div className="flex items-center gap-2 p-3 bg-rose-50 border border-rose-200 text-rose-700 text-xs rounded-xl">
+            <div className="flex items-center gap-2 p-3 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 text-rose-700 dark:text-rose-300 text-xs rounded-xl">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{error}</span>
             </div>
           )}
 
           {/* Add Category Form */}
-          <div className="p-4 bg-purple-50/50 border border-purple-100 rounded-xl space-y-3">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-purple-900 flex items-center gap-1.5">
-              <Plus className="w-3.5 h-3.5 text-purple-600" />
+          <div className="p-4 bg-purple-50/50 dark:bg-purple-950/20 border border-purple-100 dark:border-purple-900/40 rounded-xl space-y-3">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-purple-900 dark:text-purple-200 flex items-center gap-1.5">
+              <Plus className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
               Add New Category
             </h3>
 
@@ -176,7 +176,7 @@ export const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
                 <select
                   value={newIcon}
                   onChange={(e) => setNewIcon(e.target.value)}
-                  className="h-10 px-3 bg-white border border-stone-300 rounded-xl text-lg focus:outline-none focus:ring-2 focus:ring-purple-500/20"
+                  className="h-10 px-3 bg-white dark:bg-stone-800 border border-stone-300 dark:border-stone-700 text-stone-900 dark:text-stone-100 rounded-xl text-lg focus:outline-none focus:ring-2 focus:ring-purple-500/20"
                 >
                   {EMOJI_OPTIONS.map((emoji) => (
                     <option key={emoji} value={emoji}>
@@ -201,13 +201,13 @@ export const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
                     handleAddCategory();
                   }
                 }}
-                className="flex-1 h-10 px-3 bg-white border border-stone-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-purple-500/20"
+                className="flex-1 h-10 px-3 bg-white dark:bg-stone-800 border border-stone-300 dark:border-stone-700 rounded-xl text-sm text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:outline-none focus:ring-2 focus:ring-purple-500/20"
               />
 
               <button
                 type="button"
                 onClick={() => handleAddCategory()}
-                className="h-10 px-4 bg-purple-600 hover:bg-purple-700 text-white font-medium text-xs rounded-xl shadow-xs transition-colors shrink-0 flex items-center justify-center gap-1.5 cursor-pointer"
+                className="h-10 px-4 bg-purple-600 hover:bg-purple-700 dark:bg-purple-500 dark:hover:bg-purple-600 text-white font-medium text-xs rounded-xl shadow-xs transition-colors shrink-0 flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
                 <span>Add</span>
@@ -216,7 +216,7 @@ export const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
 
             {/* Color preview selection */}
             <div className="flex items-center gap-2 pt-1">
-              <span className="text-xs text-stone-500 flex items-center gap-1">
+              <span className="text-xs text-stone-500 dark:text-stone-400 flex items-center gap-1">
                 <Palette className="w-3 h-3 text-stone-400" />
                 Color:
               </span>
@@ -227,7 +227,7 @@ export const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
                     type="button"
                     onClick={() => setNewColorIndex(idx)}
                     className={`w-5 h-5 rounded-full border-2 transition-transform cursor-pointer ${
-                      newColorIndex === idx ? 'scale-125 border-stone-900 shadow-xs' : 'border-transparent'
+                      newColorIndex === idx ? 'scale-125 border-stone-900 dark:border-white shadow-xs' : 'border-transparent'
                     }`}
                     style={{ backgroundColor: col.color }}
                     title={col.label}
@@ -240,13 +240,13 @@ export const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
           {/* Existing Categories List */}
           <div>
             <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-semibold uppercase tracking-wider text-stone-500">
+              <span className="text-xs font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">
                 Active Categories ({categories.length})
               </span>
               <button
                 type="button"
                 onClick={handleResetDefaults}
-                className="text-xs text-stone-500 hover:text-stone-800 flex items-center gap-1 cursor-pointer transition-colors"
+                className="text-xs text-stone-500 hover:text-stone-800 dark:hover:text-stone-200 flex items-center gap-1 cursor-pointer transition-colors"
                 title="Restore initial default category list"
               >
                 <RefreshCw className="w-3 h-3" />
@@ -262,12 +262,12 @@ export const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
                   return (
                     <div
                       key={cat.id}
-                      className="p-3 bg-stone-50 border border-purple-300 rounded-xl flex items-center gap-2"
+                      className="p-3 bg-stone-50 dark:bg-stone-800/60 border border-purple-300 dark:border-purple-600 rounded-xl flex items-center gap-2"
                     >
                       <select
                         value={editingIcon}
                         onChange={(e) => setEditingIcon(e.target.value)}
-                        className="h-8 px-2 bg-white border border-stone-300 rounded-lg text-base"
+                        className="h-8 px-2 bg-white dark:bg-stone-800 border border-stone-300 dark:border-stone-700 rounded-lg text-base text-stone-900 dark:text-stone-100"
                       >
                         {EMOJI_OPTIONS.map((emoji) => (
                           <option key={emoji} value={emoji}>
@@ -280,7 +280,7 @@ export const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
                         type="text"
                         value={editingName}
                         onChange={(e) => setEditingName(e.target.value)}
-                        className="flex-1 h-8 px-2 text-sm bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-purple-500"
+                        className="flex-1 h-8 px-2 text-sm bg-white dark:bg-stone-800 border border-stone-300 dark:border-stone-700 rounded-lg text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-1 focus:ring-purple-500"
                         onKeyDown={(e) => {
                           if (e.key === 'Enter') {
                             e.preventDefault();
@@ -293,7 +293,7 @@ export const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
                       <button
                         type="button"
                         onClick={() => handleSaveEdit(cat.id)}
-                        className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-lg cursor-pointer"
+                        className="p-1.5 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 rounded-lg cursor-pointer"
                         title="Save"
                       >
                         <Check className="w-4 h-4" />
@@ -301,7 +301,7 @@ export const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
                       <button
                         type="button"
                         onClick={() => setEditingId(null)}
-                        className="p-1.5 text-stone-400 hover:bg-stone-200 rounded-lg cursor-pointer"
+                        className="p-1.5 text-stone-400 hover:bg-stone-200 dark:hover:bg-stone-700 rounded-lg cursor-pointer"
                         title="Cancel"
                       >
                         <X className="w-4 h-4" />
@@ -313,15 +313,15 @@ export const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
                 return (
                   <div
                     key={cat.id}
-                    className="group p-2.5 bg-stone-50/60 hover:bg-stone-100/80 border border-stone-200/70 rounded-xl flex items-center justify-between transition-colors"
+                    className="group p-2.5 bg-stone-50/60 dark:bg-stone-800/40 hover:bg-stone-100/80 dark:hover:bg-stone-800 border border-stone-200/70 dark:border-stone-800 rounded-xl flex items-center justify-between transition-colors"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <span className="text-lg shrink-0">{cat.icon || '📌'}</span>
-                      <span className="text-sm font-semibold text-stone-800 truncate">
+                      <span className="text-sm font-semibold text-stone-800 dark:text-stone-200 truncate">
                         {cat.name}
                       </span>
                       {cat.isSystem && (
-                        <span className="text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded-md bg-stone-200/70 text-stone-600 shrink-0">
+                        <span className="text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded-md bg-stone-200/70 dark:bg-stone-700 text-stone-600 dark:text-stone-300 shrink-0">
                           Default
                         </span>
                       )}
@@ -331,7 +331,7 @@ export const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
                       <button
                         type="button"
                         onClick={() => handleStartEdit(cat)}
-                        className="p-1.5 text-stone-400 hover:text-stone-700 hover:bg-white rounded-lg transition-colors cursor-pointer"
+                        className="p-1.5 text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 hover:bg-white dark:hover:bg-stone-700 rounded-lg transition-colors cursor-pointer"
                         title="Rename or change icon"
                       >
                         <Edit2 className="w-3.5 h-3.5" />
@@ -339,7 +339,7 @@ export const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
                       <button
                         type="button"
                         onClick={() => handleDeleteCategory(cat)}
-                        className="p-1.5 text-stone-400 hover:text-rose-600 hover:bg-white rounded-lg transition-colors cursor-pointer"
+                        className="p-1.5 text-stone-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-white dark:hover:bg-stone-700 rounded-lg transition-colors cursor-pointer"
                         title="Delete category"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -350,7 +350,7 @@ export const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
               })}
 
               {categories.length === 0 && (
-                <div className="text-center py-6 text-stone-400 text-xs">
+                <div className="text-center py-6 text-stone-400 dark:text-stone-500 text-xs">
                   No categories found. Click &quot;Reset Defaults&quot; to restore defaults.
                 </div>
               )}
@@ -359,11 +359,11 @@ export const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-3.5 bg-stone-50 border-t border-stone-100 flex items-center justify-end">
+        <div className="px-6 py-3.5 bg-stone-50 dark:bg-stone-800/40 border-t border-stone-100 dark:border-stone-800 flex items-center justify-end">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold rounded-xl shadow-xs transition-colors cursor-pointer"
+            className="px-4 py-2 bg-stone-900 hover:bg-stone-800 dark:bg-stone-100 dark:hover:bg-stone-200 text-white dark:text-stone-900 text-xs font-semibold rounded-xl shadow-xs transition-colors cursor-pointer"
           >
             Done
           </button>

@@ -77,6 +77,8 @@ export interface Habit {
   startDate: string; // YYYY-MM-DD
   active: boolean;
   createdAt: string;
+  endDate?: string | null; // YYYY-MM-DD when stopped/deactivated (history preserved before/on this date)
+  updatedAt?: string;
 }
 
 export interface HabitCompletion {
@@ -204,6 +206,21 @@ export interface StreakProtectionState {
   lastMilestoneAwardedStreak: number; // Streak count where freeze was last rewarded
 }
 
+export interface StreakTargetMilestone {
+  id: string; // 'target_7' | 'target_15' | 'target_30'
+  targetDays: number; // 7, 15, 30
+  title: string;
+  badgeName: string;
+  badgeIcon: string;
+  tier: 'bronze' | 'silver' | 'gold';
+  rewardText: string;
+  description: string;
+  isCompleted: boolean;
+  progressDays: number;
+  progressPercent: number;
+  daysRemaining: number;
+}
+
 export interface StreakStatusInfo {
   currentStreak: number;
   longestStreak: number;
@@ -214,9 +231,18 @@ export interface StreakStatusInfo {
   availableFreezes: number;
   maxFreezes: number;
   activeFreezeDate: string | null;
+  // 1-Day Miss Grace Period & Danger Status
+  isInDanger: boolean; // 1 day was missed -> streak will end tomorrow if no task done today!
+  isInGracePeriod: boolean; // True if yesterday was missed but streak is preserved for 1 grace day
+  dangerMessage?: string; // "Your streak ends tomorrow! You missed completing tasks yesterday..."
+  graceExpiresDate?: string; // Date when streak will reset to 0 if no action taken
+  consecutiveMissedDays: number; // 0, 1 (danger/grace), 2+ (broken)
+  // Target Milestones (7, 15, 30 Days)
+  targets: StreakTargetMilestone[];
+  completedTargetsCount: number;
   // Recovery details
   canRecover: boolean; // True if eligible to recover right now
-  isBrokenStreakDetected: boolean; // A broken streak of >= 2 days exists from yesterday
+  isBrokenStreakDetected: boolean; // A broken streak of >= 2 days exists
   brokenStreakDays: number; // Number of days in the lost streak
   missedDateToRecover: string | null; // e.g. yesterday "2026-09-14"
   todayCompletedCount: number;

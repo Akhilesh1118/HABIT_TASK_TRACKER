@@ -18,6 +18,7 @@ const HabitSchema: Schema = new Schema(
     dueTime: { type: String },
     startDate: { type: String, required: true },
     active: { type: Boolean, default: true },
+    endDate: { type: String, default: null },
     createdAt: { type: String, required: true },
   },
   { timestamps: true, strict: false }

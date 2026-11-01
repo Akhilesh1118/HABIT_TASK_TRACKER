@@ -16,11 +16,18 @@ import {
   Moon,
   Sparkles,
   Trophy,
+  ChevronDown,
+  Menu,
+  X,
+  Compass,
+  CheckCircle2,
+  Settings,
+  UserCog,
 } from 'lucide-react';
 import { User, StreakStatusInfo } from '../types';
 import { AppLogo } from './AppLogo';
 
-interface HeaderProps {
+export interface HeaderProps {
   user: User;
   authUser?: { email: string; userId: string; name?: string; role?: string } | null;
   currentStreak: number;
@@ -30,11 +37,13 @@ interface HeaderProps {
   onOpenAICoach?: () => void;
   onOpenMockTests?: () => void;
   onOpenMilestones?: () => void;
+  onOpenAccountSettings?: () => void;
   unlockedBadgesCount?: number;
-  activeTab?: 'schedule' | 'analytics';
-  onSelectTab?: (tab: 'schedule' | 'analytics') => void;
+  activeTab?: 'today' | 'schedule' | 'analytics';
+  onSelectTab?: (tab: 'today' | 'schedule' | 'analytics') => void;
   productivityScore?: number;
   onGoToToday: () => void;
+  onNavigateHome?: () => void;
   onOpenHabitManager: () => void;
   onOpenFocusMode?: () => void;
   onOpenZenMode?: () => void;
@@ -42,7 +51,6 @@ interface HeaderProps {
   focusTimeRemaining?: string;
   onOpenRevisionModal?: () => void;
   revisionsDueCount?: number;
-  onResetData?: () => void;
   onLogout?: () => void;
   userEmail?: string;
   theme?: 'light' | 'dark';
@@ -75,11 +83,12 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenAICoach,
   onOpenMockTests,
   onOpenMilestones,
-  unlockedBadgesCount,
+  unlockedBadgesCount = 0,
   activeTab = 'schedule',
   onSelectTab,
   productivityScore = 87,
   onGoToToday,
+  onNavigateHome,
   onOpenHabitManager,
   onOpenFocusMode,
   onOpenZenMode,
@@ -87,476 +96,973 @@ export const Header: React.FC<HeaderProps> = ({
   focusTimeRemaining,
   onOpenRevisionModal,
   revisionsDueCount,
-  onResetData,
   onLogout,
+  onOpenAccountSettings,
   userEmail,
   theme = 'light',
   onToggleTheme,
 }) => {
   const [isProfileOpen, setIsProfileOpen] = useState(false);
+  const [isToolsMenuOpen, setIsToolsMenuOpen] = useState(false);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [isScrolled, setIsScrolled] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const toolsMenuRef = useRef<HTMLDivElement>(null);
+  const mobileMenuRef = useRef<HTMLDivElement>(null);
 
   const displayEmail = authUser?.email || userEmail || user.email || 'user@example.com';
   const displayName = authUser?.name || user.name || displayEmail.split('@')[0] || 'User';
   const initials = getInitials(displayName, displayEmail);
 
-  // Close dropdown on click outside
+  // Close dropdowns on outside click or escape, and track scroll for sticky header transition
   useEffect(() => {
+    function handleScroll() {
+      setIsScrolled(window.scrollY > 8);
+    }
+    handleScroll();
+    window.addEventListener('scroll', handleScroll, { passive: true });
+
     function handleClickOutside(event: MouseEvent) {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
         setIsProfileOpen(false);
+      }
+      if (toolsMenuRef.current && !toolsMenuRef.current.contains(event.target as Node)) {
+        setIsToolsMenuOpen(false);
+      }
+      if (mobileMenuRef.current && !mobileMenuRef.current.contains(event.target as Node)) {
+        // Only close if click wasn't on the toggle button
+        const target = event.target as HTMLElement;
+        if (!target.closest('#mobile-menu-toggle-btn')) {
+          setIsMobileMenuOpen(false);
+        }
       }
     }
 
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape') {
         setIsProfileOpen(false);
+        setIsToolsMenuOpen(false);
+        setIsMobileMenuOpen(false);
       }
     }
 
-    if (isProfileOpen) {
-      document.addEventListener('mousedown', handleClickOutside);
-      document.addEventListener('keydown', handleKeyDown);
-    }
-
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
     return () => {
+      window.removeEventListener('scroll', handleScroll);
       document.removeEventListener('mousedown', handleClickOutside);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isProfileOpen]);
+  }, []);
 
-  const handleLogoClick = () => {
-    if (onSelectTab && activeTab !== 'schedule') {
-      onSelectTab('schedule');
+  const handleLaunchFocus = () => {
+    setIsMobileMenuOpen(false);
+    if (onOpenFocusMode) {
+      onOpenFocusMode();
+    } else if (onOpenZenMode) {
+      onOpenZenMode();
     }
-    onGoToToday();
+  };
+
+  const handleBrandClick = (e: React.MouseEvent) => {
+    e.preventDefault();
+    setIsMobileMenuOpen(false);
+    setIsProfileOpen(false);
+    setIsToolsMenuOpen(false);
+    if (onNavigateHome) {
+      onNavigateHome();
+    } else {
+      if (onSelectTab) onSelectTab('schedule');
+      onGoToToday();
+    }
   };
 
   return (
-    <header className="border-b border-stone-200 dark:border-stone-800 bg-white/95 dark:bg-stone-900/95 backdrop-blur-md sticky top-0 z-30 shadow-2xs transition-colors">
-      <div className="max-w-7xl 2xl:max-w-[1536px] mx-auto px-3 sm:px-6 lg:px-8 h-16 sm:h-20 flex items-center justify-between gap-2 sm:gap-4">
-        {/* Brand & Identity + Desktop Tab Switcher */}
-        <div className="flex items-center gap-2 sm:gap-6 flex-shrink-0 min-w-0">
-          <button
-            id="app-home-logo-btn"
-            type="button"
-            onClick={handleLogoClick}
-            aria-label="Habit & Task Tracker - Go to Home and Today"
-            title="Go to Today's Dashboard"
-            className="group flex items-center gap-2 sm:gap-3 text-left p-1 rounded-xl hover:bg-stone-100/80 dark:hover:bg-stone-800/80 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:ring-offset-2 transition-all cursor-pointer select-none flex-shrink-0"
-          >
-            {/* Simple Clean Productivity Brand Logo */}
-            <AppLogo size={36} className="sm:w-[42px] sm:h-[42px]" />
+    <header
+      id="app-header"
+      className={`sticky top-0 z-40 w-full transition-all duration-300 ease-in-out border-b ${
+        isScrolled
+          ? 'bg-white/95 dark:bg-stone-950/95 backdrop-blur-md shadow-md border-stone-250/90 dark:border-stone-800'
+          : 'bg-white/98 dark:bg-stone-950/98 backdrop-blur-sm shadow-2xs border-stone-200/80 dark:border-stone-850'
+      }`}
+    >
+      <div className="max-w-7xl 2xl:max-w-[1536px] mx-auto px-3 sm:px-6 lg:px-8">
+        <div
+          className={`flex items-center justify-between gap-2 sm:gap-4 transition-all duration-300 ease-in-out ${
+            isScrolled ? 'h-16 sm:h-[72px]' : 'h-18 sm:h-20 lg:h-[84px]'
+          }`}
+        >
+          {/* ================================================================= */}
+          {/* Left Zone: Clickable Brand Logo & Desktop Segmented Navigation     */}
+          {/* ================================================================= */}
+          <div className="flex items-center space-x-2.5 sm:space-x-4 min-w-0 shrink-0">
+            {/* Clickable Brand Wordmark - Home Navigation */}
+            <button
+              id="brand-home-link"
+              type="button"
+              onClick={handleBrandClick}
+              className="flex items-center space-x-2.5 sm:space-x-3.5 text-left group cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-stone-950 rounded-xl p-1 -ml-1 transition-all hover:opacity-95 active:scale-[0.98] select-none shrink-0"
+              title="Habit & Task Tracker — Return to Home Dashboard"
+              aria-label="TaskTracker — Return to Home Dashboard"
+              data-brand="TaskTracker"
+            >
+              <div className="relative flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105">
+                <AppLogo size={42} className="w-9 h-9 sm:w-11 sm:h-11" />
+              </div>
 
-            <div className="flex flex-col text-left leading-none flex-shrink-0">
-              <span className="text-[13px] sm:text-[16px] font-extrabold text-stone-900 dark:text-stone-100 tracking-tight leading-tight group-hover:text-stone-950 dark:group-hover:text-white transition-colors whitespace-nowrap">
-                Habit &amp;
-              </span>
-              <span className="text-[13px] sm:text-[16px] font-extrabold text-stone-900 dark:text-stone-100 tracking-tight leading-tight group-hover:text-stone-950 dark:group-hover:text-white transition-colors whitespace-nowrap">
-                Task Tracker
-              </span>
-              <span className="text-[7.5px] sm:text-[9px] font-semibold text-stone-400 dark:text-stone-400 tracking-[0.14em] uppercase mt-0.5 leading-none group-hover:text-stone-600 dark:group-hover:text-stone-300 transition-colors whitespace-nowrap">
-                PLAN • FOCUS • GROW
-              </span>
-            </div>
-          </button>
-
-          {/* Core View Switcher Tabs (Desktop & Tablet) */}
-          {onSelectTab && (
-            <div className="hidden md:flex items-center p-1 bg-stone-100 dark:bg-stone-800 rounded-xl text-xs sm:text-sm font-semibold flex-shrink-0">
-              <button
-                id="nav-tab-schedule"
-                onClick={() => onSelectTab('schedule')}
-                className={`flex items-center space-x-2 px-3.5 sm:px-4 py-2 rounded-lg transition-all ${
-                  activeTab === 'schedule'
-                    ? 'bg-white dark:bg-stone-900 text-stone-900 dark:text-white shadow-xs'
-                    : 'text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white'
-                }`}
-              >
-                <ListTodo className="w-4 h-4 text-stone-600 dark:text-stone-300" />
-                <span>Daily Schedule</span>
-              </button>
-              <button
-                id="nav-tab-analytics"
-                onClick={() => onSelectTab('analytics')}
-                className={`flex items-center space-x-2 px-3.5 sm:px-4 py-2 rounded-lg transition-all ${
-                  activeTab === 'analytics'
-                    ? 'bg-white dark:bg-stone-900 text-stone-900 dark:text-white shadow-xs'
-                    : 'text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white'
-                }`}
-              >
-                <BarChart3 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                <span>Analytics</span>
-                <span className="ml-1.5 px-2 py-0.5 rounded-full text-xs font-bold bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300">
-                  {productivityScore}%
+              <div className="flex flex-col text-left leading-none min-w-0 select-none">
+                <div className="flex flex-col">
+                  <span className="text-[15px] sm:text-[17px] font-black tracking-tight text-stone-950 dark:text-stone-50 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors whitespace-nowrap leading-[1.08]">
+                    Habit &amp;
+                  </span>
+                  <span className="text-[15px] sm:text-[17px] font-black tracking-tight text-stone-950 dark:text-stone-50 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors whitespace-nowrap leading-[1.08]">
+                    Task Tracker
+                  </span>
+                </div>
+                <span className="text-[8px] sm:text-[9.5px] font-bold tracking-[0.22em] text-stone-400 dark:text-stone-500 uppercase mt-1 leading-none select-none">
+                  PLAN • FOCUS • GROW
                 </span>
-              </button>
-            </div>
-          )}
-        </div>
-
-        {/* Action Controls & Badges */}
-        <div className="flex items-center gap-1.5 sm:gap-3 flex-shrink-0">
-          {/* Streak Badge */}
-          <button
-            id="streak-badge"
-            onClick={onOpenStreakProtection}
-            className={`flex items-center space-x-1 sm:space-x-2 px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm font-bold shadow-xs transition-all cursor-pointer hover:shadow-md ${
-              streakStatus?.isAtRisk
-                ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-950 dark:text-amber-200 border border-amber-300 dark:border-amber-700 ring-2 ring-amber-400/30 animate-pulse'
-                : streakStatus?.isTodayFrozen
-                ? 'bg-sky-100 dark:bg-sky-950/60 text-sky-950 dark:text-sky-200 border border-sky-300 dark:border-sky-700 ring-1 ring-sky-400/30'
-                : 'bg-orange-50 dark:bg-orange-950/40 border border-orange-200 dark:border-orange-900/60 text-orange-800 dark:text-orange-300 hover:bg-orange-100 dark:hover:bg-orange-900/60'
-            }`}
-            title="Streak Protection & Recovery — Click to inspect and manage"
-          >
-            {streakStatus?.isAtRisk ? (
-              <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-            ) : streakStatus?.isTodayFrozen ? (
-              <Snowflake className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-            ) : (
-              <Flame className="w-4 h-4 sm:w-4.5 sm:h-4.5 text-orange-500 fill-orange-500 animate-pulse" />
-            )}
-            <span>{currentStreak}d</span>
-            {streakStatus?.isAtRisk && (
-              <span className="hidden xl:inline text-[11px] font-bold text-amber-700 dark:text-amber-300 bg-amber-200/80 dark:bg-amber-900/80 px-1.5 py-0.5 rounded">
-                At Risk
-              </span>
-            )}
-            {streakStatus?.isTodayFrozen && (
-              <span className="hidden xl:inline text-[11px] font-bold text-sky-700 dark:text-sky-300 bg-sky-200/80 dark:bg-sky-900/80 px-1.5 py-0.5 rounded">
-                Frozen
-              </span>
-            )}
-          </button>
-
-          {/* Jump to Today Button (Desktop) */}
-          <button
-            id="jump-today-btn"
-            onClick={onGoToToday}
-            className="hidden lg:flex items-center space-x-2 px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold text-stone-700 dark:text-stone-200 bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 dark:hover:bg-stone-700 transition-colors"
-          >
-            <CalendarIcon className="w-4 h-4 text-stone-500 dark:text-stone-400" />
-            <span>Today</span>
-          </button>
-
-          {/* Weekly Review Quick Button (Desktop / Tablet) */}
-          {onOpenWeeklyReview && (
-            <button
-              id="header-weekly-review-btn"
-              onClick={onOpenWeeklyReview}
-              className="hidden sm:flex items-center space-x-1.5 sm:space-x-2 px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm font-bold bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/40 dark:hover:bg-indigo-900/50 text-indigo-950 dark:text-indigo-200 border border-indigo-200/80 dark:border-indigo-800/60 transition-colors shadow-2xs"
-              title="Open Weekly Productivity Review & insights"
-            >
-              <CalendarDays className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-              <span className="hidden md:inline">Weekly Review</span>
-              <span className="md:hidden">Review</span>
+                <span className="sr-only">TaskTracker</span>
+              </div>
             </button>
-          )}
 
-          {/* AI Productivity Coach Button (Desktop / Tablet) */}
-          {onOpenAICoach && (
+            {/* Desktop & Tablet Segmented View Switcher (Today vs Schedule vs Analytics) */}
+            {onSelectTab && (
+              <div className="hidden md:flex items-center p-1 bg-stone-100 dark:bg-stone-900 border border-stone-200/60 dark:border-stone-800 rounded-xl text-xs font-semibold">
+                <button
+                  id="nav-tab-today"
+                  type="button"
+                  onClick={() => {
+                    onSelectTab('today');
+                    onGoToToday();
+                  }}
+                  className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
+                    activeTab === 'today'
+                      ? 'bg-white dark:bg-stone-800 text-stone-900 dark:text-white shadow-xs font-bold text-emerald-600 dark:text-emerald-400'
+                      : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-white'
+                  }`}
+                  title="View Today's tasks (clean focus view without extra information)"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
+                  <span>Today</span>
+                </button>
+                <button
+                  id="nav-tab-schedule"
+                  type="button"
+                  onClick={() => onSelectTab('schedule')}
+                  className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
+                    activeTab === 'schedule'
+                      ? 'bg-white dark:bg-stone-800 text-stone-900 dark:text-white shadow-xs font-bold'
+                      : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-white'
+                  }`}
+                  title="Full Monthly Calendar & Schedule"
+                >
+                  <ListTodo className="w-3.5 h-3.5" />
+                  <span>Schedule</span>
+                </button>
+                <button
+                  id="nav-tab-analytics"
+                  type="button"
+                  onClick={() => onSelectTab('analytics')}
+                  className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
+                    activeTab === 'analytics'
+                      ? 'bg-white dark:bg-stone-800 text-stone-900 dark:text-white shadow-xs font-bold'
+                      : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-white'
+                  }`}
+                >
+                  <BarChart3 className="w-3.5 h-3.5 text-emerald-500" />
+                  <span>Analytics</span>
+                  <span className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300">
+                    {productivityScore}%
+                  </span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* ================================================================= */}
+          {/* Right Zone: Controls, Zen CTA, Tools & Profile (Adaptive Responsive) */}
+          {/* ================================================================= */}
+          <div className="flex items-center space-x-1 sm:space-x-2 shrink-0">
+            {/* Streak Badge (Visible on all screen sizes) */}
             <button
-              id="header-ai-coach-btn"
-              onClick={onOpenAICoach}
-              className="hidden sm:flex items-center space-x-1.5 sm:space-x-2 px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm font-bold bg-gradient-to-r from-purple-50 to-indigo-50 hover:from-purple-100 hover:to-indigo-100 dark:from-purple-950/40 dark:to-indigo-950/40 dark:hover:from-purple-900/50 dark:hover:to-indigo-900/50 text-indigo-950 dark:text-indigo-200 border border-purple-200/90 dark:border-purple-800/60 transition-all shadow-2xs cursor-pointer"
-              title="Open AI Productivity Coach (Weekly analysis, strongest performance period & recommendations)"
+              id="streak-badge"
+              type="button"
+              onClick={onOpenStreakProtection}
+              className={`flex items-center space-x-1 px-2 sm:px-2.5 py-1.5 rounded-xl text-xs font-bold shadow-2xs border transition-all cursor-pointer shrink-0 ${
+                streakStatus?.isAtRisk
+                  ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-950 dark:text-amber-200 border-amber-300 dark:border-amber-700 ring-2 ring-amber-400/30 animate-pulse'
+                  : streakStatus?.isTodayFrozen
+                  ? 'bg-sky-100 dark:bg-sky-950/60 text-sky-950 dark:text-sky-200 border-sky-300 dark:border-sky-700 ring-1 ring-sky-400/30'
+                  : 'bg-orange-50/80 dark:bg-orange-950/30 border-orange-200/80 dark:border-orange-900/40 text-orange-800 dark:text-orange-300 hover:bg-orange-100 dark:hover:bg-orange-900/50'
+              }`}
+              title="Streak Protection & Recovery — Click to inspect and manage"
             >
-              <Brain className="w-4 h-4 text-purple-600 dark:text-purple-400" />
-              <span className="hidden md:inline">AI Coach</span>
-              <span className="md:hidden">AI</span>
+              {streakStatus?.isAtRisk ? (
+                <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+              ) : streakStatus?.isTodayFrozen ? (
+                <Snowflake className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+              ) : (
+                <Flame className="w-3.5 h-3.5 text-orange-500 fill-orange-500" />
+              )}
+              <span className="font-mono text-xs">{currentStreak}d</span>
             </button>
-          )}
 
-          {/* Focus Mode Button (All Viewports) */}
-          {onOpenFocusMode && (
+            {/* Jump to Today Button */}
+            <button
+              id="jump-today-btn"
+              type="button"
+              onClick={() => {
+                if (onSelectTab) onSelectTab('today');
+                onGoToToday();
+              }}
+              className={`flex items-center space-x-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer shrink-0 ${
+                activeTab === 'today'
+                  ? 'bg-emerald-600 text-white shadow-xs font-bold border border-emerald-500 ring-2 ring-emerald-400/30'
+                  : 'text-stone-700 dark:text-stone-300 bg-stone-100 hover:bg-stone-200 dark:bg-stone-900 dark:hover:bg-stone-800 border border-stone-200/70 dark:border-stone-800'
+              }`}
+              title="View Today's tasks (clean focus view without extra information)"
+              aria-label="View Today's tasks"
+            >
+              <CalendarIcon className={`w-3.5 h-3.5 ${activeTab === 'today' ? 'text-white' : 'text-emerald-500'}`} />
+              <span>Today</span>
+            </button>
+
+            {/* Prominent Unified Zen Focus CTA (Compact on mobile, full on tablet/desktop) */}
             <button
               id="focus-mode-nav-btn"
-              onClick={onOpenFocusMode}
-              className={`flex items-center space-x-1.5 px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm font-bold transition-all shadow-xs ${
+              type="button"
+              onClick={handleLaunchFocus}
+              className={`flex items-center space-x-1 sm:space-x-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm font-bold transition-all shadow-xs cursor-pointer shrink-0 ${
                 isFocusActive
-                  ? 'bg-stone-900 text-emerald-400 border border-emerald-500/50 ring-2 ring-emerald-500/20'
-                  : 'bg-stone-900 hover:bg-stone-800 dark:bg-stone-800 dark:hover:bg-stone-700 text-white border border-transparent dark:border-stone-700'
+                  ? 'bg-emerald-600 hover:bg-emerald-500 text-stone-950 ring-2 ring-emerald-400/40'
+                  : 'bg-stone-900 hover:bg-stone-800 dark:bg-stone-100 dark:hover:bg-white text-white dark:text-stone-950'
               }`}
-              title="Open Distraction-Free Focus Mode & Timer"
+              title="Launch Unified Zen Focus Mode"
+              aria-label="Launch Unified Zen Focus Mode"
             >
-              <Timer className={`w-4 h-4 text-emerald-400 ${isFocusActive ? 'animate-spin' : ''}`} />
-              <span className="hidden sm:inline">
-                {isFocusActive && focusTimeRemaining ? `Focus: ${focusTimeRemaining}` : 'Focus'}
-              </span>
-              <span className="sm:hidden">
-                {isFocusActive && focusTimeRemaining ? focusTimeRemaining : 'Focus'}
+              <Timer className={`w-3.5 h-3.5 shrink-0 ${isFocusActive ? 'animate-spin' : ''}`} />
+              <span className="font-mono text-xs sm:text-sm whitespace-nowrap">
+                {isFocusActive && focusTimeRemaining ? (
+                  focusTimeRemaining
+                ) : (
+                  <>
+                    <span className="hidden sm:inline">Focus</span>
+                    <span className="sm:hidden">Focus</span>
+                  </>
+                )}
               </span>
               {isFocusActive && (
-                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                <span className="w-1.5 h-1.5 rounded-full bg-stone-950 dark:bg-stone-900 animate-pulse shrink-0" />
               )}
             </button>
-          )}
 
-          {/* Zen Fullscreen Deep Work Mode Button (Desktop) */}
-          {onOpenZenMode && (
-            <button
-              id="header-zen-mode-btn"
-              onClick={onOpenZenMode}
-              className="hidden lg:flex items-center space-x-1.5 px-3 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm font-bold bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/50 text-emerald-900 dark:text-emerald-300 border border-emerald-200/90 dark:border-emerald-800/60 transition-colors shadow-2xs cursor-pointer"
-              title="Launch Fullscreen Zen Deep Work Mode"
-            >
-              <Sparkles className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-              <span>Zen</span>
-            </button>
-          )}
-
-          {/* Spaced Revision System Button (Desktop / Tablet) */}
-          {onOpenRevisionModal && (
-            <button
-              id="spaced-revision-nav-btn"
-              onClick={onOpenRevisionModal}
-              className="hidden md:flex items-center space-x-2 px-3 sm:px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-purple-50 hover:bg-purple-100 dark:bg-purple-950/40 dark:hover:bg-purple-900/50 text-purple-900 dark:text-purple-200 border border-purple-200 dark:border-purple-800/60 transition-colors shadow-2xs"
-              title="Open Spaced Revision System (Day 0, 1, 3, 7, 14, 30)"
-            >
-              <span className="text-base">🧠</span>
-              <span className="hidden lg:inline">Revisions</span>
-              <span className="px-1.5 py-0.2 rounded-full text-xs font-bold bg-purple-200 dark:bg-purple-900 text-purple-900 dark:text-purple-200">
-                {revisionsDueCount !== undefined ? revisionsDueCount : 12}
-              </span>
-            </button>
-          )}
-
-          {/* Mock Tests Button (Desktop / Tablet) */}
-          {onOpenMockTests && (
-            <button
-              id="header-mock-tests-btn"
-              onClick={onOpenMockTests}
-              className="hidden lg:flex items-center space-x-1.5 px-3 sm:px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 dark:hover:bg-amber-900/50 text-amber-950 dark:text-amber-200 border border-amber-200/90 dark:border-amber-800/60 transition-colors shadow-2xs cursor-pointer"
-              title="Open Mock Test & Exam Performance Tracker"
-            >
-              <Award className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-              <span>Mocks</span>
-            </button>
-          )}
-
-          {/* Milestones & Badges Button (Desktop / Tablet) */}
-          {onOpenMilestones && (
-            <button
-              id="header-milestones-btn"
-              onClick={onOpenMilestones}
-              className="hidden md:flex items-center space-x-1.5 px-3 sm:px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 dark:hover:bg-amber-900/50 text-amber-950 dark:text-amber-200 border border-amber-200/90 dark:border-amber-800/60 transition-colors shadow-2xs cursor-pointer"
-              title="View Milestone Unlock Badges (7-Day Streak Master, Daily Targets, etc.)"
-            >
-              <Trophy className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-              <span>Badges</span>
-              {unlockedBadgesCount !== undefined && unlockedBadgesCount > 0 && (
-                <span className="px-1.5 py-0.2 rounded-full text-[10px] font-black bg-amber-300 dark:bg-amber-800 text-amber-950 dark:text-amber-100">
-                  {unlockedBadgesCount}
-                </span>
+            {/* Desktop Full Module Buttons (Desktop Large screen: >= 1024px) */}
+            <div className="hidden lg:flex items-center space-x-1.5">
+              {/* Spaced Revisions */}
+              {onOpenRevisionModal && (
+                <button
+                  id="spaced-revision-nav-btn"
+                  type="button"
+                  onClick={onOpenRevisionModal}
+                  className="flex items-center space-x-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-purple-50 hover:bg-purple-100 dark:bg-purple-950/30 dark:hover:bg-purple-900/40 text-purple-900 dark:text-purple-300 border border-purple-200/70 dark:border-purple-800/50 transition-colors cursor-pointer"
+                  title="Open Spaced Revision Tracker"
+                >
+                  <span>🧠</span>
+                  <span>Revisions</span>
+                  {revisionsDueCount !== undefined && revisionsDueCount > 0 && (
+                    <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold bg-purple-200 dark:bg-purple-900 text-purple-900 dark:text-purple-200">
+                      {revisionsDueCount}
+                    </span>
+                  )}
+                </button>
               )}
-            </button>
-          )}
 
-          {/* Habits Manager Button (Desktop) */}
-          <button
-            id="manage-habits-btn"
-            onClick={onOpenHabitManager}
-            className="hidden xl:flex items-center space-x-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-700 text-stone-800 dark:text-stone-200 transition-colors"
-          >
-            <ListPlus className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-            <span>Habits</span>
-          </button>
-
-          {/* Global Theme Toggle Button (Light / Dark) */}
-          {onToggleTheme && (
-            <button
-              id="theme-toggle-btn"
-              type="button"
-              onClick={onToggleTheme}
-              aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
-              title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
-              className="flex items-center justify-center w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-700 text-stone-700 dark:text-amber-400 border border-stone-200 dark:border-stone-700 transition-all cursor-pointer shadow-2xs focus:outline-none focus:ring-2 focus:ring-emerald-500/40 select-none flex-shrink-0"
-            >
-              {theme === 'dark' ? (
-                <Sun className="w-4 h-4 sm:w-4.5 sm:h-4.5 text-amber-400 transition-transform duration-200 hover:rotate-45" />
-              ) : (
-                <Moon className="w-4 h-4 sm:w-4.5 sm:h-4.5 text-stone-600 transition-transform duration-200 hover:-rotate-12" />
+              {/* Mock Tests */}
+              {onOpenMockTests && (
+                <button
+                  id="header-mock-tests-btn"
+                  type="button"
+                  onClick={onOpenMockTests}
+                  className="flex items-center space-x-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/30 dark:hover:bg-amber-900/40 text-amber-900 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/50 transition-colors cursor-pointer"
+                  title="Open Mock Test & Exam Tracker"
+                >
+                  <Award className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                  <span>Mocks</span>
+                </button>
               )}
-            </button>
-          )}
 
-          {/* User Profile Avatar & Dropdown */}
-          {onLogout && (
-            <div className="relative pl-1 border-l border-stone-200 dark:border-stone-700" ref={dropdownRef}>
+              {/* Habits Manager */}
               <button
-                id="user-profile-menu-btn"
+                id="manage-habits-btn"
                 type="button"
-                onClick={() => setIsProfileOpen((prev) => !prev)}
-                aria-label={`User profile for ${displayName}`}
-                aria-haspopup="true"
-                aria-expanded={isProfileOpen}
-                title={displayName}
-                className="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-stone-900 hover:bg-stone-800 dark:bg-stone-800 dark:hover:bg-stone-700 text-white font-bold text-xs sm:text-sm flex items-center justify-center shadow-xs ring-1 ring-stone-900/10 dark:ring-stone-700 hover:ring-2 hover:ring-emerald-500/40 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:ring-offset-2 transition-all cursor-pointer select-none flex-shrink-0"
+                onClick={onOpenHabitManager}
+                className="flex items-center space-x-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-stone-100 hover:bg-stone-200 dark:bg-stone-900 dark:hover:bg-stone-800 text-stone-700 dark:text-stone-300 border border-stone-200/70 dark:border-stone-800 transition-colors cursor-pointer"
+                title="Manage Recurring Habits"
               >
-                {initials}
+                <ListPlus className="w-3.5 h-3.5 text-emerald-500" />
+                <span>Habits</span>
               </button>
 
-              {/* Profile Dropdown Popover */}
-              {isProfileOpen && (
-                <div
-                  id="user-profile-popover"
-                  role="dialog"
-                  aria-label="User Profile Details"
-                  className="absolute right-0 mt-2 w-64 max-w-[calc(100vw-24px)] bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 shadow-xl rounded-2xl p-3.5 z-50 animate-in fade-in slide-in-from-top-2 duration-150"
+              {/* AI Productivity Coach */}
+              {onOpenAICoach && (
+                <button
+                  id="header-ai-coach-btn"
+                  type="button"
+                  onClick={onOpenAICoach}
+                  className="flex items-center space-x-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/30 dark:hover:bg-indigo-900/40 text-indigo-900 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800/50 transition-colors cursor-pointer"
+                  title="Open AI Productivity Coach"
                 >
-                  {/* Top Header with Avatar, Name, Email */}
-                  <div className="flex items-center gap-3 pb-3 border-b border-stone-100 dark:border-stone-800">
-                    <div className="w-10 h-10 rounded-full bg-stone-900 dark:bg-stone-800 text-white font-bold text-sm flex items-center justify-center ring-4 ring-stone-100 dark:ring-stone-800 flex-shrink-0">
-                      {initials}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <h3 className="text-sm font-bold text-stone-900 dark:text-stone-100 truncate" title={displayName}>
-                        {displayName}
-                      </h3>
-                      <p className="text-xs text-stone-500 dark:text-stone-400 truncate" title={displayEmail}>
-                        {displayEmail}
-                      </p>
-                    </div>
-                  </div>
+                  <Brain className="w-3.5 h-3.5 text-indigo-500" />
+                  <span>AI Coach</span>
+                </button>
+              )}
+            </div>
 
-                  {/* Actions / Logout */}
-                  <div className="pt-2.5">
+            {/* Tablet Grouped "Tools" Dropdown (768px – 1023px) */}
+            <div className="relative hidden md:block lg:hidden" ref={toolsMenuRef}>
+              <button
+                id="tablet-tools-menu-btn"
+                type="button"
+                onClick={() => setIsToolsMenuOpen(!isToolsMenuOpen)}
+                className="px-2.5 py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 dark:bg-stone-900 dark:hover:bg-stone-800 border border-stone-200/70 dark:border-stone-800 text-stone-700 dark:text-stone-300 text-xs font-bold flex items-center space-x-1 cursor-pointer transition-colors"
+                title="Open Tools & Modules"
+              >
+                <span>Tools</span>
+                {revisionsDueCount !== undefined && revisionsDueCount > 0 && (
+                  <span className="w-2 h-2 rounded-full bg-purple-500" />
+                )}
+                <ChevronDown className="w-3 h-3 text-stone-500" />
+              </button>
+
+              {isToolsMenuOpen && (
+                <div className="absolute right-0 mt-2 w-56 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-2xl shadow-xl p-2 z-50 space-y-1 animate-in fade-in slide-in-from-top-2 duration-150">
+                  {onOpenRevisionModal && (
                     <button
-                      id="logout-btn"
                       type="button"
                       onClick={() => {
-                        setIsProfileOpen(false);
-                        onLogout();
+                        setIsToolsMenuOpen(false);
+                        onOpenRevisionModal();
                       }}
-                      className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold bg-stone-50 dark:bg-stone-800 hover:bg-rose-50 dark:hover:bg-rose-950/60 text-stone-700 dark:text-stone-300 hover:text-rose-700 dark:hover:text-rose-300 border border-stone-200 dark:border-stone-700 hover:border-rose-200 dark:hover:border-rose-900 transition-colors cursor-pointer"
+                      className="w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-stone-700 dark:text-stone-300 hover:bg-purple-50 dark:hover:bg-purple-950/40 flex items-center justify-between cursor-pointer"
                     >
-                      <LogOut className="w-3.5 h-3.5" />
-                      <span>Logout</span>
+                      <div className="flex items-center space-x-2">
+                        <span>🧠</span>
+                        <span>Spaced Revisions</span>
+                      </div>
+                      {revisionsDueCount !== undefined && revisionsDueCount > 0 && (
+                        <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-purple-200 dark:bg-purple-900 text-purple-900 dark:text-purple-200 font-bold">
+                          {revisionsDueCount}
+                        </span>
+                      )}
                     </button>
-                  </div>
+                  )}
+
+                  {onOpenMockTests && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsToolsMenuOpen(false);
+                        onOpenMockTests();
+                      }}
+                      className="w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-stone-700 dark:text-stone-300 hover:bg-amber-50 dark:hover:bg-amber-950/40 flex items-center space-x-2 cursor-pointer"
+                    >
+                      <Award className="w-4 h-4 text-amber-500" />
+                      <span>Mock Tests</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsToolsMenuOpen(false);
+                      onOpenHabitManager();
+                    }}
+                    className="w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 flex items-center space-x-2 cursor-pointer"
+                  >
+                    <ListPlus className="w-4 h-4 text-emerald-500" />
+                    <span>Manage Habits</span>
+                  </button>
+
+                  {onOpenAICoach && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsToolsMenuOpen(false);
+                        onOpenAICoach();
+                      }}
+                      className="w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-stone-700 dark:text-stone-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 flex items-center space-x-2 cursor-pointer"
+                    >
+                      <Brain className="w-4 h-4 text-indigo-500" />
+                      <span>AI Coach</span>
+                    </button>
+                  )}
+
+                  {onOpenWeeklyReview && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsToolsMenuOpen(false);
+                        onOpenWeeklyReview();
+                      }}
+                      className="w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 flex items-center space-x-2 cursor-pointer"
+                    >
+                      <CalendarDays className="w-4 h-4 text-stone-500" />
+                      <span>Weekly Review</span>
+                    </button>
+                  )}
+
+                  {onOpenMilestones && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsToolsMenuOpen(false);
+                        onOpenMilestones();
+                      }}
+                      className="w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 flex items-center space-x-2 cursor-pointer"
+                    >
+                      <Trophy className="w-4 h-4 text-amber-500" />
+                      <span>Badges & Milestones</span>
+                    </button>
+                  )}
                 </div>
               )}
             </div>
-          )}
+
+            {/* Theme Toggle Button */}
+            {onToggleTheme && (
+              <button
+                id="theme-toggle-btn"
+                type="button"
+                onClick={onToggleTheme}
+                aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
+                title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
+                className="flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-stone-100 hover:bg-stone-200 dark:bg-stone-900 dark:hover:bg-stone-800 text-stone-700 dark:text-amber-400 border border-stone-200/70 dark:border-stone-800 transition-all cursor-pointer shadow-2xs focus:outline-none shrink-0"
+              >
+                {theme === 'dark' ? (
+                  <Sun className="w-4 h-4 text-amber-400 transition-transform duration-200 hover:rotate-45" />
+                ) : (
+                  <Moon className="w-4 h-4 text-stone-600 transition-transform duration-200 hover:-rotate-12" />
+                )}
+              </button>
+            )}
+
+            {/* Mobile Menu Hamburger Button (< 768px) */}
+            <button
+              id="mobile-menu-toggle-btn"
+              type="button"
+              onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+              aria-label={isMobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+              aria-expanded={isMobileMenuOpen}
+              className={`md:hidden flex items-center justify-center w-8 h-8 rounded-xl border transition-all cursor-pointer shrink-0 relative ${
+                isMobileMenuOpen
+                  ? 'bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900 border-stone-900 dark:border-stone-100 shadow-xs'
+                  : 'bg-stone-100 hover:bg-stone-200 dark:bg-stone-900 dark:hover:bg-stone-800 text-stone-700 dark:text-stone-300 border-stone-200/70 dark:border-stone-800'
+              }`}
+            >
+              {isMobileMenuOpen ? (
+                <X className="w-4 h-4" />
+              ) : (
+                <>
+                  <Menu className="w-4 h-4" />
+                  {revisionsDueCount !== undefined && revisionsDueCount > 0 && (
+                    <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-purple-500 ring-2 ring-white dark:ring-stone-950" />
+                  )}
+                </>
+              )}
+            </button>
+
+            {/* User Profile Avatar & Dropdown */}
+            {(onLogout || onOpenAccountSettings) && (
+              <div className="relative pl-0.5 sm:pl-1 border-l border-stone-200 dark:border-stone-800" ref={dropdownRef}>
+                <button
+                  id="user-profile-menu-btn"
+                  type="button"
+                  onClick={() => {
+                    if (onOpenAccountSettings) {
+                      setIsProfileOpen(false);
+                      onOpenAccountSettings();
+                    } else {
+                      setIsProfileOpen((prev) => !prev);
+                    }
+                  }}
+                  aria-label={`User profile and account settings for ${displayName}`}
+                  aria-haspopup="dialog"
+                  aria-expanded={isProfileOpen}
+                  title={`Account & Settings: ${displayName}`}
+                  className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-stone-900 hover:bg-stone-800 dark:bg-stone-800 dark:hover:bg-stone-700 text-white font-bold text-xs flex items-center justify-center shadow-xs ring-1 ring-stone-900/10 dark:ring-stone-700 hover:ring-2 hover:ring-emerald-500/40 transition-all cursor-pointer shrink-0"
+                >
+                  {initials}
+                </button>
+
+                {/* Profile Popover */}
+                {isProfileOpen && (
+                  <div
+                    id="user-profile-popover"
+                    role="dialog"
+                    aria-label="User Profile Details"
+                    className="absolute right-0 mt-2 w-64 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 shadow-2xl rounded-2xl p-3.5 z-50 animate-in fade-in slide-in-from-top-2 duration-150"
+                  >
+                    <div className="flex items-center gap-3 pb-3 border-b border-stone-100 dark:border-stone-800">
+                      <div className="w-9 h-9 rounded-full bg-stone-900 dark:bg-stone-800 text-white font-bold text-xs flex items-center justify-center shrink-0">
+                        {initials}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <h3 className="text-xs font-bold text-stone-900 dark:text-stone-100 truncate" title={displayName}>
+                          {displayName}
+                        </h3>
+                        <p className="text-[11px] text-stone-500 dark:text-stone-400 truncate" title={displayEmail}>
+                          {displayEmail}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="pt-2 space-y-1.5">
+                      {onOpenAccountSettings && (
+                        <button
+                          id="open-account-settings-btn"
+                          type="button"
+                          onClick={() => {
+                            setIsProfileOpen(false);
+                            onOpenAccountSettings();
+                          }}
+                          className="w-full flex items-center justify-center space-x-2 px-3 py-2 rounded-xl text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-emerald-800 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-800 transition-colors cursor-pointer"
+                        >
+                          <Settings className="w-3.5 h-3.5" />
+                          <span>Account &amp; Security Settings</span>
+                        </button>
+                      )}
+
+                      {onLogout && (
+                        <button
+                          id="logout-btn"
+                          type="button"
+                          onClick={() => {
+                            setIsProfileOpen(false);
+                            onLogout();
+                          }}
+                          className="w-full flex items-center justify-center space-x-2 px-3 py-2 rounded-xl text-xs font-semibold bg-rose-50 dark:bg-rose-950/30 hover:bg-rose-100 dark:hover:bg-rose-900/40 text-rose-700 dark:text-rose-300 border border-rose-200/80 dark:border-rose-900/50 transition-colors cursor-pointer"
+                        >
+                          <LogOut className="w-3.5 h-3.5" />
+                          <span>Sign Out</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
-      {/* Mobile Sub-Navigation Action Strip (Only visible on < md screens) */}
-      <div className="md:hidden border-t border-stone-100 dark:border-stone-800 bg-stone-50/90 dark:bg-stone-900/90 px-3 py-2 overflow-x-auto scrollbar-none flex items-center gap-1.5 text-xs font-semibold">
+      {/* ===================================================================== */}
+      {/* Mobile Sub-Navigation Action Strip (Organized horizontal touch strip)   */}
+      {/* ===================================================================== */}
+      <nav
+        aria-label="Mobile Navigation Strip"
+        className="md:hidden border-t border-stone-200/60 dark:border-stone-850 bg-stone-50/95 dark:bg-stone-900/95 px-2.5 py-1.5 overflow-x-auto scrollbar-none flex items-center gap-1.5 text-xs font-semibold select-none touch-pan-x overscroll-x-contain"
+      >
         {onSelectTab && (
           <>
             <button
-              id="mobile-subnav-schedule"
+              id="mobile-nav-today"
+              type="button"
+              onClick={() => {
+                onSelectTab('today');
+                onGoToToday();
+              }}
+              className={`px-2.5 py-1 rounded-lg shrink-0 transition-colors flex items-center space-x-1 cursor-pointer ${
+                activeTab === 'today'
+                  ? 'bg-emerald-600 text-white font-bold shadow-xs'
+                  : 'bg-white dark:bg-stone-800/80 text-stone-700 dark:text-stone-300 border border-stone-200/70 dark:border-stone-750'
+              }`}
+            >
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              <span>Today</span>
+            </button>
+            <button
+              id="mobile-nav-schedule"
+              type="button"
               onClick={() => onSelectTab('schedule')}
-              className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg whitespace-nowrap transition-all ${
+              className={`px-2.5 py-1 rounded-lg shrink-0 transition-colors flex items-center space-x-1 cursor-pointer ${
                 activeTab === 'schedule'
-                  ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 shadow-xs'
-                  : 'bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-300 border border-stone-200 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-700'
+                  ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-950 font-bold shadow-xs'
+                  : 'bg-white dark:bg-stone-800/80 text-stone-700 dark:text-stone-300 border border-stone-200/70 dark:border-stone-750'
               }`}
             >
               <ListTodo className="w-3.5 h-3.5" />
               <span>Schedule</span>
             </button>
             <button
-              id="mobile-subnav-analytics"
+              id="mobile-nav-analytics"
+              type="button"
               onClick={() => onSelectTab('analytics')}
-              className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg whitespace-nowrap transition-all ${
+              className={`px-2.5 py-1 rounded-lg shrink-0 transition-colors flex items-center space-x-1 cursor-pointer ${
                 activeTab === 'analytics'
-                  ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 shadow-xs'
-                  : 'bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-300 border border-stone-200 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-700'
+                  ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-950 font-bold shadow-xs'
+                  : 'bg-white dark:bg-stone-800/80 text-stone-700 dark:text-stone-300 border border-stone-200/70 dark:border-stone-750'
               }`}
             >
-              <BarChart3 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-              <span>Analytics ({productivityScore}%)</span>
+              <BarChart3 className="w-3.5 h-3.5 text-emerald-500" />
+              <span>Analytics</span>
+              <span className="font-mono text-[10px] text-emerald-600 dark:text-emerald-400 font-bold">
+                {productivityScore}%
+              </span>
             </button>
           </>
         )}
 
-        <button
-          id="mobile-subnav-today"
-          onClick={onGoToToday}
-          className="flex items-center space-x-1 px-2.5 py-1.5 rounded-lg bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-300 whitespace-nowrap hover:bg-stone-100 dark:hover:bg-stone-700"
-        >
-          <CalendarIcon className="w-3.5 h-3.5 text-stone-500 dark:text-stone-400" />
-          <span>Today</span>
-        </button>
-
-        {onToggleTheme && (
-          <button
-            id="mobile-subnav-theme"
-            onClick={onToggleTheme}
-            className="flex items-center space-x-1 px-2.5 py-1.5 rounded-lg bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-300 whitespace-nowrap hover:bg-stone-100 dark:hover:bg-stone-700"
-          >
-            {theme === 'dark' ? (
-              <>
-                <Sun className="w-3.5 h-3.5 text-amber-400" />
-                <span>Light</span>
-              </>
-            ) : (
-              <>
-                <Moon className="w-3.5 h-3.5 text-stone-600" />
-                <span>Dark</span>
-              </>
-            )}
-          </button>
-        )}
-
-        {onOpenWeeklyReview && (
-          <button
-            id="mobile-subnav-weekly-review"
-            onClick={onOpenWeeklyReview}
-            className="flex items-center space-x-1 px-2.5 py-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 text-indigo-950 dark:text-indigo-200 whitespace-nowrap hover:bg-indigo-100 dark:hover:bg-indigo-900/50"
-          >
-            <CalendarDays className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
-            <span>Weekly Review</span>
-          </button>
-        )}
-
-        {onOpenAICoach && (
-          <button
-            id="mobile-subnav-ai-coach"
-            onClick={onOpenAICoach}
-            className="flex items-center space-x-1 px-2.5 py-1.5 rounded-lg bg-purple-50 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-800 text-purple-950 dark:text-purple-200 whitespace-nowrap hover:bg-purple-100 dark:hover:bg-purple-900/50"
-          >
-            <Brain className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
-            <span>AI Coach</span>
-          </button>
-        )}
-
         {onOpenRevisionModal && (
           <button
-            id="mobile-subnav-revisions"
+            id="mobile-nav-revisions"
+            type="button"
             onClick={onOpenRevisionModal}
-            className="flex items-center space-x-1 px-2.5 py-1.5 rounded-lg bg-purple-50 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-800 text-purple-900 dark:text-purple-200 whitespace-nowrap hover:bg-purple-100 dark:hover:bg-purple-900/50"
+            className="px-2.5 py-1 rounded-lg shrink-0 bg-purple-50 dark:bg-purple-950/40 text-purple-900 dark:text-purple-300 border border-purple-200/80 dark:border-purple-800/70 flex items-center space-x-1 cursor-pointer"
           >
             <span>🧠 Revisions</span>
-            <span className="px-1 py-0.2 rounded-full text-[10px] font-bold bg-purple-200 dark:bg-purple-900 text-purple-900 dark:text-purple-200">
-              {revisionsDueCount !== undefined ? revisionsDueCount : 12}
-            </span>
+            {revisionsDueCount !== undefined && revisionsDueCount > 0 && (
+              <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-purple-200 dark:bg-purple-900 text-purple-900 dark:text-purple-200 font-bold">
+                {revisionsDueCount}
+              </span>
+            )}
           </button>
         )}
 
         {onOpenMockTests && (
           <button
-            id="mobile-subnav-mock-tests"
+            id="mobile-nav-mocks"
+            type="button"
             onClick={onOpenMockTests}
-            className="flex items-center space-x-1 px-2.5 py-1.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-950 dark:text-amber-200 whitespace-nowrap hover:bg-amber-100 dark:hover:bg-amber-900/50 cursor-pointer"
+            className="px-2.5 py-1 rounded-lg shrink-0 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800/70 flex items-center space-x-1 cursor-pointer"
           >
-            <Award className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+            <Award className="w-3.5 h-3.5 text-amber-500" />
             <span>Mocks</span>
           </button>
         )}
 
         <button
-          id="mobile-subnav-habits"
+          id="mobile-nav-habits"
+          type="button"
           onClick={onOpenHabitManager}
-          className="flex items-center space-x-1 px-2.5 py-1.5 rounded-lg bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-300 whitespace-nowrap hover:bg-stone-100 dark:hover:bg-stone-700"
+          className="px-2.5 py-1 rounded-lg shrink-0 bg-white dark:bg-stone-800/80 text-stone-800 dark:text-stone-200 border border-stone-200/70 dark:border-stone-750 flex items-center space-x-1 cursor-pointer"
         >
-          <ListPlus className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+          <ListPlus className="w-3.5 h-3.5 text-emerald-500" />
           <span>Habits</span>
         </button>
-      </div>
+
+        {onOpenAICoach && (
+          <button
+            id="mobile-nav-ai-coach"
+            type="button"
+            onClick={onOpenAICoach}
+            className="px-2.5 py-1 rounded-lg shrink-0 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-900 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800/70 flex items-center space-x-1 cursor-pointer"
+          >
+            <Brain className="w-3.5 h-3.5 text-indigo-500" />
+            <span>AI Coach</span>
+          </button>
+        )}
+
+        {onOpenWeeklyReview && (
+          <button
+            id="mobile-nav-weekly-review"
+            type="button"
+            onClick={onOpenWeeklyReview}
+            className="px-2.5 py-1 rounded-lg shrink-0 bg-white dark:bg-stone-800/80 text-stone-700 dark:text-stone-300 border border-stone-200/70 dark:border-stone-750 flex items-center space-x-1 cursor-pointer"
+          >
+            <CalendarDays className="w-3.5 h-3.5 text-stone-500" />
+            <span>Review</span>
+          </button>
+        )}
+
+        {onOpenMilestones && (
+          <button
+            id="mobile-nav-milestones"
+            type="button"
+            onClick={onOpenMilestones}
+            className="px-2.5 py-1 rounded-lg shrink-0 bg-white dark:bg-stone-800/80 text-stone-700 dark:text-stone-300 border border-stone-200/70 dark:border-stone-750 flex items-center space-x-1 cursor-pointer"
+          >
+            <Trophy className="w-3.5 h-3.5 text-amber-500" />
+            <span>Badges</span>
+          </button>
+        )}
+      </nav>
+
+      {/* ===================================================================== */}
+      {/* Mobile Slide-Down Menu Drawer (Accessible comprehensive sheet)        */}
+      {/* ===================================================================== */}
+      {isMobileMenuOpen && (
+        <div
+          id="mobile-nav-drawer"
+          ref={mobileMenuRef}
+          role="dialog"
+          aria-label="Mobile Navigation Menu"
+          className="md:hidden border-b border-stone-200 dark:border-stone-800 bg-white/98 dark:bg-stone-950/98 backdrop-blur-md px-4 py-4 space-y-4 shadow-xl animate-in slide-in-from-top-2 duration-150"
+        >
+          {/* User Status Bar */}
+          <div className="flex items-center justify-between pb-3 border-b border-stone-100 dark:border-stone-850">
+            {onOpenAccountSettings ? (
+              <button
+                type="button"
+                id="mobile-drawer-account-btn"
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  onOpenAccountSettings();
+                }}
+                className="flex items-center space-x-2.5 min-w-0 text-left hover:opacity-85 transition-opacity cursor-pointer group"
+                aria-label="Open Account and Security Settings"
+              >
+                <div className="w-8 h-8 rounded-full bg-stone-900 dark:bg-stone-800 text-white font-bold text-xs flex items-center justify-center shrink-0 group-hover:ring-2 group-hover:ring-emerald-500 transition-all">
+                  {initials}
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <p className="text-xs font-bold text-stone-900 dark:text-stone-100 truncate">{displayName}</p>
+                    <Settings className="w-3 h-3 text-stone-400 group-hover:text-emerald-500" />
+                  </div>
+                  <p className="text-[11px] text-stone-500 dark:text-stone-400 truncate">{displayEmail}</p>
+                </div>
+              </button>
+            ) : (
+              <div className="flex items-center space-x-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-full bg-stone-900 dark:bg-stone-800 text-white font-bold text-xs flex items-center justify-center shrink-0">
+                  {initials}
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-stone-900 dark:text-stone-100 truncate">{displayName}</p>
+                  <p className="text-[11px] text-stone-500 dark:text-stone-400 truncate">{displayEmail}</p>
+                </div>
+              </div>
+            )}
+
+            <div className="flex items-center space-x-1.5 shrink-0">
+              <span className="text-xs font-bold font-mono px-2 py-0.5 rounded-full bg-orange-100 dark:bg-orange-950/50 text-orange-800 dark:text-orange-300">
+                🔥 {currentStreak}d Streak
+              </span>
+            </div>
+          </div>
+
+          {/* Core Modules Grid */}
+          <div className="grid grid-cols-2 gap-2 text-xs font-semibold">
+            {/* 0. Today (Clean Focus) */}
+            <button
+              id="mobile-drawer-today"
+              type="button"
+              onClick={() => {
+                setIsMobileMenuOpen(false);
+                if (onSelectTab) onSelectTab('today');
+                onGoToToday();
+              }}
+              className={`p-3 rounded-xl border text-left flex flex-col justify-between space-y-1 transition-all cursor-pointer ${
+                activeTab === 'today'
+                  ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800 text-emerald-950 dark:text-emerald-200 shadow-xs'
+                  : 'bg-stone-50 dark:bg-stone-900 border-stone-200 dark:border-stone-800 text-stone-800 dark:text-stone-200'
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                {activeTab === 'today' && (
+                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                )}
+              </div>
+              <span className="font-bold">Today's Tasks</span>
+              <span className="text-[10px] text-stone-500 dark:text-stone-400 font-normal">Clean focus view</span>
+            </button>
+
+            {/* 1. Schedule (Home) */}
+            <button
+              type="button"
+              onClick={() => {
+                setIsMobileMenuOpen(false);
+                if (onSelectTab) onSelectTab('schedule');
+                onGoToToday();
+              }}
+              className={`p-3 rounded-xl border text-left flex flex-col justify-between space-y-1 transition-all cursor-pointer ${
+                activeTab === 'schedule'
+                  ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800 text-emerald-950 dark:text-emerald-200'
+                  : 'bg-stone-50 dark:bg-stone-900 border-stone-200 dark:border-stone-800 text-stone-800 dark:text-stone-200'
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <ListTodo className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                {activeTab === 'schedule' && (
+                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                )}
+              </div>
+              <span className="font-bold">Full Schedule</span>
+              <span className="text-[10px] text-stone-500 dark:text-stone-400 font-normal">Monthly calendar grid</span>
+            </button>
+
+            {/* 2. Analytics */}
+            <button
+              type="button"
+              onClick={() => {
+                setIsMobileMenuOpen(false);
+                if (onSelectTab) onSelectTab('analytics');
+              }}
+              className={`p-3 rounded-xl border text-left flex flex-col justify-between space-y-1 transition-all cursor-pointer ${
+                activeTab === 'analytics'
+                  ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800 text-emerald-950 dark:text-emerald-200'
+                  : 'bg-stone-50 dark:bg-stone-900 border-stone-200 dark:border-stone-800 text-stone-800 dark:text-stone-200'
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <BarChart3 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                <span className="text-[10px] font-mono font-bold bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 px-1.5 py-0.2 rounded">
+                  {productivityScore}%
+                </span>
+              </div>
+              <span className="font-bold">Productivity</span>
+              <span className="text-[10px] text-stone-500 dark:text-stone-400 font-normal">Analytics & trends</span>
+            </button>
+
+            {/* 3. Unified Zen Focus */}
+            <button
+              type="button"
+              onClick={handleLaunchFocus}
+              className="p-3 rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-900 text-stone-800 dark:text-stone-200 text-left flex flex-col justify-between space-y-1 transition-all cursor-pointer"
+            >
+              <Timer className="w-4 h-4 text-stone-900 dark:text-stone-100" />
+              <span className="font-bold">Unified Zen Focus</span>
+              <span className="text-[10px] text-stone-500 dark:text-stone-400 font-normal">
+                {isFocusActive ? `Running (${focusTimeRemaining})` : 'Deep work timer'}
+              </span>
+            </button>
+
+            {/* 4. Spaced Revisions */}
+            {onOpenRevisionModal && (
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  onOpenRevisionModal();
+                }}
+                className="p-3 rounded-xl border border-purple-200 dark:border-purple-900/60 bg-purple-50/60 dark:bg-purple-950/30 text-purple-950 dark:text-purple-200 text-left flex flex-col justify-between space-y-1 transition-all cursor-pointer"
+              >
+                <div className="flex items-center justify-between">
+                  <span>🧠</span>
+                  {revisionsDueCount !== undefined && revisionsDueCount > 0 && (
+                    <span className="text-[10px] font-mono font-bold bg-purple-200 dark:bg-purple-900 text-purple-900 dark:text-purple-200 px-1.5 py-0.2 rounded-full">
+                      {revisionsDueCount}
+                    </span>
+                  )}
+                </div>
+                <span className="font-bold">Spaced Revisions</span>
+                <span className="text-[10px] text-purple-700 dark:text-purple-400 font-normal">Ebbinghaus retention</span>
+              </button>
+            )}
+
+            {/* 5. Mock Tests */}
+            {onOpenMockTests && (
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  onOpenMockTests();
+                }}
+                className="p-3 rounded-xl border border-amber-200 dark:border-amber-900/60 bg-amber-50/60 dark:bg-amber-950/30 text-amber-950 dark:text-amber-200 text-left flex flex-col justify-between space-y-1 transition-all cursor-pointer"
+              >
+                <Award className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                <span className="font-bold">Mock Tests</span>
+                <span className="text-[10px] text-amber-700 dark:text-amber-400 font-normal">Exam prep & scores</span>
+              </button>
+            )}
+
+            {/* 6. Habits */}
+            <button
+              type="button"
+              onClick={() => {
+                setIsMobileMenuOpen(false);
+                onOpenHabitManager();
+              }}
+              className="p-3 rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-900 text-stone-800 dark:text-stone-200 text-left flex flex-col justify-between space-y-1 transition-all cursor-pointer"
+            >
+              <ListPlus className="w-4 h-4 text-emerald-500" />
+              <span className="font-bold">Habit Manager</span>
+              <span className="text-[10px] text-stone-500 dark:text-stone-400 font-normal">Recurring consistency</span>
+            </button>
+
+            {/* 7. AI Coach */}
+            {onOpenAICoach && (
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  onOpenAICoach();
+                }}
+                className="p-3 rounded-xl border border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/60 dark:bg-indigo-950/30 text-indigo-950 dark:text-indigo-200 text-left flex flex-col justify-between space-y-1 transition-all cursor-pointer"
+              >
+                <Brain className="w-4 h-4 text-indigo-500" />
+                <span className="font-bold">AI Coach</span>
+                <span className="text-[10px] text-indigo-700 dark:text-indigo-400 font-normal">Adaptive guidance</span>
+              </button>
+            )}
+
+            {/* 8. Weekly Review */}
+            {onOpenWeeklyReview && (
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  onOpenWeeklyReview();
+                }}
+                className="p-3 rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-900 text-stone-800 dark:text-stone-200 text-left flex flex-col justify-between space-y-1 transition-all cursor-pointer"
+              >
+                <CalendarDays className="w-4 h-4 text-stone-500" />
+                <span className="font-bold">Weekly Review</span>
+                <span className="text-[10px] text-stone-500 dark:text-stone-400 font-normal">Weekly retrospectives</span>
+              </button>
+            )}
+          </div>
+
+          {/* Quick Actions Footer */}
+          <div className="pt-2 border-t border-stone-100 dark:border-stone-850 flex items-center justify-between text-xs gap-2">
+            {onOpenAccountSettings && (
+              <button
+                type="button"
+                id="mobile-drawer-settings-footer-btn"
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  onOpenAccountSettings();
+                }}
+                className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer font-medium"
+              >
+                <Settings className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                <span>Account Settings</span>
+              </button>
+            )}
+
+            {onOpenMilestones && (
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  onOpenMilestones();
+                }}
+                className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer font-medium"
+              >
+                <Trophy className="w-3.5 h-3.5 text-amber-500" />
+                <span>Badges</span>
+              </button>
+            )}
+
+            {onLogout && (
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  onLogout();
+                }}
+                className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer font-semibold ml-auto"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>Sign Out</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
     </header>
   );
 };
+

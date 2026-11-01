@@ -611,7 +611,289 @@ class AuthService {
     return { success: true };
   }
 
+  /**
+   * Update user profile information (such as display name)
+   */
+  public async updateProfile(
+    userId: string,
+    updates: { name?: string }
+  ): Promise<{ success: boolean; error?: string; user?: AuthSessionUser; token?: string }> {
+    const trimmedName = updates.name?.trim();
+    if (!trimmedName) {
+      return { success: false, error: 'Name cannot be empty.' };
+    }
 
+    let userEmail = '';
+    let userRole: UserRole = 'user';
+
+    try {
+      await connectToDatabase();
+      if (isMongoConnected()) {
+        const updated = await (UserModel as any).findByIdAndUpdate(
+          userId,
+          { name: trimmedName, updatedAt: new Date() },
+          { new: true }
+        ).lean();
+        if (updated) {
+          userEmail = (updated as any).email;
+          userRole = ((updated as any).role as UserRole) || 'user';
+        }
+      }
+    } catch (err: any) {
+      console.warn('[AuthService] Error updating MongoDB profile:', err?.message);
+    }
+
+    const localUser = dbService.findUserById(userId);
+    if (localUser) {
+      dbService.updateUserName(userId, trimmedName);
+      if (!userEmail) userEmail = localUser.email;
+      if (!userRole) userRole = localUser.role || 'user';
+    }
+
+    if (!userEmail) {
+      return { success: false, error: 'User not found.' };
+    }
+
+    const updatedUser: AuthSessionUser = {
+      userId,
+      email: userEmail,
+      name: trimmedName,
+      role: userRole,
+    };
+
+    const token = jwt.sign(updatedUser, this.getJwtSecret(), { expiresIn: '30d' });
+
+    return { success: true, user: updatedUser, token };
+  }
+
+  /**
+   * Deactivate user account
+   */
+  public async deactivateAccount(userId: string): Promise<{ success: boolean; error?: string }> {
+    try {
+      await connectToDatabase();
+      if (isMongoConnected()) {
+        await (UserModel as any).findByIdAndUpdate(userId, {
+          isDeactivated: true,
+          deactivatedAt: new Date(),
+          updatedAt: new Date(),
+        });
+      }
+    } catch (err: any) {
+      console.warn('[AuthService] Error deactivating MongoDB user:', err?.message);
+    }
+
+    dbService.deactivateUserById(userId);
+    return { success: true };
+  }
+
+  /**
+   * Permanently delete user account and all personal data
+   */
+  public async deleteAccount(
+    userId: string,
+    passwordConfirm?: string
+  ): Promise<{ success: boolean; error?: string }> {
+    let user: { id: string; email: string; passwordHash: string } | null = null;
+
+    try {
+      await connectToDatabase();
+      if (isMongoConnected()) {
+        const mongoUser = await UserModel.findById(userId).lean();
+        if (mongoUser) {
+          user = {
+            id: (mongoUser as any)._id.toString(),
+            email: (mongoUser as any).email,
+            passwordHash: (mongoUser as any).passwordHash,
+          };
+        }
+      }
+    } catch {}
+
+    if (!user) {
+      const local = dbService.findUserById(userId);
+      if (local) {
+        user = {
+          id: local.id,
+          email: local.email,
+          passwordHash: local.passwordHash,
+        };
+      }
+    }
+
+    if (!user) {
+      return { success: false, error: 'User account not found.' };
+    }
+
+    // If password confirmation provided, check it
+    if (passwordConfirm && user.passwordHash) {
+      const isMatch = await bcrypt.compare(passwordConfirm, user.passwordHash);
+      if (!isMatch) {
+        return { success: false, error: 'Incorrect password confirmation.' };
+      }
+    }
+
+    // Delete from MongoDB
+    try {
+      if (isMongoConnected()) {
+        await (UserModel as any).findByIdAndDelete(userId);
+        await TaskModel.deleteMany({ userId });
+        await HabitModel.deleteMany({ userId });
+        await HabitCompletionModel.deleteMany({ userId });
+        await TaskCompletionModel.deleteMany({ userId });
+        await UserCategoryModel.deleteMany({ userId });
+      }
+    } catch (err: any) {
+      console.warn('[AuthService] Error deleting user in MongoDB:', err?.message);
+    }
+
+    // Delete from local db
+    dbService.deleteUserById(userId);
+
+    return { success: true };
+  }
+
+  // --- PASSWORD RECOVERY / FORGOT PASSWORD LOGIC ---
+  private passwordResetTokens = new Map<string, { code: string; expiresAt: number; userId: string }>();
+
+  /**
+   * Request a password reset code for an email account
+   */
+  public async requestPasswordReset(
+    email: string
+  ): Promise<{ success: boolean; error?: string; message?: string; resetCodePreview?: string }> {
+    const normalizedEmail = (email || '').toLowerCase().trim();
+    if (!normalizedEmail || !normalizedEmail.includes('@')) {
+      return { success: false, error: 'Please enter a valid email address.' };
+    }
+
+    let foundUser: { id: string; email: string; name?: string } | null = null;
+    try {
+      await connectToDatabase();
+      if (isMongoConnected()) {
+        const mongoUser = await UserModel.findOne({ email: normalizedEmail }).lean();
+        if (mongoUser) {
+          foundUser = {
+            id: (mongoUser as any)._id.toString(),
+            email: (mongoUser as any).email,
+            name: (mongoUser as any).name || 'User',
+          };
+        }
+      }
+    } catch (e) {
+      console.warn('[AuthService] MongoDB lookup notice during password reset:', (e as any)?.message);
+    }
+
+    if (!foundUser) {
+      const localUser = dbService.findUserByEmail(normalizedEmail);
+      if (localUser) {
+        foundUser = {
+          id: localUser.id,
+          email: localUser.email,
+          name: localUser.name || 'User',
+        };
+      }
+    }
+
+    if (!foundUser) {
+      return {
+        success: false,
+        error: 'No account was found with this email address. Please check spelling or create an account.',
+      };
+    }
+
+    // Generate secure 6-digit verification code
+    const resetCode = Math.floor(100000 + Math.random() * 900000).toString();
+    const expiresAt = Date.now() + 15 * 60 * 1000; // 15 minutes validity
+
+    this.passwordResetTokens.set(normalizedEmail, {
+      code: resetCode,
+      expiresAt,
+      userId: foundUser.id,
+    });
+
+    return {
+      success: true,
+      message: 'Password reset code has been generated.',
+      resetCodePreview: resetCode,
+    };
+  }
+
+  /**
+   * Reset a user's password using the verified 6-digit code
+   */
+  public async resetPasswordWithCode(
+    email: string,
+    code: string,
+    newPassword: string
+  ): Promise<{ success: boolean; error?: string; message?: string }> {
+    const normalizedEmail = (email || '').toLowerCase().trim();
+    const cleanCode = (code || '').trim();
+
+    if (!normalizedEmail) {
+      return { success: false, error: 'Email address is required.' };
+    }
+    if (!cleanCode) {
+      return { success: false, error: 'Verification code is required.' };
+    }
+    if (!newPassword || newPassword.length < 6) {
+      return { success: false, error: 'New password must be at least 6 characters long.' };
+    }
+
+    const tokenRecord = this.passwordResetTokens.get(normalizedEmail);
+    if (!tokenRecord) {
+      return {
+        success: false,
+        error: 'No active reset request found for this email. Please request a new code.',
+      };
+    }
+
+    if (Date.now() > tokenRecord.expiresAt) {
+      this.passwordResetTokens.delete(normalizedEmail);
+      return {
+        success: false,
+        error: 'Verification code has expired (valid for 15 minutes). Please request a new code.',
+      };
+    }
+
+    if (tokenRecord.code !== cleanCode) {
+      return {
+        success: false,
+        error: 'Invalid verification code. Please check the 6-digit code and try again.',
+      };
+    }
+
+    const newHash = await bcrypt.hash(newPassword, 12);
+
+    try {
+      await connectToDatabase();
+      if (isMongoConnected()) {
+        await UserModel.updateOne(
+          { email: normalizedEmail },
+          { $set: { passwordHash: newHash, updatedAt: new Date() } }
+        );
+      }
+    } catch (err: any) {
+      console.warn('[AuthService] Error updating password in MongoDB:', err?.message);
+    }
+
+    const localUser = dbService.findUserByEmail(normalizedEmail);
+    if (localUser) {
+      dbService.saveUserAuth({
+        ...localUser,
+        passwordHash: newHash,
+      });
+    }
+
+    // Invalidate reset code and reset any failed attempts cooldown
+    this.passwordResetTokens.delete(normalizedEmail);
+    this.resetFailedAttempts(normalizedEmail);
+
+    return {
+      success: true,
+      message: 'Password has been updated successfully. You can now sign in with your new password.',
+    };
+  }
 }
 
 export const authService = new AuthService();

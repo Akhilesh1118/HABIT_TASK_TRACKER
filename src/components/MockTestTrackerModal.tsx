@@ -134,27 +134,27 @@ export const MockTestTrackerModal: React.FC<MockTestTrackerModalProps> = ({
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-stone-950/80 backdrop-blur-xs animate-in fade-in duration-150 overflow-y-auto"
     >
       <div
-        className="bg-white rounded-3xl border border-stone-200 shadow-2xl max-w-2xl w-full max-h-[92vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-150"
+        className="bg-white dark:bg-stone-900 rounded-3xl border border-stone-200 dark:border-stone-800 shadow-2xl max-w-2xl w-full max-h-[92vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-150"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="px-5 py-4 border-b border-stone-100 flex items-center justify-between bg-stone-50/60 shrink-0">
+        <div className="px-5 py-4 border-b border-stone-100 dark:border-stone-800 flex items-center justify-between bg-stone-50/60 dark:bg-stone-850/60 shrink-0">
           <div className="flex items-center space-x-3">
             <div className="w-10 h-10 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-xs">
               <Award className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-base sm:text-lg font-extrabold text-stone-900 tracking-tight">
+              <h2 className="text-base sm:text-lg font-extrabold text-stone-900 dark:text-stone-100 tracking-tight">
                 Mock Test &amp; Exam Performance
               </h2>
-              <p className="text-xs text-stone-500">
+              <p className="text-xs text-stone-500 dark:text-stone-400">
                 Record mock scores, accuracy % and section breakdowns
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-2 text-stone-400 hover:text-stone-700 hover:bg-stone-100 rounded-xl transition-colors cursor-pointer"
+            className="p-2 text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 rounded-xl transition-colors cursor-pointer"
             aria-label="Close modal"
           >
             <X className="w-5 h-5" />
@@ -165,43 +165,43 @@ export const MockTestTrackerModal: React.FC<MockTestTrackerModalProps> = ({
         <div className="flex-1 overflow-y-auto p-5 space-y-5">
           {/* Top Performance Metric Cards */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-            <div className="p-3 rounded-2xl bg-stone-50 border border-stone-200/80">
-              <span className="text-[10px] font-bold text-stone-500 uppercase tracking-wider block">
+            <div className="p-3 rounded-2xl bg-stone-50 dark:bg-stone-850 border border-stone-200/80 dark:border-stone-800">
+              <span className="text-[10px] font-bold text-stone-500 dark:text-stone-400 uppercase tracking-wider block">
                 Total Mocks
               </span>
-              <span className="text-xl sm:text-2xl font-black text-stone-900">
+              <span className="text-xl sm:text-2xl font-black text-stone-900 dark:text-stone-100 font-mono">
                 {stats.totalCount}
               </span>
             </div>
-            <div className="p-3 rounded-2xl bg-indigo-50/70 border border-indigo-100">
-              <span className="text-[10px] font-bold text-indigo-700 uppercase tracking-wider block">
+            <div className="p-3 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-100 dark:border-indigo-900/40">
+              <span className="text-[10px] font-bold text-indigo-700 dark:text-indigo-300 uppercase tracking-wider block">
                 Average Score
               </span>
-              <span className="text-xl sm:text-2xl font-black text-indigo-900">
-                {stats.avgScore} <span className="text-xs font-semibold text-indigo-600">pts</span>
+              <span className="text-xl sm:text-2xl font-black text-indigo-900 dark:text-indigo-200 font-mono">
+                {stats.avgScore} <span className="text-xs font-semibold text-indigo-600 dark:text-indigo-400">pts</span>
               </span>
             </div>
-            <div className="p-3 rounded-2xl bg-emerald-50/70 border border-emerald-100">
-              <span className="text-[10px] font-bold text-emerald-700 uppercase tracking-wider block">
+            <div className="p-3 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-100 dark:border-emerald-900/40">
+              <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 uppercase tracking-wider block">
                 Avg Accuracy
               </span>
-              <span className="text-xl sm:text-2xl font-black text-emerald-900">
+              <span className="text-xl sm:text-2xl font-black text-emerald-900 dark:text-emerald-200 font-mono">
                 {stats.avgAccuracy}%
               </span>
             </div>
-            <div className="p-3 rounded-2xl bg-amber-50/70 border border-amber-100">
-              <span className="text-[10px] font-bold text-amber-700 uppercase tracking-wider block">
+            <div className="p-3 rounded-2xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-100 dark:border-amber-900/40">
+              <span className="text-[10px] font-bold text-amber-700 dark:text-amber-300 uppercase tracking-wider block">
                 Best Score
               </span>
-              <span className="text-xl sm:text-2xl font-black text-amber-900">
-                {stats.highestScore} <span className="text-xs font-semibold text-amber-600">pts</span>
+              <span className="text-xl sm:text-2xl font-black text-amber-900 dark:text-amber-200 font-mono">
+                {stats.highestScore} <span className="text-xs font-semibold text-amber-600 dark:text-amber-400">pts</span>
               </span>
             </div>
           </div>
 
           {/* Toggle Add Mock Test Form */}
           <div className="flex items-center justify-between pt-1">
-            <h3 className="text-xs sm:text-sm font-extrabold uppercase tracking-wide text-stone-800">
+            <h3 className="text-xs sm:text-sm font-extrabold uppercase tracking-wide text-stone-800 dark:text-stone-200">
               Logged Mock Tests ({mockTests.length})
             </h3>
             <button
@@ -219,11 +219,11 @@ export const MockTestTrackerModal: React.FC<MockTestTrackerModalProps> = ({
           {showAddForm && (
             <form
               onSubmit={handleSaveMock}
-              className="p-4 rounded-2xl bg-stone-50 border border-stone-200/90 space-y-3.5 animate-in fade-in duration-150"
+              className="p-4 rounded-2xl bg-stone-50 dark:bg-stone-850 border border-stone-200/90 dark:border-stone-800 space-y-3.5 animate-in fade-in duration-150"
             >
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-stone-700 mb-1">
+                  <label className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1">
                     Mock Test Title *
                   </label>
                   <input
@@ -232,17 +232,17 @@ export const MockTestTrackerModal: React.FC<MockTestTrackerModalProps> = ({
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
                     placeholder="e.g. SSC CGL Tier-1 Full Mock #05"
-                    className="w-full bg-white border border-stone-200 rounded-xl px-3 py-2 text-xs font-medium text-stone-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="w-full bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl px-3 py-2 text-xs font-medium text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-stone-700 mb-1">
+                  <label className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1">
                     Exam Category
                   </label>
                   <select
                     value={examType}
                     onChange={(e) => setExamType(e.target.value)}
-                    className="w-full bg-white border border-stone-200 rounded-xl px-3 py-2 text-xs font-medium text-stone-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="w-full bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl px-3 py-2 text-xs font-medium text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   >
                     <option value="SSC CGL">SSC CGL</option>
                     <option value="SSC CHSL">SSC CHSL</option>
@@ -257,7 +257,7 @@ export const MockTestTrackerModal: React.FC<MockTestTrackerModalProps> = ({
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                 <div>
-                  <label className="block text-xs font-semibold text-stone-700 mb-1">
+                  <label className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1">
                     Score *
                   </label>
                   <input
@@ -267,11 +267,11 @@ export const MockTestTrackerModal: React.FC<MockTestTrackerModalProps> = ({
                     value={totalScore}
                     onChange={(e) => setTotalScore(e.target.value)}
                     placeholder="145"
-                    className="w-full bg-white border border-stone-200 rounded-xl px-3 py-2 text-xs font-medium text-stone-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="w-full bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl px-3 py-2 text-xs font-medium text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 font-mono"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-stone-700 mb-1">
+                  <label className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1">
                     Max Marks
                   </label>
                   <input
@@ -279,11 +279,11 @@ export const MockTestTrackerModal: React.FC<MockTestTrackerModalProps> = ({
                     value={maxScore}
                     onChange={(e) => setMaxScore(e.target.value)}
                     placeholder="200"
-                    className="w-full bg-white border border-stone-200 rounded-xl px-3 py-2 text-xs font-medium text-stone-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="w-full bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl px-3 py-2 text-xs font-medium text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 font-mono"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-stone-700 mb-1">
+                  <label className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1">
                     Accuracy %
                   </label>
                   <input
@@ -292,25 +292,25 @@ export const MockTestTrackerModal: React.FC<MockTestTrackerModalProps> = ({
                     value={accuracy}
                     onChange={(e) => setAccuracy(e.target.value)}
                     placeholder="88.5"
-                    className="w-full bg-white border border-stone-200 rounded-xl px-3 py-2 text-xs font-medium text-stone-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="w-full bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl px-3 py-2 text-xs font-medium text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 font-mono"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-stone-700 mb-1">
+                  <label className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1">
                     Date
                   </label>
                   <input
                     type="date"
                     value={date}
                     onChange={(e) => setDate(e.target.value)}
-                    className="w-full bg-white border border-stone-200 rounded-xl px-2.5 py-2 text-xs font-medium text-stone-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="w-full bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl px-2.5 py-2 text-xs font-medium text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   />
                 </div>
               </div>
 
               {/* Optional Section Breakdowns */}
               <div className="pt-1">
-                <span className="text-[11px] font-semibold text-stone-500 block mb-1">
+                <span className="text-[11px] font-semibold text-stone-500 dark:text-stone-400 block mb-1">
                   Optional Section Scores (out of 50 each):
                 </span>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -320,7 +320,7 @@ export const MockTestTrackerModal: React.FC<MockTestTrackerModalProps> = ({
                     value={quantScore}
                     onChange={(e) => setQuantScore(e.target.value)}
                     placeholder="Quant (e.g. 42.5)"
-                    className="bg-white border border-stone-200 rounded-xl px-2.5 py-1.5 text-xs text-stone-800"
+                    className="bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl px-2.5 py-1.5 text-xs text-stone-800 dark:text-stone-200 font-mono"
                   />
                   <input
                     type="number"
@@ -328,7 +328,7 @@ export const MockTestTrackerModal: React.FC<MockTestTrackerModalProps> = ({
                     value={reasoningScore}
                     onChange={(e) => setReasoningScore(e.target.value)}
                     placeholder="Reasoning (e.g. 46)"
-                    className="bg-white border border-stone-200 rounded-xl px-2.5 py-1.5 text-xs text-stone-800"
+                    className="bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl px-2.5 py-1.5 text-xs text-stone-800 dark:text-stone-200 font-mono"
                   />
                   <input
                     type="number"
@@ -336,7 +336,7 @@ export const MockTestTrackerModal: React.FC<MockTestTrackerModalProps> = ({
                     value={englishScore}
                     onChange={(e) => setEnglishScore(e.target.value)}
                     placeholder="English (e.g. 40)"
-                    className="bg-white border border-stone-200 rounded-xl px-2.5 py-1.5 text-xs text-stone-800"
+                    className="bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl px-2.5 py-1.5 text-xs text-stone-800 dark:text-stone-200 font-mono"
                   />
                   <input
                     type="number"
@@ -344,7 +344,7 @@ export const MockTestTrackerModal: React.FC<MockTestTrackerModalProps> = ({
                     value={gaScore}
                     onChange={(e) => setGaScore(e.target.value)}
                     placeholder="GA (e.g. 24)"
-                    className="bg-white border border-stone-200 rounded-xl px-2.5 py-1.5 text-xs text-stone-800"
+                    className="bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl px-2.5 py-1.5 text-xs text-stone-800 dark:text-stone-200 font-mono"
                   />
                 </div>
               </div>
@@ -355,7 +355,7 @@ export const MockTestTrackerModal: React.FC<MockTestTrackerModalProps> = ({
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="Notes: e.g. Weak in Trigonometry & Indian Polity, missed 4 negative marks"
-                  className="w-full bg-white border border-stone-200 rounded-xl px-3 py-2 text-xs font-medium text-stone-800 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl px-3 py-2 text-xs font-medium text-stone-800 dark:text-stone-200 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
               </div>
 
@@ -363,7 +363,7 @@ export const MockTestTrackerModal: React.FC<MockTestTrackerModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowAddForm(false)}
-                  className="px-3 py-1.5 rounded-xl text-xs font-semibold text-stone-600 hover:bg-stone-200/60"
+                  className="px-3 py-1.5 rounded-xl text-xs font-semibold text-stone-600 dark:text-stone-400 hover:bg-stone-200/60 dark:hover:bg-stone-800 cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -379,18 +379,18 @@ export const MockTestTrackerModal: React.FC<MockTestTrackerModalProps> = ({
 
           {/* List of Mock Tests */}
           {mockTests.length === 0 ? (
-            <div className="p-8 rounded-2xl bg-stone-50 border border-stone-200/70 text-center space-y-2">
-              <div className="w-10 h-10 rounded-2xl bg-indigo-100 text-indigo-700 flex items-center justify-center mx-auto mb-2">
+            <div className="p-8 rounded-2xl bg-stone-50 dark:bg-stone-850 border border-stone-200/70 dark:border-stone-800 text-center space-y-2">
+              <div className="w-10 h-10 rounded-2xl bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 flex items-center justify-center mx-auto mb-2">
                 <Target className="w-5 h-5" />
               </div>
-              <p className="text-sm font-bold text-stone-800">No mock tests recorded yet</p>
-              <p className="text-xs text-stone-500 max-w-sm mx-auto">
+              <p className="text-sm font-bold text-stone-800 dark:text-stone-200">No mock tests recorded yet</p>
+              <p className="text-xs text-stone-500 dark:text-stone-400 max-w-sm mx-auto">
                 Track full-length and sectional mocks to monitor your accuracy, section scores, and cut-off readiness over time.
               </p>
               <button
                 type="button"
                 onClick={() => setShowAddForm(true)}
-                className="mt-2 inline-flex items-center space-x-1 px-3.5 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700"
+                className="mt-2 inline-flex items-center space-x-1 px-3.5 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Log Your First Mock</span>
@@ -403,24 +403,24 @@ export const MockTestTrackerModal: React.FC<MockTestTrackerModalProps> = ({
                 return (
                   <div
                     key={mock.id}
-                    className="p-3.5 sm:p-4 rounded-2xl bg-white border border-stone-200 shadow-2xs hover:border-stone-300 transition-all space-y-2"
+                    className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-stone-850 border border-stone-200 dark:border-stone-800 shadow-2xs hover:border-stone-300 dark:hover:border-stone-700 transition-all space-y-2"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center space-x-2 flex-wrap gap-y-1">
-                          <h4 className="text-xs sm:text-sm font-bold text-stone-900 truncate">
+                          <h4 className="text-xs sm:text-sm font-bold text-stone-900 dark:text-stone-100 truncate">
                             {mock.title}
                           </h4>
-                          <span className="text-[10px] font-semibold text-stone-500 bg-stone-100 px-2 py-0.5 rounded-md">
+                          <span className="text-[10px] font-semibold text-stone-500 dark:text-stone-400 bg-stone-100 dark:bg-stone-800 px-2 py-0.5 rounded-md">
                             {mock.examType}
                           </span>
-                          <span className="text-[10px] text-stone-400">
+                          <span className="text-[10px] text-stone-400 dark:text-stone-500 font-mono">
                             {mock.date}
                           </span>
                         </div>
 
                         {mock.notes && (
-                          <p className="text-[11px] text-stone-600 mt-1 italic">
+                          <p className="text-[11px] text-stone-600 dark:text-stone-400 mt-1 italic">
                             &quot;{mock.notes}&quot;
                           </p>
                         )}
@@ -429,21 +429,21 @@ export const MockTestTrackerModal: React.FC<MockTestTrackerModalProps> = ({
                       {/* Right Score & Delete Button */}
                       <div className="flex items-center space-x-3 shrink-0">
                         <div className="text-right">
-                          <span className="text-base sm:text-lg font-black text-indigo-700">
+                          <span className="text-base sm:text-lg font-black text-indigo-700 dark:text-indigo-400 font-mono">
                             {mock.totalScore}
-                            <span className="text-xs font-semibold text-stone-400">/{mock.maxScore}</span>
+                            <span className="text-xs font-semibold text-stone-400 dark:text-stone-500">/{mock.maxScore}</span>
                           </span>
                           <div className="flex items-center justify-end space-x-1.5 text-[10px]">
-                            <span className="font-semibold text-stone-600">{scorePercent}%</span>
+                            <span className="font-semibold text-stone-600 dark:text-stone-400">{scorePercent}%</span>
                             <span>•</span>
-                            <span className="font-bold text-emerald-600">{mock.accuracy}% Acc</span>
+                            <span className="font-bold text-emerald-600 dark:text-emerald-400">{mock.accuracy}% Acc</span>
                           </div>
                         </div>
 
                         <button
                           type="button"
                           onClick={() => handleDeleteMock(mock.id)}
-                          className="p-1.5 text-stone-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                          className="p-1.5 text-stone-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors cursor-pointer"
                           title="Delete mock test"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -456,26 +456,26 @@ export const MockTestTrackerModal: React.FC<MockTestTrackerModalProps> = ({
                       mock.reasoningScore !== undefined ||
                       mock.englishScore !== undefined ||
                       mock.generalAwarenessScore !== undefined) && (
-                      <div className="pt-2 border-t border-stone-100 flex items-center gap-2 flex-wrap text-[10px] text-stone-600">
-                        <span className="font-semibold text-stone-400">Sections:</span>
+                      <div className="pt-2 border-t border-stone-100 dark:border-stone-800 flex items-center gap-2 flex-wrap text-[10px] text-stone-600 dark:text-stone-400">
+                        <span className="font-semibold text-stone-400 dark:text-stone-500">Sections:</span>
                         {mock.quantScore !== undefined && (
-                          <span className="bg-stone-50 border border-stone-200 px-2 py-0.5 rounded-md">
-                            Quant: <strong className="text-stone-900">{mock.quantScore}</strong>
+                          <span className="bg-stone-50 dark:bg-stone-900 border border-stone-200 dark:border-stone-800 px-2 py-0.5 rounded-md font-mono">
+                            Quant: <strong className="text-stone-900 dark:text-stone-100">{mock.quantScore}</strong>
                           </span>
                         )}
                         {mock.reasoningScore !== undefined && (
-                          <span className="bg-stone-50 border border-stone-200 px-2 py-0.5 rounded-md">
-                            Reasoning: <strong className="text-stone-900">{mock.reasoningScore}</strong>
+                          <span className="bg-stone-50 dark:bg-stone-900 border border-stone-200 dark:border-stone-800 px-2 py-0.5 rounded-md font-mono">
+                            Reasoning: <strong className="text-stone-900 dark:text-stone-100">{mock.reasoningScore}</strong>
                           </span>
                         )}
                         {mock.englishScore !== undefined && (
-                          <span className="bg-stone-50 border border-stone-200 px-2 py-0.5 rounded-md">
-                            English: <strong className="text-stone-900">{mock.englishScore}</strong>
+                          <span className="bg-stone-50 dark:bg-stone-900 border border-stone-200 dark:border-stone-800 px-2 py-0.5 rounded-md font-mono">
+                            English: <strong className="text-stone-900 dark:text-stone-100">{mock.englishScore}</strong>
                           </span>
                         )}
                         {mock.generalAwarenessScore !== undefined && (
-                          <span className="bg-stone-50 border border-stone-200 px-2 py-0.5 rounded-md">
-                            GA: <strong className="text-stone-900">{mock.generalAwarenessScore}</strong>
+                          <span className="bg-stone-50 dark:bg-stone-900 border border-stone-200 dark:border-stone-800 px-2 py-0.5 rounded-md font-mono">
+                            GA: <strong className="text-stone-900 dark:text-stone-100">{mock.generalAwarenessScore}</strong>
                           </span>
                         )}
                       </div>
@@ -488,14 +488,14 @@ export const MockTestTrackerModal: React.FC<MockTestTrackerModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3 border-t border-stone-100 bg-stone-50/60 flex items-center justify-between shrink-0 text-xs">
-          <span className="text-stone-500">
+        <div className="px-5 py-3 border-t border-stone-100 dark:border-stone-800 bg-stone-50/60 dark:bg-stone-850/60 flex items-center justify-between shrink-0 text-xs">
+          <span className="text-stone-500 dark:text-stone-400">
             {stats.totalCount} test{stats.totalCount === 1 ? '' : 's'} recorded
           </span>
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 bg-stone-900 hover:bg-stone-800 text-white font-bold rounded-xl text-xs transition-colors"
+            className="px-4 py-2 bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 font-bold rounded-xl text-xs transition-colors cursor-pointer"
           >
             Done
           </button>

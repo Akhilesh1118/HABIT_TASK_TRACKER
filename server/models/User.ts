@@ -10,6 +10,8 @@ export interface IUser extends Document {
   createdAt: Date;
   updatedAt: Date;
   lastLoginAt?: Date;
+  isDeactivated?: boolean;
+  deactivatedAt?: Date | null;
 }
 
 const UserSchema: Schema = new Schema(
@@ -55,6 +57,14 @@ const UserSchema: Schema = new Schema(
     dailyNotes: {
       type: Schema.Types.Mixed,
       default: {},
+    },
+    isDeactivated: {
+      type: Boolean,
+      default: false,
+    },
+    deactivatedAt: {
+      type: Date,
+      default: null,
     },
   },
   {

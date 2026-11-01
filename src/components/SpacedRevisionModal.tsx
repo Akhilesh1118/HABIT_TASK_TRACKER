@@ -211,10 +211,10 @@ export const SpacedRevisionModal: React.FC<SpacedRevisionModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs overflow-y-auto">
-      <div className="bg-white rounded-2xl max-w-3xl w-full overflow-hidden shadow-2xl border border-stone-200 my-auto flex flex-col max-h-[90vh]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-stone-950/75 backdrop-blur-xs overflow-y-auto">
+      <div className="bg-white dark:bg-stone-900 rounded-2xl max-w-3xl w-full overflow-hidden shadow-2xl border border-stone-200 dark:border-stone-800 my-auto flex flex-col max-h-[90vh]">
         {/* Header */}
-        <div className="px-5 py-4 border-b border-stone-200 bg-gradient-to-r from-stone-900 via-stone-850 to-stone-900 text-white flex items-center justify-between">
+        <div className="px-5 py-4 border-b border-stone-200 dark:border-stone-800 bg-gradient-to-r from-stone-900 via-stone-850 to-stone-900 text-white flex items-center justify-between">
           <div className="flex items-center space-x-3">
             <div className="w-10 h-10 rounded-xl bg-purple-600/30 border border-purple-500/40 flex items-center justify-center text-xl">
               🧠
@@ -234,90 +234,90 @@ export const SpacedRevisionModal: React.FC<SpacedRevisionModalProps> = ({
 
           <button
             onClick={onClose}
-            className="p-2 text-stone-400 hover:text-white hover:bg-stone-800 rounded-lg transition-colors"
+            className="p-2 text-stone-400 hover:text-white hover:bg-stone-800 rounded-lg transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Due Today Banner Highlight */}
-        <div className="px-5 py-3 bg-purple-50 border-b border-purple-100 flex items-center justify-between flex-wrap gap-2">
+        <div className="px-5 py-3 bg-purple-50/80 dark:bg-purple-950/30 border-b border-purple-100 dark:border-purple-900/40 flex items-center justify-between flex-wrap gap-2">
           <div className="flex items-center space-x-2">
             <span className="text-lg">🧠</span>
-            <span className="text-sm font-bold text-purple-950">
+            <span className="text-sm font-bold text-purple-950 dark:text-purple-200">
               {dueToday.length} revisions due today
             </span>
-            <span className="text-xs text-purple-700">({todayDate})</span>
+            <span className="text-xs text-purple-700 dark:text-purple-300">({todayDate})</span>
           </div>
           <div className="flex items-center space-x-2 text-xs">
-            <span className="text-purple-800 font-medium">
-              Total Topics Monitored: <strong>{schedules.length}</strong>
+            <span className="text-purple-800 dark:text-purple-300 font-medium">
+              Total Topics Monitored: <strong className="text-purple-950 dark:text-purple-100">{schedules.length}</strong>
             </span>
           </div>
         </div>
 
         {/* Notifications */}
         {successMessage && (
-          <div className="mx-5 mt-3 p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-medium flex items-center space-x-2 animate-fadeIn">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+          <div className="mx-5 mt-3 p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 text-xs font-medium flex items-center space-x-2 animate-fadeIn">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
             <span>{successMessage}</span>
           </div>
         )}
 
         {/* Navigation Tabs */}
-        <div className="px-5 pt-3 border-b border-stone-200 flex items-center space-x-2 overflow-x-auto text-xs font-semibold">
+        <div className="px-5 pt-3 border-b border-stone-200 dark:border-stone-800 bg-stone-50/50 dark:bg-stone-900/50 flex items-center space-x-2 overflow-x-auto text-xs font-semibold">
           <button
             onClick={() => setActiveTab('due_today')}
-            className={`pb-2.5 px-3 border-b-2 transition-all flex items-center space-x-1.5 ${
+            className={`pb-2.5 px-3 border-b-2 transition-all flex items-center space-x-1.5 cursor-pointer ${
               activeTab === 'due_today'
-                ? 'border-purple-600 text-purple-900 font-bold'
-                : 'border-transparent text-stone-500 hover:text-stone-800'
+                ? 'border-purple-600 text-purple-900 dark:text-purple-300 font-bold'
+                : 'border-transparent text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200'
             }`}
           >
             <span>Due Today</span>
-            <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-purple-100 text-purple-900 font-bold">
+            <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-purple-100 dark:bg-purple-900/60 text-purple-900 dark:text-purple-200 font-bold">
               {dueToday.length}
             </span>
           </button>
 
           <button
             onClick={() => setActiveTab('all_topics')}
-            className={`pb-2.5 px-3 border-b-2 transition-all flex items-center space-x-1.5 ${
+            className={`pb-2.5 px-3 border-b-2 transition-all flex items-center space-x-1.5 cursor-pointer ${
               activeTab === 'all_topics'
-                ? 'border-purple-600 text-purple-900 font-bold'
-                : 'border-transparent text-stone-500 hover:text-stone-800'
+                ? 'border-purple-600 text-purple-900 dark:text-purple-300 font-bold'
+                : 'border-transparent text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200'
             }`}
           >
             <span>All Schedules</span>
-            <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-stone-200 text-stone-800 font-bold">
+            <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-stone-200 dark:bg-stone-800 text-stone-800 dark:text-stone-200 font-bold">
               {schedules.length}
             </span>
           </button>
 
           <button
             onClick={() => setActiveTab('history')}
-            className={`pb-2.5 px-3 border-b-2 transition-all flex items-center space-x-1.5 ${
+            className={`pb-2.5 px-3 border-b-2 transition-all flex items-center space-x-1.5 cursor-pointer ${
               activeTab === 'history'
-                ? 'border-purple-600 text-purple-900 font-bold'
-                : 'border-transparent text-stone-500 hover:text-stone-800'
+                ? 'border-purple-600 text-purple-900 dark:text-purple-300 font-bold'
+                : 'border-transparent text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200'
             }`}
           >
-            <History className="w-3.5 h-3.5 text-stone-500" />
+            <History className="w-3.5 h-3.5 text-stone-500 dark:text-stone-400" />
             <span>Revision History</span>
-            <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-stone-100 text-stone-700">
+            <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300">
               {history.length}
             </span>
           </button>
 
           <button
             onClick={() => setActiveTab('add_new')}
-            className={`pb-2.5 px-3 border-b-2 transition-all flex items-center space-x-1.5 ${
+            className={`pb-2.5 px-3 border-b-2 transition-all flex items-center space-x-1.5 cursor-pointer ${
               activeTab === 'add_new'
-                ? 'border-purple-600 text-purple-900 font-bold'
-                : 'border-transparent text-stone-500 hover:text-stone-800'
+                ? 'border-purple-600 text-purple-900 dark:text-purple-300 font-bold'
+                : 'border-transparent text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200'
             }`}
           >
-            <Plus className="w-3.5 h-3.5 text-purple-600" />
+            <Plus className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
             <span>+ Add Topic</span>
           </button>
         </div>
@@ -328,17 +328,17 @@ export const SpacedRevisionModal: React.FC<SpacedRevisionModalProps> = ({
           {activeTab === 'due_today' && (
             <div className="space-y-3">
               {dueToday.length === 0 ? (
-                <div className="text-center py-12 px-4 rounded-xl border border-dashed border-stone-200 bg-stone-50">
-                  <div className="w-12 h-12 rounded-full bg-emerald-100 text-emerald-600 mx-auto flex items-center justify-center text-xl mb-3">
+                <div className="text-center py-12 px-4 rounded-xl border border-dashed border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-850/50">
+                  <div className="w-12 h-12 rounded-full bg-emerald-100 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 mx-auto flex items-center justify-center text-xl mb-3">
                     ✨
                   </div>
-                  <h3 className="text-sm font-bold text-stone-900">All Revisions Up to Date!</h3>
-                  <p className="text-xs text-stone-500 mt-1 max-w-sm mx-auto">
+                  <h3 className="text-sm font-bold text-stone-900 dark:text-stone-100">All Revisions Up to Date!</h3>
+                  <p className="text-xs text-stone-500 dark:text-stone-400 mt-1 max-w-sm mx-auto">
                     You have no outstanding revisions scheduled for today. Great job keeping your retention cycle consistent!
                   </p>
                   <button
                     onClick={() => setActiveTab('all_topics')}
-                    className="mt-4 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-stone-900 text-white hover:bg-stone-800 transition-colors"
+                    className="mt-4 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 hover:bg-stone-800 dark:hover:bg-white transition-colors cursor-pointer"
                   >
                     View All Schedules
                   </button>
@@ -351,34 +351,34 @@ export const SpacedRevisionModal: React.FC<SpacedRevisionModalProps> = ({
                   return (
                     <div
                       key={`${schedule.id}_${step.stepIndex}`}
-                      className="p-4 rounded-xl border border-purple-200/80 bg-white shadow-xs hover:border-purple-300 transition-all space-y-3"
+                      className="p-4 rounded-xl border border-purple-200/80 dark:border-purple-900/50 bg-white dark:bg-stone-850 shadow-xs hover:border-purple-300 dark:hover:border-purple-800 transition-all space-y-3"
                     >
                       <div className="flex items-start justify-between flex-wrap gap-2">
                         <div>
                           <div className="flex items-center space-x-2">
-                            <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-purple-100 text-purple-900 border border-purple-200">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-purple-100 dark:bg-purple-950/60 text-purple-900 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
                               {schedule.subject}
                             </span>
-                            <h3 className="text-sm font-bold text-stone-900">{schedule.topic}</h3>
+                            <h3 className="text-sm font-bold text-stone-900 dark:text-stone-100">{schedule.topic}</h3>
                           </div>
-                          <p className="text-xs text-stone-500 mt-1">
-                            Learned: <span className="font-semibold text-stone-700">{schedule.learnedDate}</span> • Current Stage:{' '}
-                            <span className="font-bold text-purple-700">{step.label}</span> (+{step.dayOffset} days)
+                          <p className="text-xs text-stone-500 dark:text-stone-400 mt-1">
+                            Learned: <span className="font-semibold text-stone-700 dark:text-stone-300">{schedule.learnedDate}</span> • Current Stage:{' '}
+                            <span className="font-bold text-purple-700 dark:text-purple-300">{step.label}</span> (+{step.dayOffset} days)
                           </p>
                         </div>
 
                         {/* Step progress badge */}
-                        <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-900 border border-amber-300">
-                          <Clock className="w-3 h-3 text-amber-600" />
+                        <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-800">
+                          <Clock className="w-3 h-3 text-amber-600 dark:text-amber-400" />
                           <span>Due Today</span>
                         </span>
                       </div>
 
                       {/* Full schedule steps pipeline indicator */}
-                      <div className="p-2.5 bg-stone-50 rounded-lg border border-stone-200/70">
-                        <div className="text-[11px] font-semibold text-stone-600 mb-1.5 flex items-center justify-between">
+                      <div className="p-2.5 bg-stone-50 dark:bg-stone-900 rounded-lg border border-stone-200/70 dark:border-stone-800">
+                        <div className="text-[11px] font-semibold text-stone-600 dark:text-stone-400 mb-1.5 flex items-center justify-between">
                           <span>Revision Pipeline</span>
-                          <span className="text-[10px] text-stone-400">
+                          <span className="text-[10px] text-stone-400 dark:text-stone-500">
                             {schedule.steps.filter((s) => s.completed).length} of {schedule.steps.length} completed
                           </span>
                         </div>
@@ -390,10 +390,10 @@ export const SpacedRevisionModal: React.FC<SpacedRevisionModalProps> = ({
                                 key={idx}
                                 className={`text-center p-1.5 rounded-md border text-[10px] font-semibold transition-all ${
                                   s.completed
-                                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                                    ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300'
                                     : isCurrent
-                                    ? 'bg-purple-100 border-purple-300 text-purple-900 ring-2 ring-purple-400/50'
-                                    : 'bg-white border-stone-200 text-stone-400'
+                                    ? 'bg-purple-100 dark:bg-purple-950/60 border-purple-300 dark:border-purple-700 text-purple-900 dark:text-purple-200 ring-2 ring-purple-400/50'
+                                    : 'bg-white dark:bg-stone-850 border-stone-200 dark:border-stone-800 text-stone-400'
                                 }`}
                                 title={`${s.label}: Scheduled for ${s.scheduledDate}`}
                               >
@@ -418,7 +418,7 @@ export const SpacedRevisionModal: React.FC<SpacedRevisionModalProps> = ({
                                   stepIndex: step.stepIndex,
                                 })
                               }
-                              className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-purple-600 hover:bg-purple-700 text-white transition-colors shadow-2xs"
+                              className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-purple-600 hover:bg-purple-700 text-white transition-colors shadow-2xs cursor-pointer"
                             >
                               <Check className="w-3.5 h-3.5" />
                               <span>Mark Complete</span>
@@ -426,7 +426,7 @@ export const SpacedRevisionModal: React.FC<SpacedRevisionModalProps> = ({
 
                             <button
                               onClick={() => handleConfirmComplete(schedule.id, step.stepIndex)}
-                              className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-stone-100 hover:bg-stone-200 text-stone-700 transition-colors"
+                              className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 dark:hover:bg-stone-750 text-stone-700 dark:text-stone-300 transition-colors cursor-pointer"
                               title="1-Click fast complete without question stats"
                             >
                               Fast 1-Click
@@ -436,7 +436,7 @@ export const SpacedRevisionModal: React.FC<SpacedRevisionModalProps> = ({
                           <div className="flex items-center space-x-1.5">
                             <button
                               onClick={() => handlePushRevision(schedule.id, step.stepIndex, 1)}
-                              className="px-2 py-1 rounded-md text-[11px] font-medium bg-stone-100 hover:bg-stone-200 text-stone-600 transition-colors"
+                              className="px-2 py-1 rounded-md text-[11px] font-medium bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 dark:hover:bg-stone-750 text-stone-600 dark:text-stone-300 transition-colors cursor-pointer"
                               title="Postpone this revision by 1 day"
                             >
                               +1 Day
@@ -448,7 +448,7 @@ export const SpacedRevisionModal: React.FC<SpacedRevisionModalProps> = ({
                                 setRescheduleStepIndex(step.stepIndex);
                                 setRescheduleDate(step.scheduledDate);
                               }}
-                              className="p-1 text-stone-400 hover:text-stone-700 hover:bg-stone-100 rounded-md transition-colors"
+                              className="p-1 text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 rounded-md transition-colors cursor-pointer"
                               title="Adjust schedule"
                             >
                               <Edit2 className="w-3.5 h-3.5" />
@@ -457,12 +457,12 @@ export const SpacedRevisionModal: React.FC<SpacedRevisionModalProps> = ({
                         </div>
                       ) : (
                         /* Expanded completion log */
-                        <div className="p-3 bg-purple-50/70 rounded-xl border border-purple-200 space-y-2.5 animate-fadeIn">
-                          <div className="flex items-center justify-between text-xs font-bold text-purple-950">
+                        <div className="p-3 bg-purple-50/70 dark:bg-purple-950/30 rounded-xl border border-purple-200 dark:border-purple-800 space-y-2.5 animate-fadeIn">
+                          <div className="flex items-center justify-between text-xs font-bold text-purple-950 dark:text-purple-200">
                             <span>Log Revision Performance (Optional)</span>
                             <button
                               onClick={() => setCompletingStep(null)}
-                              className="text-stone-400 hover:text-stone-600 text-xs"
+                              className="text-stone-400 hover:text-stone-600 dark:hover:text-stone-200 text-xs cursor-pointer"
                             >
                               Cancel
                             </button>
@@ -470,50 +470,50 @@ export const SpacedRevisionModal: React.FC<SpacedRevisionModalProps> = ({
 
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                             <div>
-                              <label className="block text-stone-600 font-medium mb-1">Questions Attempted</label>
+                              <label className="block text-stone-600 dark:text-stone-300 font-medium mb-1">Questions Attempted</label>
                               <input
                                 type="number"
                                 min="0"
                                 value={completeQuestions}
                                 onChange={(e) => setCompleteQuestions(e.target.value)}
                                 placeholder="e.g. 50"
-                                className="w-full px-2.5 py-1.5 rounded-lg border border-stone-200 bg-white text-xs"
+                                className="w-full px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 text-xs"
                               />
                             </div>
                             <div>
-                              <label className="block text-stone-600 font-medium mb-1">Questions Correct</label>
+                              <label className="block text-stone-600 dark:text-stone-300 font-medium mb-1">Questions Correct</label>
                               <input
                                 type="number"
                                 min="0"
                                 value={completeCorrect}
                                 onChange={(e) => setCompleteCorrect(e.target.value)}
                                 placeholder="e.g. 42"
-                                className="w-full px-2.5 py-1.5 rounded-lg border border-stone-200 bg-white text-xs"
+                                className="w-full px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 text-xs"
                               />
                             </div>
                           </div>
 
                           <div>
-                            <label className="block text-stone-600 font-medium text-xs mb-1">Revision Notes</label>
+                            <label className="block text-stone-600 dark:text-stone-300 font-medium text-xs mb-1">Revision Notes</label>
                             <input
                               type="text"
                               value={completeNotes}
                               onChange={(e) => setCompleteNotes(e.target.value)}
                               placeholder="Key formulas or weak points reviewed..."
-                              className="w-full px-2.5 py-1.5 rounded-lg border border-stone-200 bg-white text-xs"
+                              className="w-full px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 text-xs"
                             />
                           </div>
 
                           <div className="flex items-center justify-end space-x-2 pt-1">
                             <button
                               onClick={() => setCompletingStep(null)}
-                              className="px-3 py-1.5 rounded-lg text-xs text-stone-600 hover:bg-stone-200 transition-colors"
+                              className="px-3 py-1.5 rounded-lg text-xs text-stone-600 dark:text-stone-400 hover:bg-stone-200 dark:hover:bg-stone-800 transition-colors cursor-pointer"
                             >
                               Cancel
                             </button>
                             <button
                               onClick={() => handleConfirmComplete(schedule.id, step.stepIndex)}
-                              className="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-purple-600 hover:bg-purple-700 text-white transition-colors shadow-2xs"
+                              className="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-purple-600 hover:bg-purple-700 text-white transition-colors shadow-2xs cursor-pointer"
                             >
                               Confirm & Advance Next Revision
                             </button>
@@ -530,11 +530,11 @@ export const SpacedRevisionModal: React.FC<SpacedRevisionModalProps> = ({
           {/* TAB 2: ALL SCHEDULES */}
           {activeTab === 'all_topics' && (
             <div className="space-y-3">
-              <div className="flex items-center justify-between text-xs text-stone-500 pb-1">
+              <div className="flex items-center justify-between text-xs text-stone-500 dark:text-stone-400 pb-1">
                 <span>All active and historical topic revision schedules</span>
                 <button
                   onClick={() => setActiveTab('add_new')}
-                  className="inline-flex items-center space-x-1 text-purple-700 hover:text-purple-900 font-bold"
+                  className="inline-flex items-center space-x-1 text-purple-700 dark:text-purple-400 hover:text-purple-900 dark:hover:text-purple-300 font-bold cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Add New Topic</span>
@@ -548,24 +548,24 @@ export const SpacedRevisionModal: React.FC<SpacedRevisionModalProps> = ({
                 return (
                   <div
                     key={schedule.id}
-                    className="p-4 rounded-xl border border-stone-200 bg-white shadow-xs space-y-3"
+                    className="p-4 rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-850 shadow-xs space-y-3"
                   >
                     <div className="flex items-start justify-between flex-wrap gap-2">
                       <div>
                         <div className="flex items-center space-x-2">
-                          <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-stone-100 text-stone-800 border border-stone-200">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-stone-100 dark:bg-stone-800 text-stone-800 dark:text-stone-200 border border-stone-200 dark:border-stone-700">
                             {schedule.subject}
                           </span>
-                          <h3 className="text-sm font-bold text-stone-900">{schedule.topic}</h3>
+                          <h3 className="text-sm font-bold text-stone-900 dark:text-stone-100">{schedule.topic}</h3>
                           {schedule.status === 'completed' && (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300">
                               Completed 🏆
                             </span>
                           )}
                         </div>
-                        <p className="text-xs text-stone-500 mt-1">
-                          Learned: <strong className="text-stone-700">{schedule.learnedDate}</strong> • Revisions Done:{' '}
-                          <strong className="text-emerald-700">{schedule.totalRevisionsCompleted}</strong> of{' '}
+                        <p className="text-xs text-stone-500 dark:text-stone-400 mt-1">
+                          Learned: <strong className="text-stone-700 dark:text-stone-300">{schedule.learnedDate}</strong> • Revisions Done:{' '}
+                          <strong className="text-emerald-700 dark:text-emerald-400">{schedule.totalRevisionsCompleted}</strong> of{' '}
                           {schedule.steps.length}
                         </p>
                       </div>
@@ -575,11 +575,11 @@ export const SpacedRevisionModal: React.FC<SpacedRevisionModalProps> = ({
                           <span
                             className={`inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-xs font-semibold border ${
                               isDueToday
-                                ? 'bg-purple-50 text-purple-900 border-purple-300 font-bold'
-                                : 'bg-stone-100 text-stone-700 border-stone-200'
+                                ? 'bg-purple-50 dark:bg-purple-950/40 text-purple-900 dark:text-purple-300 border-purple-300 dark:border-purple-800 font-bold'
+                                : 'bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300 border-stone-200 dark:border-stone-700'
                             }`}
                           >
-                            <CalendarDays className="w-3 h-3 text-stone-500" />
+                            <CalendarDays className="w-3 h-3 text-stone-500 dark:text-stone-400" />
                             <span>Next: {nextStep.label} ({nextStep.scheduledDate})</span>
                           </span>
                         )}
@@ -589,7 +589,7 @@ export const SpacedRevisionModal: React.FC<SpacedRevisionModalProps> = ({
                             setAdjustingSchedule(schedule);
                             setCustomIntervalsStr(schedule.customIntervals.join(', '));
                           }}
-                          className="p-1.5 text-stone-400 hover:text-stone-800 hover:bg-stone-100 rounded-md transition-colors"
+                          className="p-1.5 text-stone-400 hover:text-stone-800 dark:hover:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 rounded-md transition-colors cursor-pointer"
                           title="Adjust schedule intervals or dates"
                         >
                           <Edit2 className="w-3.5 h-3.5" />
@@ -597,7 +597,7 @@ export const SpacedRevisionModal: React.FC<SpacedRevisionModalProps> = ({
 
                         <button
                           onClick={() => handleDeleteSchedule(schedule.id, schedule.topic)}
-                          className="p-1.5 text-stone-400 hover:text-rose-600 hover:bg-stone-100 rounded-md transition-colors"
+                          className="p-1.5 text-stone-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-stone-100 dark:hover:bg-stone-800 rounded-md transition-colors cursor-pointer"
                           title="Delete schedule"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -606,7 +606,7 @@ export const SpacedRevisionModal: React.FC<SpacedRevisionModalProps> = ({
                     </div>
 
                     {/* Step Pipeline */}
-                    <div className="p-2.5 bg-stone-50 rounded-lg border border-stone-200/70">
+                    <div className="p-2.5 bg-stone-50 dark:bg-stone-900 rounded-lg border border-stone-200/70 dark:border-stone-800">
                       <div className="grid grid-cols-2 sm:grid-cols-6 gap-2">
                         {schedule.steps.map((step, idx) => {
                           const isNext = nextStep?.stepIndex === step.stepIndex;
@@ -616,22 +616,22 @@ export const SpacedRevisionModal: React.FC<SpacedRevisionModalProps> = ({
                               key={idx}
                               className={`p-2 rounded-lg border text-center text-xs transition-all ${
                                 step.completed
-                                  ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                                  ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-300'
                                   : isNext
-                                  ? 'bg-purple-50 border-purple-300 text-purple-900 ring-2 ring-purple-400/40'
-                                  : 'bg-white border-stone-200 text-stone-500'
+                                  ? 'bg-purple-50 dark:bg-purple-950/40 border-purple-300 dark:border-purple-700 text-purple-900 dark:text-purple-200 ring-2 ring-purple-400/40'
+                                  : 'bg-white dark:bg-stone-850 border-stone-200 dark:border-stone-800 text-stone-500 dark:text-stone-400'
                               }`}
                             >
                               <div className="font-bold flex items-center justify-center space-x-1">
                                 <span>{step.label}</span>
-                                {step.completed && <Check className="w-3 h-3 text-emerald-600" />}
+                                {step.completed && <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />}
                               </div>
-                              <div className="text-[10px] text-stone-500 font-mono mt-0.5">
+                              <div className="text-[10px] text-stone-500 dark:text-stone-400 font-mono mt-0.5">
                                 {step.scheduledDate}
                               </div>
 
                               {step.completed && step.accuracy !== undefined && (
-                                <div className="text-[10px] font-bold text-emerald-700 mt-1">
+                                <div className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 mt-1">
                                   {step.accuracy}% Acc
                                 </div>
                               )}
@@ -639,7 +639,7 @@ export const SpacedRevisionModal: React.FC<SpacedRevisionModalProps> = ({
                               {!step.completed && (
                                 <button
                                   onClick={() => handleConfirmComplete(schedule.id, step.stepIndex)}
-                                  className="mt-1.5 w-full py-0.5 text-[10px] font-bold rounded bg-white hover:bg-purple-600 hover:text-white text-purple-700 border border-purple-200 transition-colors shadow-2xs"
+                                  className="mt-1.5 w-full py-0.5 text-[10px] font-bold rounded bg-white dark:bg-stone-800 hover:bg-purple-600 hover:text-white dark:hover:bg-purple-600 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800 transition-colors shadow-2xs cursor-pointer"
                                 >
                                   Complete
                                 </button>
@@ -658,7 +658,7 @@ export const SpacedRevisionModal: React.FC<SpacedRevisionModalProps> = ({
           {/* TAB 3: REVISION HISTORY */}
           {activeTab === 'history' && (
             <div className="space-y-3">
-              <div className="text-xs text-stone-500 pb-1">
+              <div className="text-xs text-stone-500 dark:text-stone-400 pb-1">
                 Completed spaced revisions archive preserving all questions & accuracy metrics:
               </div>
 
@@ -670,21 +670,21 @@ export const SpacedRevisionModal: React.FC<SpacedRevisionModalProps> = ({
                 history.map(({ schedule, step }, idx) => (
                   <div
                     key={idx}
-                    className="p-3 rounded-xl border border-stone-200 bg-white shadow-2xs flex items-center justify-between flex-wrap gap-2 text-xs"
+                    className="p-3 rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-850 shadow-2xs flex items-center justify-between flex-wrap gap-2 text-xs"
                   >
                     <div className="flex items-center space-x-3">
-                      <div className="w-7 h-7 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold">
+                      <div className="w-7 h-7 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 flex items-center justify-center font-bold">
                         ✓
                       </div>
                       <div>
                         <div className="flex items-center space-x-2">
-                          <span className="font-bold text-stone-900">{schedule.topic}</span>
-                          <span className="px-1.5 py-0.2 rounded text-[10px] bg-stone-100 text-stone-600">
+                          <span className="font-bold text-stone-900 dark:text-stone-100">{schedule.topic}</span>
+                          <span className="px-1.5 py-0.2 rounded text-[10px] bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300">
                             {schedule.subject}
                           </span>
-                          <span className="font-bold text-purple-700">{step.label}</span>
+                          <span className="font-bold text-purple-700 dark:text-purple-300">{step.label}</span>
                         </div>
-                        <div className="text-stone-400 text-[11px] mt-0.5">
+                        <div className="text-stone-400 dark:text-stone-500 text-[11px] mt-0.5">
                           Completed on: {step.completedAt ? step.completedAt.substring(0, 10) : step.scheduledDate}
                           {step.notes && ` • "${step.notes}"`}
                         </div>
@@ -694,11 +694,11 @@ export const SpacedRevisionModal: React.FC<SpacedRevisionModalProps> = ({
                     <div className="flex items-center space-x-3 text-right">
                       {step.questionsAttempted !== undefined && (
                         <div>
-                          <div className="font-semibold text-stone-800">
+                          <div className="font-semibold text-stone-800 dark:text-stone-200">
                             {step.questionsCorrect ?? '-'}/{step.questionsAttempted} Qs
                           </div>
                           {step.accuracy !== undefined && (
-                            <div className="text-[11px] font-bold text-emerald-600">{step.accuracy}% accuracy</div>
+                            <div className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">{step.accuracy}% accuracy</div>
                           )}
                         </div>
                       )}
@@ -712,15 +712,15 @@ export const SpacedRevisionModal: React.FC<SpacedRevisionModalProps> = ({
           {/* TAB 4: ADD NEW TOPIC */}
           {activeTab === 'add_new' && (
             <form onSubmit={handleCreateNewRevision} className="space-y-4 max-w-xl mx-auto">
-              <div className="p-3.5 bg-purple-50/60 rounded-xl border border-purple-200/80 text-xs text-purple-900">
+              <div className="p-3.5 bg-purple-50/60 dark:bg-purple-950/30 rounded-xl border border-purple-200/80 dark:border-purple-800/50 text-xs text-purple-900 dark:text-purple-200">
                 <p className="font-bold">Add Topic to Spaced Revision Schedule</p>
-                <p className="text-purple-700 mt-0.5">
+                <p className="text-purple-700 dark:text-purple-300 mt-0.5">
                   Default schedule automatically sequences Day 0, Day 1, Day 3, Day 7, Day 14, and Day 30 revisions.
                 </p>
               </div>
 
               {formError && (
-                <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-900 text-xs flex items-center space-x-2">
+                <div className="p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 text-rose-900 dark:text-rose-200 text-xs flex items-center space-x-2">
                   <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
                   <span>{formError}</span>
                 </div>
@@ -728,11 +728,11 @@ export const SpacedRevisionModal: React.FC<SpacedRevisionModalProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                 <div>
-                  <label className="block text-stone-700 font-semibold mb-1">Subject</label>
+                  <label className="block text-stone-700 dark:text-stone-300 font-semibold mb-1">Subject</label>
                   <select
                     value={newSubject}
                     onChange={(e) => setNewSubject(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-stone-200 bg-white text-xs font-medium"
+                    className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 text-xs font-medium"
                   >
                     {COMMON_SUBJECTS.map((s) => (
                       <option key={s} value={s}>
@@ -743,30 +743,30 @@ export const SpacedRevisionModal: React.FC<SpacedRevisionModalProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-stone-700 font-semibold mb-1">Learned Date</label>
+                  <label className="block text-stone-700 dark:text-stone-300 font-semibold mb-1">Learned Date</label>
                   <input
                     type="date"
                     value={newLearnedDate}
                     onChange={(e) => setNewLearnedDate(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-stone-200 bg-white text-xs font-medium"
+                    className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 text-xs font-medium"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-stone-700 font-semibold text-xs mb-1">Topic Name</label>
+                <label className="block text-stone-700 dark:text-stone-300 font-semibold text-xs mb-1">Topic Name</label>
                 <input
                   type="text"
                   value={newTopic}
                   onChange={(e) => setNewTopic(e.target.value)}
                   placeholder="e.g. Indian Polity (Fundamental Rights)"
                   required
-                  className="w-full px-3 py-2 rounded-xl border border-stone-200 bg-white text-xs font-medium"
+                  className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 text-xs font-medium"
                 />
               </div>
 
               <div>
-                <label className="block text-stone-700 font-semibold text-xs mb-1">
+                <label className="block text-stone-700 dark:text-stone-300 font-semibold text-xs mb-1">
                   Revision Intervals (days from learned date)
                 </label>
                 <input
@@ -774,51 +774,51 @@ export const SpacedRevisionModal: React.FC<SpacedRevisionModalProps> = ({
                   value={newIntervalsStr}
                   onChange={(e) => setNewIntervalsStr(e.target.value)}
                   placeholder="0, 1, 3, 7, 14, 30"
-                  className="w-full px-3 py-2 rounded-xl border border-stone-200 bg-white text-xs font-mono"
+                  className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 text-xs font-mono"
                 />
-                <p className="text-[11px] text-stone-400 mt-1">
+                <p className="text-[11px] text-stone-400 dark:text-stone-500 mt-1">
                   Day 0 (Learned today), Day 1 (Tomorrow), Day 3 (+3 days), Day 7, Day 14, Day 30
                 </p>
               </div>
 
               <div className="grid grid-cols-2 gap-3 text-xs">
                 <div>
-                  <label className="block text-stone-700 font-semibold mb-1">Initial Questions Attempted</label>
+                  <label className="block text-stone-700 dark:text-stone-300 font-semibold mb-1">Initial Questions Attempted</label>
                   <input
                     type="number"
                     min="0"
                     value={newQuestions}
                     onChange={(e) => setNewQuestions(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-stone-200 bg-white text-xs"
+                    className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 text-xs"
                   />
                 </div>
                 <div>
-                  <label className="block text-stone-700 font-semibold mb-1">Questions Correct</label>
+                  <label className="block text-stone-700 dark:text-stone-300 font-semibold mb-1">Questions Correct</label>
                   <input
                     type="number"
                     min="0"
                     value={newCorrect}
                     onChange={(e) => setNewCorrect(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-stone-200 bg-white text-xs"
+                    className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 text-xs"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-stone-700 font-semibold text-xs mb-1">Study Notes (Optional)</label>
+                <label className="block text-stone-700 dark:text-stone-300 font-semibold text-xs mb-1">Study Notes (Optional)</label>
                 <input
                   type="text"
                   value={newNotes}
                   onChange={(e) => setNewNotes(e.target.value)}
                   placeholder="Summary, weak areas, or key memory hooks..."
-                  className="w-full px-3 py-2 rounded-xl border border-stone-200 bg-white text-xs"
+                  className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 text-xs"
                 />
               </div>
 
               <div className="pt-2">
                 <button
                   type="submit"
-                  className="w-full py-2.5 rounded-xl font-bold text-xs bg-purple-600 hover:bg-purple-700 text-white transition-colors shadow-sm"
+                  className="w-full py-2.5 rounded-xl font-bold text-xs bg-purple-600 hover:bg-purple-700 text-white transition-colors shadow-sm cursor-pointer"
                 >
                   Create Spaced Revision Schedule
                 </button>
@@ -828,39 +828,39 @@ export const SpacedRevisionModal: React.FC<SpacedRevisionModalProps> = ({
 
           {/* ADJUST SCHEDULE MODAL OVERLAY */}
           {adjustingSchedule && (
-            <div className="p-4 bg-stone-50 rounded-xl border border-stone-300 space-y-3 text-xs animate-fadeIn">
-              <div className="flex items-center justify-between font-bold text-stone-900">
+            <div className="p-4 bg-stone-50 dark:bg-stone-850 rounded-xl border border-stone-300 dark:border-stone-700 space-y-3 text-xs animate-fadeIn">
+              <div className="flex items-center justify-between font-bold text-stone-900 dark:text-stone-100">
                 <span>Adjust Schedule: {adjustingSchedule.topic}</span>
                 <button
                   onClick={() => setAdjustingSchedule(null)}
-                  className="text-stone-400 hover:text-stone-600"
+                  className="text-stone-400 hover:text-stone-600 dark:hover:text-stone-200 cursor-pointer"
                 >
                   Cancel
                 </button>
               </div>
 
               <div>
-                <label className="block text-stone-700 font-semibold mb-1">Custom Day Intervals</label>
+                <label className="block text-stone-700 dark:text-stone-300 font-semibold mb-1">Custom Day Intervals</label>
                 <input
                   type="text"
                   value={customIntervalsStr}
                   onChange={(e) => setCustomIntervalsStr(e.target.value)}
-                  className="w-full px-3 py-1.5 rounded-lg border border-stone-200 bg-white text-xs font-mono"
+                  className="w-full px-3 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 text-xs font-mono"
                   placeholder="0, 1, 3, 7, 14, 30"
                 />
-                <span className="text-[10px] text-stone-400">Comma-separated day offsets (e.g. 0, 1, 3, 7, 14, 30)</span>
+                <span className="text-[10px] text-stone-400 dark:text-stone-500">Comma-separated day offsets (e.g. 0, 1, 3, 7, 14, 30)</span>
               </div>
 
               {rescheduleStepIndex !== null && (
                 <div>
-                  <label className="block text-stone-700 font-semibold mb-1">
+                  <label className="block text-stone-700 dark:text-stone-300 font-semibold mb-1">
                     Reschedule Step {rescheduleStepIndex} Date
                   </label>
                   <input
                     type="date"
                     value={rescheduleDate}
                     onChange={(e) => setRescheduleDate(e.target.value)}
-                    className="w-full px-3 py-1.5 rounded-lg border border-stone-200 bg-white text-xs"
+                    className="w-full px-3 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 text-xs"
                   />
                 </div>
               )}
@@ -868,13 +868,13 @@ export const SpacedRevisionModal: React.FC<SpacedRevisionModalProps> = ({
               <div className="flex items-center justify-end space-x-2 pt-1">
                 <button
                   onClick={() => setAdjustingSchedule(null)}
-                  className="px-3 py-1.5 rounded-lg text-stone-600 hover:bg-stone-200 transition-colors"
+                  className="px-3 py-1.5 rounded-lg text-stone-600 dark:text-stone-400 hover:bg-stone-200 dark:hover:bg-stone-800 transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   onClick={handleSaveAdjustedSchedule}
-                  className="px-3.5 py-1.5 rounded-lg font-bold bg-purple-600 hover:bg-purple-700 text-white transition-colors"
+                  className="px-3.5 py-1.5 rounded-lg font-bold bg-purple-600 hover:bg-purple-700 text-white transition-colors cursor-pointer"
                 >
                   Save Schedule Adjustments
                 </button>
@@ -884,16 +884,16 @@ export const SpacedRevisionModal: React.FC<SpacedRevisionModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3 border-t border-stone-200 bg-stone-50 flex items-center justify-between text-xs text-stone-500">
+        <div className="px-5 py-3 border-t border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-850 flex items-center justify-between text-xs text-stone-500 dark:text-stone-400">
           <div className="flex items-center space-x-1.5">
             <span>🧠</span>
-            <span className="font-semibold text-stone-800">
+            <span className="font-semibold text-stone-800 dark:text-stone-200">
               {dueToday.length} revisions due today
             </span>
           </div>
           <button
             onClick={onClose}
-            className="px-4 py-1.5 rounded-lg bg-stone-900 hover:bg-stone-800 text-white font-semibold transition-colors"
+            className="px-4 py-1.5 rounded-lg bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 font-semibold transition-colors cursor-pointer"
           >
             Close
           </button>

@@ -194,25 +194,25 @@ export const TaskModal: React.FC<TaskModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-stone-900/50 backdrop-blur-xs">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
       <div
         id="task-modal-content"
-        className="bg-white rounded-2xl max-w-lg w-full p-4 sm:p-6 shadow-2xl border border-stone-200 animate-in fade-in zoom-in-95 duration-150 max-h-[92vh] overflow-y-auto"
+        className="bg-white dark:bg-stone-900 rounded-2xl max-w-lg w-full p-4 sm:p-6 shadow-2xl border border-stone-200 dark:border-stone-800 text-stone-900 dark:text-stone-100 animate-in fade-in zoom-in-95 duration-150 max-h-[92vh] overflow-y-auto"
       >
         {/* Modal Header */}
-        <div className="flex items-center justify-between pb-3 sm:pb-4 border-b border-stone-100">
+        <div className="flex items-center justify-between pb-3 sm:pb-4 border-b border-stone-100 dark:border-stone-800">
           <div>
-            <h3 className="text-base sm:text-lg font-bold text-stone-900">
+            <h3 className="text-base sm:text-lg font-bold text-stone-900 dark:text-stone-100">
               {initialTask ? 'Edit Task Schedule' : 'New Scheduled Task'}
             </h3>
-            <p className="text-xs text-stone-500 mt-0.5">
+            <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
               Configure deadline and optional recurring cadence
             </p>
           </div>
           <button
             id="close-task-modal-btn"
             onClick={onClose}
-            className="p-1.5 text-stone-400 hover:text-stone-700 hover:bg-stone-100 rounded-lg transition-colors"
+            className="p-1.5 text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 rounded-lg transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -222,20 +222,20 @@ export const TaskModal: React.FC<TaskModalProps> = ({
         <form onSubmit={handleSubmit} className="mt-4 space-y-4">
           {/* Recurring Occurrence Scope Selection */}
           {isEditingRecurring && (
-            <div className="p-3 bg-amber-50/90 border border-amber-200/90 rounded-xl space-y-2">
-              <div className="flex items-center space-x-1.5 text-xs font-bold text-amber-900">
-                <Repeat className="w-4 h-4 text-amber-600" />
+            <div className="p-3 bg-amber-50/90 dark:bg-amber-950/40 border border-amber-200/90 dark:border-amber-800/80 rounded-xl space-y-2">
+              <div className="flex items-center space-x-1.5 text-xs font-bold text-amber-900 dark:text-amber-200">
+                <Repeat className="w-4 h-4 text-amber-600 dark:text-amber-400" />
                 <span>Editing Recurring Task ({initialTask?.recurringSchedule})</span>
               </div>
-              <p className="text-[11px] text-amber-800">
+              <p className="text-[11px] text-amber-800 dark:text-amber-300">
                 Choose how to apply your changes:
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-0.5">
                 <label
                   className={`flex items-start space-x-2 p-2.5 rounded-lg border text-xs cursor-pointer transition-all ${
                     recurringEditScope === 'this_only'
-                      ? 'bg-white border-amber-500 shadow-2xs font-semibold text-stone-900 ring-1 ring-amber-400'
-                      : 'bg-amber-100/40 border-amber-200 text-stone-600 hover:bg-white'
+                      ? 'bg-white dark:bg-stone-800 border-amber-500 shadow-2xs font-semibold text-stone-900 dark:text-stone-100 ring-1 ring-amber-400'
+                      : 'bg-amber-100/40 dark:bg-amber-950/20 border-amber-200 dark:border-amber-900/40 text-stone-600 dark:text-stone-300 hover:bg-white dark:hover:bg-stone-800'
                   }`}
                 >
                   <input
@@ -248,7 +248,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
                   />
                   <div>
                     <span className="block font-bold">This date only ({targetOccurrenceDate || defaultDate})</span>
-                    <span className="block text-[10px] text-stone-500 font-normal mt-0.5">
+                    <span className="block text-[10px] text-stone-500 dark:text-stone-400 font-normal mt-0.5">
                       Won't affect yesterday or future days
                     </span>
                   </div>
@@ -256,8 +256,8 @@ export const TaskModal: React.FC<TaskModalProps> = ({
                 <label
                   className={`flex items-start space-x-2 p-2.5 rounded-lg border text-xs cursor-pointer transition-all ${
                     recurringEditScope === 'all'
-                      ? 'bg-white border-amber-500 shadow-2xs font-semibold text-stone-900 ring-1 ring-amber-400'
-                      : 'bg-amber-100/40 border-amber-200 text-stone-600 hover:bg-white'
+                      ? 'bg-white dark:bg-stone-800 border-amber-500 shadow-2xs font-semibold text-stone-900 dark:text-stone-100 ring-1 ring-amber-400'
+                      : 'bg-amber-100/40 dark:bg-amber-950/20 border-amber-200 dark:border-amber-900/40 text-stone-600 dark:text-stone-300 hover:bg-white dark:hover:bg-stone-800'
                   }`}
                 >
                   <input
@@ -270,7 +270,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
                   />
                   <div>
                     <span className="block font-bold">All occurrences</span>
-                    <span className="block text-[10px] text-stone-500 font-normal mt-0.5">
+                    <span className="block text-[10px] text-stone-500 dark:text-stone-400 font-normal mt-0.5">
                       Updates the recurrence rule across all days
                     </span>
                   </div>
@@ -280,14 +280,14 @@ export const TaskModal: React.FC<TaskModalProps> = ({
           )}
 
           {/* Completion Status Toggle (only mutable on today) */}
-          <div className="flex items-center justify-between p-3 rounded-xl border border-stone-200 bg-stone-50/80">
+          <div className="flex items-center justify-between p-3 rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50/80 dark:bg-stone-800/50">
             <div className="flex items-center space-x-2.5">
-              <CheckCircle2 className={`w-4 h-4 shrink-0 ${completed ? 'text-emerald-600' : 'text-stone-400'}`} />
+              <CheckCircle2 className={`w-4 h-4 shrink-0 ${completed ? 'text-emerald-600 dark:text-emerald-400' : 'text-stone-400 dark:text-stone-500'}`} />
               <div>
-                <label htmlFor="task-modal-completed-toggle" className="text-xs font-bold text-stone-800 block cursor-pointer">
+                <label htmlFor="task-modal-completed-toggle" className="text-xs font-bold text-stone-800 dark:text-stone-200 block cursor-pointer">
                   Task Completion Status
                 </label>
-                <p className="text-[11px] text-stone-500">
+                <p className="text-[11px] text-stone-500 dark:text-stone-400">
                   {completed ? 'Marked as completed for scheduled date' : 'Currently pending / incomplete'}
                 </p>
               </div>
@@ -305,10 +305,10 @@ export const TaskModal: React.FC<TaskModalProps> = ({
                 (targetOccurrenceDate || defaultDate) !== getCurrentIST().dateStr
                   ? completed
                     ? 'bg-emerald-600/70 text-white border-emerald-700 cursor-not-allowed opacity-80'
-                    : 'bg-stone-100 text-stone-400 border-stone-200 cursor-not-allowed opacity-60'
+                    : 'bg-stone-100 dark:bg-stone-800 text-stone-400 dark:text-stone-500 border-stone-200 dark:border-stone-700 cursor-not-allowed opacity-60'
                   : completed
-                  ? 'bg-emerald-600 text-white border-emerald-700 shadow-2xs cursor-pointer'
-                  : 'bg-white text-stone-700 border-stone-300 hover:border-stone-400 hover:bg-stone-50 cursor-pointer'
+                  ? 'bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-700 shadow-2xs cursor-pointer'
+                  : 'bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-200 border-stone-300 dark:border-stone-700 hover:border-stone-400 hover:bg-stone-50 dark:hover:bg-stone-700 cursor-pointer'
               }`}
               title={(targetOccurrenceDate || defaultDate) !== getCurrentIST().dateStr ? 'Completion status can only be toggled on current day' : undefined}
             >
@@ -318,7 +318,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
 
           {/* Title */}
           <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600 mb-1">
+            <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600 dark:text-stone-400 mb-1">
               Task Title <span className="text-red-500">*</span>
             </label>
             <input
@@ -328,7 +328,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
               placeholder="e.g. CGL Study — Modern Indian History"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 focus:outline-none focus:ring-2 focus:ring-stone-900 text-sm placeholder:text-stone-400 font-medium"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:outline-none focus:ring-2 focus:ring-stone-900 dark:focus:ring-stone-400 text-sm font-medium"
               autoFocus
             />
           </div>
@@ -336,12 +336,12 @@ export const TaskModal: React.FC<TaskModalProps> = ({
           {/* Category & Due Date */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600 mb-1 flex items-center justify-between">
+              <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600 dark:text-stone-400 mb-1 flex items-center justify-between">
                 <span className="flex items-center">
                   <Tag className="w-3.5 h-3.5 mr-1 text-stone-400" />
                   Category
                 </span>
-                <span className="text-[10px] text-stone-400 lowercase font-normal">edit / add / delete</span>
+                <span className="text-[10px] text-stone-400 dark:text-stone-500 lowercase font-normal">edit / add / delete</span>
               </label>
               <CategorySelector
                 id="task-category-selector"
@@ -351,7 +351,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600 mb-1 flex items-center">
+              <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600 dark:text-stone-400 mb-1 flex items-center">
                 <Calendar className="w-3.5 h-3.5 mr-1 text-stone-400" />
                 Due Date
               </label>
@@ -361,20 +361,20 @@ export const TaskModal: React.FC<TaskModalProps> = ({
                 required
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-stone-300 focus:outline-none focus:ring-2 focus:ring-stone-900 text-sm bg-white font-medium"
+                className="w-full px-3 py-2 rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-stone-900 dark:focus:ring-stone-400 text-sm font-medium"
               />
             </div>
           </div>
 
           {/* DEADLINE (DUE TIME) SECTION */}
-          <div className="p-4 rounded-xl bg-stone-50 border border-stone-200 space-y-3.5">
+          <div className="p-4 rounded-xl bg-stone-50 dark:bg-stone-800/50 border border-stone-200 dark:border-stone-800 space-y-3.5">
             {/* Header with Timezone */}
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-stone-800 flex items-center">
-                <Clock className="w-3.5 h-3.5 mr-1.5 text-stone-600" />
+              <span className="text-xs font-bold uppercase tracking-wider text-stone-800 dark:text-stone-200 flex items-center">
+                <Clock className="w-3.5 h-3.5 mr-1.5 text-stone-600 dark:text-stone-400" />
                 Task Deadline
               </span>
-              <span className="text-[10px] font-bold text-stone-700 bg-stone-200/80 border border-stone-300 px-2 py-0.5 rounded-full">
+              <span className="text-[10px] font-bold text-stone-700 dark:text-stone-300 bg-stone-200/80 dark:bg-stone-700/80 border border-stone-300 dark:border-stone-600 px-2 py-0.5 rounded-full">
                 Asia/Kolkata (IST)
               </span>
             </div>
@@ -382,13 +382,13 @@ export const TaskModal: React.FC<TaskModalProps> = ({
             {/* Due Time Row */}
             <div>
               <div className="flex items-center justify-between mb-1.5">
-                <label className="text-xs font-semibold text-stone-800 flex items-center">
+                <label className="text-xs font-semibold text-stone-800 dark:text-stone-200 flex items-center">
                   Due Time:
-                  <span className="ml-1.5 font-bold text-stone-800 bg-stone-200/70 px-1.5 py-0.5 rounded text-xs">
+                  <span className="ml-1.5 font-bold text-stone-800 dark:text-stone-200 bg-stone-200/70 dark:bg-stone-700/70 px-1.5 py-0.5 rounded text-xs">
                     {formatTime12Hour(dueTime)}
                   </span>
                 </label>
-                <span className="text-[11px] text-stone-500">Passing this marks task overdue</span>
+                <span className="text-[11px] text-stone-500 dark:text-stone-400">Passing this marks task overdue</span>
               </div>
               <div className="flex flex-col sm:flex-row sm:items-center gap-2">
                 <input
@@ -396,7 +396,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
                   type="time"
                   value={dueTime}
                   onChange={(e) => handleDueTimeChange(e.target.value)}
-                  className="px-3 py-1.5 bg-white rounded-lg border border-stone-300 text-sm font-semibold text-stone-900 focus:outline-none focus:ring-2 focus:ring-stone-900 w-full sm:w-auto"
+                  className="px-3 py-1.5 bg-white dark:bg-stone-800 rounded-lg border border-stone-300 dark:border-stone-700 text-sm font-semibold text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-stone-900 dark:focus:ring-stone-400 w-full sm:w-auto"
                 />
                 <div className="flex items-center gap-1.5 flex-wrap">
                   {TIME_PRESETS.map((preset) => (
@@ -404,10 +404,10 @@ export const TaskModal: React.FC<TaskModalProps> = ({
                       key={preset.value}
                       type="button"
                       onClick={() => handleDueTimeChange(preset.value)}
-                      className={`px-2 py-1 rounded text-xs font-medium transition-colors ${
+                      className={`px-2.5 py-1 rounded text-xs font-medium transition-colors cursor-pointer ${
                         dueTime === preset.value
-                          ? 'bg-stone-900 text-white font-bold shadow-2xs'
-                          : 'bg-white border border-stone-200 text-stone-700 hover:bg-stone-50'
+                          ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 font-bold shadow-2xs'
+                          : 'bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-300 hover:bg-stone-50 dark:hover:bg-stone-700'
                       }`}
                     >
                       {preset.label}
@@ -419,13 +419,13 @@ export const TaskModal: React.FC<TaskModalProps> = ({
           </div>
 
           {/* OPTIONAL RECURRING SCHEDULE */}
-          <div className="p-3.5 rounded-xl bg-stone-50 border border-stone-200 space-y-2">
+          <div className="p-3.5 rounded-xl bg-stone-50 dark:bg-stone-800/50 border border-stone-200 dark:border-stone-800 space-y-2">
             <div className="flex items-center justify-between">
-              <label className="text-xs font-bold uppercase tracking-wider text-stone-700 flex items-center">
-                <Repeat className="w-3.5 h-3.5 mr-1.5 text-stone-500" />
+              <label className="text-xs font-bold uppercase tracking-wider text-stone-700 dark:text-stone-300 flex items-center">
+                <Repeat className="w-3.5 h-3.5 mr-1.5 text-stone-500 dark:text-stone-400" />
                 Recurring Schedule (Optional)
               </label>
-              <span className="text-[11px] font-medium text-stone-500">
+              <span className="text-[11px] font-medium text-stone-500 dark:text-stone-400">
                 {recurringSchedule === 'none' ? 'One-time' : 'Repeating'}
               </span>
             </div>
@@ -434,29 +434,29 @@ export const TaskModal: React.FC<TaskModalProps> = ({
               id="task-recurring-select"
               value={recurringSchedule}
               onChange={(e) => setRecurringSchedule(e.target.value as RecurrenceType)}
-              className="w-full px-3 py-2 rounded-xl border border-stone-300 focus:outline-none focus:ring-2 focus:ring-stone-900 text-sm bg-white font-medium"
+              className="w-full px-3 py-2 rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-stone-900 dark:focus:ring-stone-400 text-sm font-medium"
             >
               <option value="none">Does not repeat (One-time task)</option>
               <option value="daily">Daily — Every day</option>
               <option value="weekdays">Weekdays — Monday to Friday</option>
               <option value="weekly">Weekly — Every week on this day</option>
             </select>
-            <p className="text-[11px] text-stone-500">
+            <p className="text-[11px] text-stone-500 dark:text-stone-400">
               Each task can maintain its own independent schedule across days.
             </p>
           </div>
 
           {/* Daily Top 3 Priority Toggle */}
-          <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-200/90 flex items-center justify-between">
+          <div className="p-3 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/90 dark:border-amber-800/60 flex items-center justify-between">
             <div className="flex items-center space-x-2.5">
-              <div className="w-7 h-7 rounded-lg bg-amber-100 flex items-center justify-center text-amber-600">
+              <div className="w-7 h-7 rounded-lg bg-amber-100 dark:bg-amber-900/50 flex items-center justify-center text-amber-600 dark:text-amber-400">
                 <Star className="w-4 h-4 fill-amber-400 text-amber-500" />
               </div>
               <div>
-                <span className="text-xs font-bold text-stone-900 block">
+                <span className="text-xs font-bold text-stone-900 dark:text-stone-100 block">
                   Top 3 Priority
                 </span>
-                <span className="text-[11px] text-stone-500 block">
+                <span className="text-[11px] text-stone-500 dark:text-stone-400 block">
                   Pin as one of your 3 primary focus commitments for this day
                 </span>
               </div>
@@ -469,15 +469,13 @@ export const TaskModal: React.FC<TaskModalProps> = ({
                 onChange={(e) => setIsTopPriority(e.target.checked)}
                 className="sr-only peer"
               />
-              <div className="w-9 h-5 bg-stone-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-stone-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-amber-500"></div>
+              <div className="w-9 h-5 bg-stone-300 dark:bg-stone-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-stone-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-amber-500"></div>
             </label>
           </div>
 
-
-
           {/* Duration / Target */}
           <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600 mb-1 flex items-center">
+            <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600 dark:text-stone-400 mb-1 flex items-center">
               <Clock className="w-3.5 h-3.5 mr-1 text-stone-400" />
               Target / Duration (Optional)
             </label>
@@ -487,13 +485,13 @@ export const TaskModal: React.FC<TaskModalProps> = ({
               placeholder="e.g. 2 hours, 45 minutes, 30 questions"
               value={duration}
               onChange={(e) => setDuration(e.target.value)}
-              className="w-full px-3.5 py-2 rounded-xl border border-stone-300 focus:outline-none focus:ring-2 focus:ring-stone-900 text-sm placeholder:text-stone-400"
+              className="w-full px-3.5 py-2 rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:outline-none focus:ring-2 focus:ring-stone-900 dark:focus:ring-stone-400 text-sm"
             />
           </div>
 
           {/* Description / Notes */}
           <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600 mb-1 flex items-center">
+            <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600 dark:text-stone-400 mb-1 flex items-center">
               <AlignLeft className="w-3.5 h-3.5 mr-1 text-stone-400" />
               Notes / Subtopics (Optional)
             </label>
@@ -503,24 +501,24 @@ export const TaskModal: React.FC<TaskModalProps> = ({
               placeholder="e.g. Modern Indian History Chapter 4, Leetcode #15"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="w-full px-3.5 py-2 rounded-xl border border-stone-300 focus:outline-none focus:ring-2 focus:ring-stone-900 text-sm placeholder:text-stone-400 resize-none"
+              className="w-full px-3.5 py-2 rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:outline-none focus:ring-2 focus:ring-stone-900 dark:focus:ring-stone-400 text-sm resize-none"
             />
           </div>
 
           {/* Actions */}
-          <div className="flex items-center justify-end space-x-3 pt-3 border-t border-stone-100">
+          <div className="flex items-center justify-end space-x-3 pt-3 border-t border-stone-100 dark:border-stone-800">
             <button
               type="button"
               id="cancel-task-btn"
               onClick={onClose}
-              className="px-4 py-2 text-sm font-semibold text-stone-600 hover:text-stone-900 hover:bg-stone-100 rounded-xl transition-colors"
+              className="px-4 py-2 text-sm font-semibold text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-stone-100 hover:bg-stone-100 dark:hover:bg-stone-800 rounded-xl transition-colors cursor-pointer"
             >
               Cancel
             </button>
             <button
               id="save-task-submit-btn"
               type="submit"
-              className="px-5 py-2 text-sm font-semibold text-white bg-stone-900 hover:bg-stone-800 rounded-xl transition-colors shadow-xs"
+              className="px-5 py-2 text-sm font-semibold text-white bg-stone-900 hover:bg-stone-800 dark:bg-stone-100 dark:hover:bg-stone-200 dark:text-stone-900 rounded-xl transition-colors shadow-xs cursor-pointer"
             >
               {initialTask ? 'Update Task' : 'Save Task'}
             </button>

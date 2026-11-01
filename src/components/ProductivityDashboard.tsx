@@ -242,17 +242,17 @@ export const ProductivityDashboard: React.FC<ProductivityDashboardProps> = ({
               <button
                 id="analytics-prev-day-btn"
                 onClick={handlePrevDay}
-                className="p-1.5 rounded-lg border border-stone-200 text-stone-600 hover:bg-stone-50 transition-colors shrink-0"
+                className="p-1.5 rounded-lg border border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-300 hover:bg-stone-50 dark:hover:bg-stone-800 transition-colors shrink-0 cursor-pointer"
                 title="Previous Day"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
               <div className="text-center px-2 flex-1 sm:flex-initial">
-                <div className="text-xs sm:text-sm font-semibold text-stone-900 truncate">
+                <div className="text-xs sm:text-sm font-semibold text-stone-900 dark:text-stone-100 truncate">
                   {formattedDateTitle}
                 </div>
                 {isToday && (
-                  <span className="inline-block text-[10px] font-bold text-emerald-700 uppercase tracking-wider">
+                  <span className="inline-block text-[10px] font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider">
                     Today
                   </span>
                 )}
@@ -260,7 +260,7 @@ export const ProductivityDashboard: React.FC<ProductivityDashboardProps> = ({
               <button
                 id="analytics-next-day-btn"
                 onClick={handleNextDay}
-                className="p-1.5 rounded-lg border border-stone-200 text-stone-600 hover:bg-stone-50 transition-colors shrink-0"
+                className="p-1.5 rounded-lg border border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-300 hover:bg-stone-50 dark:hover:bg-stone-800 transition-colors shrink-0 cursor-pointer"
                 title="Next Day"
               >
                 <ChevronRight className="w-4 h-4" />
@@ -269,7 +269,7 @@ export const ProductivityDashboard: React.FC<ProductivityDashboardProps> = ({
                 <button
                   id="analytics-jump-today-btn"
                   onClick={() => onSelectDate(currentTodayDate)}
-                  className="ml-1 sm:ml-2 px-2 py-1 text-xs font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-md transition-colors shrink-0"
+                  className="ml-1 sm:ml-2 px-2 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-800 rounded-md transition-colors shrink-0 cursor-pointer"
                 >
                   Today
                 </button>
@@ -280,23 +280,23 @@ export const ProductivityDashboard: React.FC<ProductivityDashboardProps> = ({
               <button
                 id="analytics-prev-week-btn"
                 onClick={handlePrevWeek}
-                className="p-1.5 rounded-lg border border-stone-200 text-stone-600 hover:bg-stone-50 transition-colors shrink-0"
+                className="p-1.5 rounded-lg border border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-300 hover:bg-stone-50 dark:hover:bg-stone-800 transition-colors shrink-0 cursor-pointer"
                 title="Previous Week"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
               <div className="text-center px-2 flex-1 sm:flex-initial">
-                <div className="text-xs sm:text-sm font-semibold text-stone-900 truncate">
+                <div className="text-xs sm:text-sm font-semibold text-stone-900 dark:text-stone-100 truncate">
                   {weeklyData.weekLabel}
                 </div>
-                <span className="inline-block text-[10px] text-stone-500 font-medium">
+                <span className="inline-block text-[10px] text-stone-500 dark:text-stone-400 font-medium">
                   7-Day Aggregate
                 </span>
               </div>
               <button
                 id="analytics-next-week-btn"
                 onClick={handleNextWeek}
-                className="p-1.5 rounded-lg border border-stone-200 text-stone-600 hover:bg-stone-50 transition-colors shrink-0"
+                className="p-1.5 rounded-lg border border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-300 hover:bg-stone-50 dark:hover:bg-stone-800 transition-colors shrink-0 cursor-pointer"
                 title="Next Week"
               >
                 <ChevronRight className="w-4 h-4" />
@@ -312,11 +312,11 @@ export const ProductivityDashboard: React.FC<ProductivityDashboardProps> = ({
       {viewMode === 'daily' && (
         <div className="space-y-6">
           {/* Main Hero Productivity Card (Matching User Example & Format) */}
-          <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 shadow-xs">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 sm:pb-5 border-b border-stone-100">
+          <div className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 p-4 sm:p-6 shadow-xs transition-colors">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 sm:pb-5 border-b border-stone-100 dark:border-stone-800">
               <div className="flex items-start sm:items-center space-x-3.5 sm:space-x-4">
-                <div className="w-14 h-14 sm:w-20 sm:h-20 rounded-2xl bg-stone-900 text-white flex flex-col items-center justify-center shadow-sm shrink-0">
-                  <span className="text-xl sm:text-3xl font-extrabold tracking-tight">
+                <div className="w-14 h-14 sm:w-20 sm:h-20 rounded-2xl bg-stone-900 dark:bg-stone-800 text-white flex flex-col items-center justify-center shadow-sm shrink-0 border border-stone-800 dark:border-stone-700">
+                  <span className="text-xl sm:text-3xl font-extrabold tracking-tight tabular-nums">
                     {dailyScore.totalScore}%
                   </span>
                   <span className="text-[9px] sm:text-[10px] uppercase tracking-wider text-stone-400 font-medium">
@@ -325,7 +325,7 @@ export const ProductivityDashboard: React.FC<ProductivityDashboardProps> = ({
                 </div>
                 <div>
                   <div className="flex items-center space-x-2">
-                    <span className="text-[11px] sm:text-xs font-extrabold text-stone-500 uppercase tracking-widest">
+                    <span className="text-[11px] sm:text-xs font-extrabold text-stone-500 dark:text-stone-400 uppercase tracking-widest">
                       PRODUCTIVITY
                     </span>
                     <span
@@ -334,23 +334,23 @@ export const ProductivityDashboard: React.FC<ProductivityDashboardProps> = ({
                       Grade {dailyScore.grade}
                     </span>
                   </div>
-                  <h2 className="text-lg sm:text-2xl font-bold text-stone-900 tracking-tight mt-0.5">
+                  <h2 className="text-lg sm:text-2xl font-bold text-stone-900 dark:text-stone-100 tracking-tight mt-0.5">
                     {dailyScore.summaryPhrase}
                   </h2>
-                  <p className="text-xs text-stone-500 mt-1">
+                  <p className="text-xs text-stone-500 dark:text-stone-400 mt-1">
                     Multi-factor index balancing completion, Top 3 focus, time spent, and consistency.
                   </p>
                 </div>
               </div>
 
               {/* Action Buttons */}
-              <div className="flex items-center space-x-2 w-full sm:w-auto justify-between sm:justify-end shrink-0 pt-2 sm:pt-0 border-t sm:border-0 border-stone-100">
+              <div className="flex items-center space-x-2 w-full sm:w-auto justify-between sm:justify-end shrink-0 pt-2 sm:pt-0 border-t sm:border-0 border-stone-100 dark:border-stone-800">
                 <button
                   id="toggle-transparent-formula-btn"
                   onClick={() => setShowFormulaDetails(!showFormulaDetails)}
-                  className="flex items-center space-x-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-stone-100 hover:bg-stone-200 text-stone-800 transition-colors flex-1 sm:flex-initial justify-center"
+                  className="flex items-center space-x-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-800 dark:text-stone-200 transition-colors flex-1 sm:flex-initial justify-center cursor-pointer"
                 >
-                  <Info className="w-3.5 h-3.5 text-stone-600" />
+                  <Info className="w-3.5 h-3.5 text-stone-600 dark:text-stone-400" />
                   <span>{showFormulaDetails ? 'Hide Formula' : 'Transparent Scoring'}</span>
                   {showFormulaDetails ? (
                     <ChevronUp className="w-3.5 h-3.5 text-stone-500" />
@@ -362,7 +362,7 @@ export const ProductivityDashboard: React.FC<ProductivityDashboardProps> = ({
                   <button
                     id="daily-hero-start-focus-btn"
                     onClick={onStartFocusSession}
-                    className="flex items-center space-x-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition-colors flex-1 sm:flex-initial justify-center"
+                    className="flex items-center space-x-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition-colors flex-1 sm:flex-initial justify-center cursor-pointer"
                   >
                     <Play className="w-3.5 h-3.5 fill-white" />
                     <span>Focus Timer</span>
@@ -395,24 +395,24 @@ export const ProductivityDashboard: React.FC<ProductivityDashboardProps> = ({
                   <div
                     key={factor.id}
                     id={`factor-card-${factor.id}`}
-                    className="bg-stone-50/70 rounded-xl p-3.5 border border-stone-200/70 flex flex-col justify-between"
+                    className="bg-stone-50/70 dark:bg-stone-850 rounded-xl p-3.5 border border-stone-200/70 dark:border-stone-800 flex flex-col justify-between transition-colors"
                   >
-                    <div className="flex items-center justify-between text-stone-500 mb-1.5">
+                    <div className="flex items-center justify-between text-stone-500 dark:text-stone-400 mb-1.5">
                       <span className="text-xs font-semibold tracking-tight">{factor.name}</span>
                       {getFactorIcon(factor.id)}
                     </div>
                     <div className="my-1">
-                      <div className="text-xl sm:text-2xl font-bold text-stone-900 tracking-tight">
+                      <div className="text-xl sm:text-2xl font-bold text-stone-900 dark:text-stone-100 tracking-tight tabular-nums">
                         {factor.rawValueDisplay}
                       </div>
-                      <div className="text-[11px] text-stone-500 truncate mt-0.5">
+                      <div className="text-[11px] text-stone-500 dark:text-stone-400 truncate mt-0.5">
                         {factor.targetDisplay}
                       </div>
                     </div>
                     {/* Mini progress & weight badge */}
-                    <div className="pt-2 border-t border-stone-200/60 flex items-center justify-between text-[11px]">
-                      <span className="text-stone-500">Weight: {Math.round(factor.weight * 100)}%</span>
-                      <span className="font-bold text-stone-800">
+                    <div className="pt-2 border-t border-stone-200/60 dark:border-stone-800 flex items-center justify-between text-[11px]">
+                      <span className="text-stone-500 dark:text-stone-400">Weight: {Math.round(factor.weight * 100)}%</span>
+                      <span className="font-bold text-stone-800 dark:text-stone-200 tabular-nums">
                         +{factor.pointsEarned.toFixed(1)} pts
                       </span>
                     </div>
@@ -485,22 +485,22 @@ export const ProductivityDashboard: React.FC<ProductivityDashboardProps> = ({
             <div className="lg:col-span-7 space-y-6">
               {/* Daily Study Session Tracking Card (GK, Indian Polity, 1h 20m, 80 Q, 64 Corr, 80% Acc) */}
               {dailyStudyTasks.length > 0 && (
-                <div className="bg-white rounded-2xl border border-indigo-200/90 p-5 shadow-xs bg-gradient-to-br from-indigo-50/40 via-white to-white">
-                  <div className="flex items-center justify-between mb-4 pb-3 border-b border-indigo-100">
+                <div className="bg-white dark:bg-stone-900 rounded-2xl border border-indigo-200/90 dark:border-indigo-900/50 p-5 shadow-xs bg-gradient-to-br from-indigo-50/40 via-white to-white dark:from-indigo-950/20 dark:via-stone-900 dark:to-stone-900 transition-colors">
+                  <div className="flex items-center justify-between mb-4 pb-3 border-b border-indigo-100 dark:border-indigo-950/60">
                     <div className="flex items-center space-x-2.5">
-                      <div className="w-8 h-8 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold">
+                      <div className="w-8 h-8 rounded-lg bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-400 flex items-center justify-center font-bold">
                         <GraduationCap className="w-4 h-4" />
                       </div>
                       <div>
-                        <h3 className="text-sm font-bold text-stone-900 tracking-tight">
+                        <h3 className="text-sm font-bold text-stone-900 dark:text-stone-100 tracking-tight">
                           Study Session Tracking
                         </h3>
-                        <p className="text-[11px] text-stone-500">
+                        <p className="text-[11px] text-stone-500 dark:text-stone-400">
                           Academic study log with subject, topic, question stats and accuracy.
                         </p>
                       </div>
                     </div>
-                    <span className="text-xs font-bold px-2.5 py-1 rounded-lg bg-indigo-100 text-indigo-800 border border-indigo-200 font-mono">
+                    <span className="text-xs font-bold px-2.5 py-1 rounded-lg bg-indigo-100 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 font-mono tabular-nums">
                       {dailyStudyTasks.length} Tracked Session{dailyStudyTasks.length > 1 ? 's' : ''}
                     </span>
                   </div>
@@ -509,16 +509,16 @@ export const ProductivityDashboard: React.FC<ProductivityDashboardProps> = ({
                     {dailyStudyTasks.map((task) => (
                       <div
                         key={task.id}
-                        className="p-4 rounded-xl border border-indigo-200/80 bg-white space-y-3 shadow-2xs"
+                        className="p-4 rounded-xl border border-indigo-200/80 dark:border-indigo-900/50 bg-white dark:bg-stone-900 space-y-3 shadow-2xs transition-colors"
                       >
                         <div className="flex items-start justify-between gap-3">
                           <div>
                             <div className="flex items-center space-x-2">
-                              <span className="text-xs font-extrabold uppercase tracking-wider text-indigo-600">
+                              <span className="text-xs font-extrabold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
                                 {task.category || 'Study'}
                               </span>
-                              <span className="text-stone-300">•</span>
-                              <h4 className="text-sm font-bold text-stone-900">
+                              <span className="text-stone-300 dark:text-stone-600">•</span>
+                              <h4 className="text-sm font-bold text-stone-900 dark:text-stone-100">
                                 {task.title}
                               </h4>
                             </div>
@@ -528,8 +528,8 @@ export const ProductivityDashboard: React.FC<ProductivityDashboardProps> = ({
                                 <span className="underline decoration-indigo-300">{task.studySubject}</span>
                               </span>
                               {task.studyTopic && (
-                                <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-md text-xs font-semibold bg-indigo-50 text-indigo-950 border border-indigo-200">
-                                  <span className="text-indigo-600 font-normal">Topic:</span>
+                                <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-md text-xs font-semibold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-950 dark:text-indigo-200 border border-indigo-200 dark:border-indigo-800">
+                                  <span className="text-indigo-600 dark:text-indigo-400 font-normal">Topic:</span>
                                   <strong className="font-bold">{task.studyTopic}</strong>
                                 </span>
                               )}
@@ -538,8 +538,8 @@ export const ProductivityDashboard: React.FC<ProductivityDashboardProps> = ({
 
                           {task.studyDurationMinutes && (
                             <div className="text-right shrink-0">
-                              <div className="text-[10px] uppercase font-bold text-stone-400">Study Time</div>
-                              <span className="text-sm sm:text-base font-black font-mono text-stone-900 bg-stone-100 px-2.5 py-1 rounded-lg border border-stone-200">
+                              <div className="text-[10px] uppercase font-bold text-stone-400 dark:text-stone-500">Study Time</div>
+                              <span className="text-sm sm:text-base font-black font-mono text-stone-900 dark:text-stone-100 bg-stone-100 dark:bg-stone-800 px-2.5 py-1 rounded-lg border border-stone-200 dark:border-stone-700 tabular-nums">
                                 {Math.floor(task.studyDurationMinutes / 60) > 0 ? `${Math.floor(task.studyDurationMinutes / 60)}h ` : ''}
                                 {task.studyDurationMinutes % 60 > 0 ? `${task.studyDurationMinutes % 60}m` : ''}
                               </span>
@@ -548,27 +548,27 @@ export const ProductivityDashboard: React.FC<ProductivityDashboardProps> = ({
                         </div>
 
                         {(task.questionsAttempted !== undefined || task.accuracy !== undefined) && (
-                          <div className="pt-3 border-t border-stone-100 flex items-center justify-between text-xs flex-wrap gap-2">
+                          <div className="pt-3 border-t border-stone-100 dark:border-stone-800 flex items-center justify-between text-xs flex-wrap gap-2">
                             <div className="flex items-center space-x-3">
-                              <span className="text-stone-600">
-                                Questions: <strong className="text-stone-900 font-bold">{task.questionsAttempted}</strong>
+                              <span className="text-stone-600 dark:text-stone-400">
+                                Questions: <strong className="text-stone-900 dark:text-stone-100 font-bold tabular-nums">{task.questionsAttempted}</strong>
                               </span>
                               {task.questionsCorrect !== undefined && (
-                                <span className="text-stone-600">
-                                  Correct: <strong className="text-emerald-700 font-bold">{task.questionsCorrect}</strong>
+                                <span className="text-stone-600 dark:text-stone-400">
+                                  Correct: <strong className="text-emerald-700 dark:text-emerald-400 font-bold tabular-nums">{task.questionsCorrect}</strong>
                                 </span>
                               )}
                             </div>
                             {task.accuracy !== undefined && (
                               <div className="flex items-center space-x-1.5">
-                                <span className="text-stone-500 font-medium">Accuracy:</span>
+                                <span className="text-stone-500 dark:text-stone-400 font-medium">Accuracy:</span>
                                 <span
-                                  className={`px-2.5 py-0.5 rounded-md text-xs font-black border ${
+                                  className={`px-2.5 py-0.5 rounded-md text-xs font-black border tabular-nums ${
                                     task.accuracy >= 80
-                                      ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                                      ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800'
                                       : task.accuracy >= 60
-                                      ? 'bg-amber-50 text-amber-800 border-amber-300'
-                                      : 'bg-rose-50 text-rose-800 border-rose-300'
+                                      ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-800'
+                                      : 'bg-rose-50 dark:bg-rose-950/50 text-rose-800 dark:text-rose-300 border-rose-300 dark:border-rose-800'
                                   }`}
                                 >
                                   {task.accuracy}%
@@ -584,21 +584,21 @@ export const ProductivityDashboard: React.FC<ProductivityDashboardProps> = ({
               )}
 
               {/* Daily Top 3 Execution Card */}
-              <div className="bg-white rounded-2xl border border-stone-200 p-5 shadow-xs">
+              <div className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 p-5 shadow-xs transition-colors">
                 <div className="flex items-center justify-between mb-4">
                   <div className="flex items-center space-x-2">
                     <Sparkles className="w-5 h-5 text-amber-500" />
-                    <h3 className="text-sm font-bold text-stone-900 tracking-tight">
+                    <h3 className="text-sm font-bold text-stone-900 dark:text-stone-100 tracking-tight">
                       Top 3 Non-Negotiable Priorities Execution
                     </h3>
                   </div>
-                  <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+                  <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-200 border border-amber-200 dark:border-amber-800 tabular-nums">
                     {dailyScore.top3Completed}/{dailyScore.top3Total} Done
                   </span>
                 </div>
 
                 {top3Items.length === 0 ? (
-                  <div className="text-center py-6 text-stone-400 text-xs">
+                  <div className="text-center py-6 text-stone-400 dark:text-stone-500 text-xs">
                     No Top 3 priorities tagged for this date. Go to Daily Tasks to set your top 3.
                   </div>
                 ) : (
@@ -608,8 +608,8 @@ export const ProductivityDashboard: React.FC<ProductivityDashboardProps> = ({
                         key={item.id}
                         className={`flex items-center justify-between p-3 rounded-xl border transition-all ${
                           item.completed
-                            ? 'bg-emerald-50/40 border-emerald-200/80 text-stone-700'
-                            : 'bg-stone-50/60 border-stone-200 text-stone-900'
+                            ? 'bg-emerald-50/40 dark:bg-emerald-950/20 border-emerald-200/80 dark:border-emerald-900/50 text-stone-700 dark:text-stone-300'
+                            : 'bg-stone-50/60 dark:bg-stone-800/60 border-stone-200 dark:border-stone-700 text-stone-900 dark:text-stone-100'
                         }`}
                       >
                         <div className="flex items-center space-x-3 min-w-0">
@@ -617,7 +617,7 @@ export const ProductivityDashboard: React.FC<ProductivityDashboardProps> = ({
                             className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${
                               item.completed
                                 ? 'bg-emerald-600 text-white'
-                                : 'bg-amber-100 text-amber-800 border border-amber-300'
+                                : 'bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-200 border border-amber-300 dark:border-amber-700'
                             }`}
                           >
                             {item.completed ? <Check className="w-3.5 h-3.5" /> : idx + 1}
@@ -625,20 +625,20 @@ export const ProductivityDashboard: React.FC<ProductivityDashboardProps> = ({
                           <div className="min-w-0">
                             <p
                               className={`text-xs sm:text-sm font-medium truncate ${
-                                item.completed ? 'line-through text-stone-400' : 'text-stone-900'
+                                item.completed ? 'line-through text-stone-400 dark:text-stone-500' : 'text-stone-900 dark:text-stone-100'
                               }`}
                             >
                               {item.title}
                             </p>
-                            <span className="text-[10px] text-stone-500">{item.category}</span>
+                            <span className="text-[10px] text-stone-500 dark:text-stone-400">{item.category}</span>
                           </div>
                         </div>
 
                         <span
                           className={`text-xs px-2 py-0.5 rounded-full font-medium shrink-0 ${
                             item.completed
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : 'bg-stone-200/80 text-stone-600'
+                              ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300'
+                              : 'bg-stone-200/80 dark:bg-stone-700 text-stone-600 dark:text-stone-300'
                           }`}
                         >
                           {item.completed ? 'Achieved' : 'Pending'}
@@ -650,21 +650,21 @@ export const ProductivityDashboard: React.FC<ProductivityDashboardProps> = ({
               </div>
 
               {/* Verified Focus Sessions for Today */}
-              <div className="bg-white rounded-2xl border border-stone-200 p-5 shadow-xs">
+              <div className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 p-5 shadow-xs transition-colors">
                 <div className="flex items-center justify-between mb-4">
                   <div className="flex items-center space-x-2">
-                    <Clock className="w-5 h-5 text-blue-600" />
-                    <h3 className="text-sm font-bold text-stone-900 tracking-tight">
+                    <Clock className="w-5 h-5 text-blue-600 dark:text-blue-400" />
+                    <h3 className="text-sm font-bold text-stone-900 dark:text-stone-100 tracking-tight">
                       Focus Sessions Logged ({dailyScore.factors.find((f) => f.id === 'focus_time')?.rawValueDisplay})
                     </h3>
                   </div>
-                  <span className="text-xs text-stone-500 font-medium">
+                  <span className="text-xs text-stone-500 dark:text-stone-400 font-medium">
                     Goal: 3h 20m deep study
                   </span>
                 </div>
 
                 {dayFocusSessions.length === 0 ? (
-                  <div className="text-center py-6 text-stone-400 text-xs">
+                  <div className="text-center py-6 text-stone-400 dark:text-stone-500 text-xs">
                     No focus sessions recorded on this date. Use Focus Mode to log timed deep work.
                   </div>
                 ) : (
@@ -678,15 +678,15 @@ export const ProductivityDashboard: React.FC<ProductivityDashboardProps> = ({
                       return (
                         <div
                           key={session.id}
-                          className="flex items-center justify-between p-3 rounded-xl bg-stone-50 border border-stone-200 text-xs"
+                          className="flex items-center justify-between p-3 rounded-xl bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 text-xs"
                         >
                           <div className="flex items-center space-x-2.5 min-w-0">
                             <div className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
                             <div className="min-w-0">
-                              <p className="font-semibold text-stone-900 truncate">
+                              <p className="font-semibold text-stone-900 dark:text-stone-100 truncate">
                                 {session.taskTitle}
                               </p>
-                              <div className="flex items-center space-x-2 text-[10px] text-stone-500 mt-0.5">
+                              <div className="flex items-center space-x-2 text-[10px] text-stone-500 dark:text-stone-400 mt-0.5">
                                 <span>{session.taskCategory || 'General'}</span>
                                 <span>•</span>
                                 <span>Mode: {session.mode}</span>
@@ -701,7 +701,7 @@ export const ProductivityDashboard: React.FC<ProductivityDashboardProps> = ({
                           </div>
 
                           <div className="text-right shrink-0 pl-2">
-                            <span className="font-mono font-bold text-stone-900 text-xs sm:text-sm">
+                            <span className="font-mono font-bold text-stone-900 dark:text-stone-100 text-xs sm:text-sm tabular-nums">
                               {timeStr}
                             </span>
                           </div>
@@ -716,12 +716,12 @@ export const ProductivityDashboard: React.FC<ProductivityDashboardProps> = ({
             {/* Right Column: Category Distribution & Planned vs Completed (5 cols) */}
             <div className="lg:col-span-5 space-y-6">
               {/* Category Time Allocation Donut/List */}
-              <div className="bg-white rounded-2xl border border-stone-200 p-5 shadow-xs">
+              <div className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 p-5 shadow-xs transition-colors">
                 <div className="flex items-center justify-between mb-4">
-                  <h3 className="text-sm font-bold text-stone-900 tracking-tight">
+                  <h3 className="text-sm font-bold text-stone-900 dark:text-stone-100 tracking-tight">
                     Subject / Category Focus
                   </h3>
-                  <span className="text-xs text-stone-500">Balance Metric</span>
+                  <span className="text-xs text-stone-500 dark:text-stone-400">Balance Metric</span>
                 </div>
 
                 <div className="space-y-3">
@@ -732,15 +732,15 @@ export const ProductivityDashboard: React.FC<ProductivityDashboardProps> = ({
                     return (
                       <div key={cat.category} className="space-y-1">
                         <div className="flex items-center justify-between text-xs">
-                          <span className="font-semibold text-stone-800">{cat.category}</span>
-                          <span className="text-stone-500 font-mono">
+                          <span className="font-semibold text-stone-800 dark:text-stone-200">{cat.category}</span>
+                          <span className="text-stone-500 dark:text-stone-400 font-mono tabular-nums">
                             {cat.focusMinutes >= 60
                               ? `${Math.floor(cat.focusMinutes / 60)}h ${cat.focusMinutes % 60}m`
                               : `${cat.focusMinutes}m`}
                             {' '}({catPct}%)
                           </span>
                         </div>
-                        <div className="w-full bg-stone-100 rounded-full h-2 overflow-hidden">
+                        <div className="w-full bg-stone-100 dark:bg-stone-800 rounded-full h-2 overflow-hidden">
                           <div
                             className="h-2 rounded-full transition-all"
                             style={{
@@ -756,30 +756,30 @@ export const ProductivityDashboard: React.FC<ProductivityDashboardProps> = ({
               </div>
 
               {/* Planned vs Completed Breakdown */}
-              <div className="bg-white rounded-2xl border border-stone-200 p-5 shadow-xs">
+              <div className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 p-5 shadow-xs transition-colors">
                 <div className="flex items-center justify-between mb-4">
-                  <h3 className="text-sm font-bold text-stone-900 tracking-tight">
+                  <h3 className="text-sm font-bold text-stone-900 dark:text-stone-100 tracking-tight">
                     Planned vs Completed Tasks
                   </h3>
-                  <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
+                  <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 tabular-nums">
                     {dailyScore.tasksCompleted}/{dailyScore.tasksTotal} Items
                   </span>
                 </div>
 
-                <div className="p-4 bg-stone-50 rounded-xl border border-stone-200 space-y-3">
+                <div className="p-4 bg-stone-50 dark:bg-stone-850 rounded-xl border border-stone-200 dark:border-stone-800 space-y-3">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="text-stone-600">Completion Fulfillment:</span>
-                    <span className="font-bold text-stone-900 font-mono">
+                    <span className="text-stone-600 dark:text-stone-400">Completion Fulfillment:</span>
+                    <span className="font-bold text-stone-900 dark:text-stone-100 font-mono tabular-nums">
                       {dailyScore.plannedVsCompletedPercentage}%
                     </span>
                   </div>
-                  <div className="w-full bg-stone-200 rounded-full h-2.5 overflow-hidden">
+                  <div className="w-full bg-stone-200 dark:bg-stone-800 rounded-full h-2.5 overflow-hidden">
                     <div
                       className="h-2.5 rounded-full bg-emerald-600 transition-all"
                       style={{ width: `${dailyScore.plannedVsCompletedPercentage}%` }}
                     />
                   </div>
-                  <div className="flex items-center justify-between text-[11px] text-stone-500 pt-1">
+                  <div className="flex items-center justify-between text-[11px] text-stone-500 dark:text-stone-400 pt-1">
                     <span>{dailyScore.tasksCompleted} Completed</span>
                     <span>{Math.max(0, dailyScore.tasksTotal - dailyScore.tasksCompleted)} Remaining</span>
                   </div>
@@ -789,9 +789,9 @@ export const ProductivityDashboard: React.FC<ProductivityDashboardProps> = ({
                   <button
                     id="switch-to-tasks-btn"
                     onClick={onSwitchToTasksView}
-                    className="w-full mt-4 flex items-center justify-center space-x-1.5 py-2 px-3 rounded-lg border border-stone-200 text-xs font-semibold text-stone-700 hover:bg-stone-50 transition-colors"
+                    className="w-full mt-4 flex items-center justify-center space-x-1.5 py-2 px-3 rounded-lg border border-stone-200 dark:border-stone-700 text-xs font-semibold text-stone-700 dark:text-stone-300 hover:bg-stone-50 dark:hover:bg-stone-800 transition-colors cursor-pointer"
                   >
-                    <ListTodo className="w-3.5 h-3.5 text-stone-500" />
+                    <ListTodo className="w-3.5 h-3.5 text-stone-500 dark:text-stone-400" />
                     <span>View & Edit Daily Tasks</span>
                   </button>
                 )}

@@ -97,7 +97,7 @@
       "name": "🗣️ English",
       "startDate": "2026-09-22",
       "target": "30 min",
-      "updatedAt": "2026-10-28T11:58:00.095Z"
+      "updatedAt": "2026-10-31T09:06:55.307Z"
     },
     {
       "_id": "6ab34e2517fb5ef37273b4a8",
@@ -113,7 +113,7 @@
       "name": "🔄 Night Revision & Next-day Plan",
       "startDate": "2026-09-23",
       "target": "25 min",
-      "updatedAt": "2026-10-28T11:58:00.095Z"
+      "updatedAt": "2026-10-31T09:06:55.307Z"
     },
     {
       "_id": "6ab34deb17fb5ef37273b481",
@@ -129,7 +129,7 @@
       "name": "🧘 Morning Mindfulness & Focus",
       "startDate": "2026-09-23",
       "target": "10 min",
-      "updatedAt": "2026-10-28T11:58:00.095Z"
+      "updatedAt": "2026-10-31T09:06:55.307Z"
     },
     {
       "_id": "6ab34d9517fb5ef37273b43a",
@@ -144,7 +144,7 @@
       "name": "🏃 Exercise / Jogging",
       "startDate": "2026-09-23",
       "target": "30 min",
-      "updatedAt": "2026-10-28T11:58:00.095Z"
+      "updatedAt": "2026-10-31T09:06:55.307Z"
     },
     {
       "_id": "6acf4d06d461def27d079138",
@@ -160,7 +160,7 @@
       "name": "📚 CGL Study & General Awareness",
       "startDate": "2026-10-14",
       "target": "6 hours",
-      "updatedAt": "2026-10-28T19:23:13.705Z"
+      "updatedAt": "2026-11-01T05:59:13.668Z"
     },
     {
       "_id": "6acf4d38d461def27d079160",
@@ -176,7 +176,7 @@
       "name": "🗣️ English Speaking & Vocab",
       "startDate": "2026-10-14",
       "target": "20 minutes",
-      "updatedAt": "2026-10-28T19:23:13.705Z"
+      "updatedAt": "2026-11-01T05:59:13.668Z"
     },
     {
       "_id": "6acf4d93d461def27d0791a4",
@@ -191,7 +191,7 @@
       "name": "🏃 Exercise",
       "startDate": "2026-10-14",
       "target": "20 minutes",
-      "updatedAt": "2026-10-28T19:23:13.705Z"
+      "updatedAt": "2026-11-01T05:59:13.668Z"
     },
     {
       "_id": "6acf4dc8d461def27d0791cf",
@@ -207,7 +207,7 @@
       "name": "🔄 Night Revision & Next-day Plan",
       "startDate": "2026-10-14",
       "target": "25 minutes",
-      "updatedAt": "2026-10-28T19:23:13.705Z"
+      "updatedAt": "2026-11-01T05:59:13.668Z"
     },
     {
       "_id": "6acf4e09d461def27d0791fb",
@@ -223,7 +223,7 @@
       "name": "🧘 Meditation",
       "startDate": "2026-10-14",
       "target": "15 minutes",
-      "updatedAt": "2026-10-28T19:23:13.705Z"
+      "updatedAt": "2026-11-01T05:59:13.668Z"
     },
     {
       "_id": "6ae0c3c8354b60358afde45e",
@@ -252,6 +252,20 @@
       "name": "Verification Habit",
       "startDate": "2026-10-27",
       "updatedAt": "2026-10-27T15:58:53.320Z"
+    },
+    {
+      "_id": "6ae39a049ac7589404d15b2e",
+      "userId": "6acc5b69adc97ce6c9cf6944",
+      "id": "habit_1793300670054_nj7rl",
+      "__v": 0,
+      "active": true,
+      "category": "GK",
+      "createdAt": "Thu Oct 29 2026 19:09:56 GMT+0000 (Coordinated Universal Time)",
+      "dueTime": "20:00",
+      "frequency": "daily",
+      "name": "POLITY 📚",
+      "startDate": "2026-10-30",
+      "updatedAt": "2026-11-01T05:59:13.668Z"
     }
   ],
   "tasks": [
@@ -274,7 +288,7 @@
       "scheduledDate": "2026-09-17",
       "status": "completed",
       "title": "English",
-      "updatedAt": "Wed Oct 28 2026 11:58:00 GMT+0000 (Coordinated Universal Time)",
+      "updatedAt": "Sat Oct 31 2026 09:06:55 GMT+0000 (Coordinated Universal Time)",
       "userId": "6aab86f191be3ea1d5d5fcbd"
     },
     {
@@ -296,7 +310,7 @@
       "scheduledDate": "2026-09-17",
       "status": "completed",
       "title": "English",
-      "updatedAt": "Wed Oct 28 2026 11:58:00 GMT+0000 (Coordinated Universal Time)",
+      "updatedAt": "Sat Oct 31 2026 09:06:55 GMT+0000 (Coordinated Universal Time)",
       "userId": "6aab86f191be3ea1d5d5fcbd"
     },
     {
@@ -317,7 +331,7 @@
       "scheduledDate": "2026-09-18",
       "status": "completed",
       "title": "Demo",
-      "updatedAt": "Wed Oct 28 2026 11:58:00 GMT+0000 (Coordinated Universal Time)",
+      "updatedAt": "Sat Oct 31 2026 09:06:55 GMT+0000 (Coordinated Universal Time)",
       "userId": "6aab86f191be3ea1d5d5fcbd"
     },
     {
@@ -392,7 +406,7 @@
       "scheduledDate": "2026-09-18",
       "status": "completed",
       "title": "Demo 2",
-      "updatedAt": "Wed Oct 28 2026 11:58:00 GMT+0000 (Coordinated Universal Time)"
+      "updatedAt": "Sat Oct 31 2026 09:06:55 GMT+0000 (Coordinated Universal Time)"
     },
     {
       "_id": "6aad421617fb5ef3726f9aa6",
@@ -594,7 +608,7 @@
       "scheduledDate": "2026-09-19",
       "status": "completed",
       "title": "Topic discussion",
-      "updatedAt": "Wed Oct 28 2026 11:58:00 GMT+0000 (Coordinated Universal Time)",
+      "updatedAt": "Sat Oct 31 2026 09:06:55 GMT+0000 (Coordinated Universal Time)",
       "priorityRank": 1
     },
     {
@@ -640,7 +654,7 @@
       "scheduledDate": "2026-09-19",
       "status": "completed",
       "title": "syllogism",
-      "updatedAt": "Wed Oct 28 2026 11:58:00 GMT+0000 (Coordinated Universal Time)"
+      "updatedAt": "Sat Oct 31 2026 09:06:55 GMT+0000 (Coordinated Universal Time)"
     },
     {
       "_id": "6aae5c9317fb5ef3727019ea",
@@ -667,7 +681,7 @@
       "studySubject": "Reasoning",
       "studyTopic": "PYR QUESTION",
       "title": "Syllogism",
-      "updatedAt": "Wed Oct 28 2026 11:58:00 GMT+0000 (Coordinated Universal Time)",
+      "updatedAt": "Sat Oct 31 2026 09:06:55 GMT+0000 (Coordinated Universal Time)",
       "description": "CLASS 31 from Career will"
     },
     {
@@ -696,7 +710,7 @@
       "studySubject": "Reasoning",
       "studyTopic": "PYR QUESTION",
       "title": "🧠 Revise: PYR QUESTION (Day 1)",
-      "updatedAt": "Wed Oct 28 2026 11:58:00 GMT+0000 (Coordinated Universal Time)",
+      "updatedAt": "Sat Oct 31 2026 09:06:55 GMT+0000 (Coordinated Universal Time)",
       "isTopPriority": false
     },
     {
@@ -725,7 +739,7 @@
       "studySubject": "Reasoning",
       "studyTopic": "PYR QUESTION",
       "title": "🧠 Revise: PYR QUESTION (Day 3)",
-      "updatedAt": "Wed Oct 28 2026 11:58:00 GMT+0000 (Coordinated Universal Time)",
+      "updatedAt": "Sat Oct 31 2026 09:06:55 GMT+0000 (Coordinated Universal Time)",
       "isTopPriority": false,
       "priorityRank": 1
     },
@@ -755,7 +769,7 @@
       "studySubject": "Reasoning",
       "studyTopic": "PYR QUESTION",
       "title": "🧠 Revise: PYR QUESTION (Day 7)",
-      "updatedAt": "Wed Oct 28 2026 11:58:00 GMT+0000 (Coordinated Universal Time)",
+      "updatedAt": "Sat Oct 31 2026 09:06:55 GMT+0000 (Coordinated Universal Time)",
       "isTopPriority": true,
       "priorityRank": 1
     },
@@ -785,7 +799,7 @@
       "studySubject": "Reasoning",
       "studyTopic": "PYR QUESTION",
       "title": "🧠 Revise: PYR QUESTION (Day 14)",
-      "updatedAt": "Wed Oct 28 2026 11:58:00 GMT+0000 (Coordinated Universal Time)"
+      "updatedAt": "Sat Oct 31 2026 09:06:55 GMT+0000 (Coordinated Universal Time)"
     },
     {
       "_id": "6aae766f17fb5ef372702870",
@@ -811,7 +825,7 @@
       "studySubject": "GK",
       "studyTopic": "Books and Authors",
       "title": "Books And Authors",
-      "updatedAt": "Wed Oct 28 2026 11:58:00 GMT+0000 (Coordinated Universal Time)"
+      "updatedAt": "Sat Oct 31 2026 09:06:55 GMT+0000 (Coordinated Universal Time)"
     },
     {
       "_id": "6aae766f17fb5ef372702871",
@@ -839,7 +853,7 @@
       "studySubject": "GK",
       "studyTopic": "Books and Authors",
       "title": "🧠 Revise: Books and Authors (Day 1)",
-      "updatedAt": "Wed Oct 28 2026 11:58:00 GMT+0000 (Coordinated Universal Time)",
+      "updatedAt": "Sat Oct 31 2026 09:06:55 GMT+0000 (Coordinated Universal Time)",
       "isTopPriority": false
     },
     {
@@ -868,7 +882,7 @@
       "studySubject": "GK",
       "studyTopic": "Books and Authors",
       "title": "🧠 Revise: Books and Authors (Day 3)",
-      "updatedAt": "Wed Oct 28 2026 11:58:00 GMT+0000 (Coordinated Universal Time)",
+      "updatedAt": "Sat Oct 31 2026 09:06:55 GMT+0000 (Coordinated Universal Time)",
       "isTopPriority": false
     },
     {
@@ -897,7 +911,7 @@
       "studySubject": "GK",
       "studyTopic": "Books and Authors",
       "title": "🧠 Revise: Books and Authors (Day 7)",
-      "updatedAt": "Wed Oct 28 2026 11:58:00 GMT+0000 (Coordinated Universal Time)"
+      "updatedAt": "Sat Oct 31 2026 09:06:55 GMT+0000 (Coordinated Universal Time)"
     },
     {
       "_id": "6aae766f17fb5ef372702874",
@@ -925,7 +939,7 @@
       "studySubject": "GK",
       "studyTopic": "Books and Authors",
       "title": "🧠 Revise: Books and Authors (Day 14)",
-      "updatedAt": "Wed Oct 28 2026 11:58:00 GMT+0000 (Coordinated Universal Time)"
+      "updatedAt": "Sat Oct 31 2026 09:06:55 GMT+0000 (Coordinated Universal Time)"
     },
     {
       "_id": "6aaec87617fb5ef372706671",
@@ -948,7 +962,7 @@
       "scheduledDate": "2026-09-20",
       "status": "completed",
       "title": "PERCENTAGE",
-      "updatedAt": "Wed Oct 28 2026 11:58:00 GMT+0000 (Coordinated Universal Time)"
+      "updatedAt": "Sat Oct 31 2026 09:06:55 GMT+0000 (Coordinated Universal Time)"
     },
     {
       "_id": "6aaf64c717fb5ef37270b56d",
@@ -971,7 +985,7 @@
       "scheduledDate": "2026-09-20",
       "status": "completed",
       "title": "Economic one shot",
-      "updatedAt": "Wed Oct 28 2026 11:58:00 GMT+0000 (Coordinated Universal Time)"
+      "updatedAt": "Sat Oct 31 2026 09:06:55 GMT+0000 (Coordinated Universal Time)"
     },
     {
       "_id": "6ab156c417fb5ef3727230d7",
@@ -993,7 +1007,7 @@
       "scheduledDate": "2026-09-21",
       "status": "completed",
       "title": "Reasoning Dice class 1",
-      "updatedAt": "Wed Oct 28 2026 11:58:00 GMT+0000 (Coordinated Universal Time)"
+      "updatedAt": "Sat Oct 31 2026 09:06:55 GMT+0000 (Coordinated Universal Time)"
     },
     {
       "_id": "6ab3567217fb5ef37273ba2c",
@@ -1015,7 +1029,7 @@
       "scheduledDate": "2026-09-23",
       "status": "completed",
       "title": "Reasoning",
-      "updatedAt": "Wed Oct 28 2026 11:58:00 GMT+0000 (Coordinated Universal Time)"
+      "updatedAt": "Sat Oct 31 2026 09:06:55 GMT+0000 (Coordinated Universal Time)"
     },
     {
       "_id": "6ab54db817fb5ef372759a3f",
@@ -1037,7 +1051,7 @@
       "scheduledDate": "2026-09-24",
       "status": "completed",
       "title": "Typing test",
-      "updatedAt": "Wed Oct 28 2026 11:58:00 GMT+0000 (Coordinated Universal Time)"
+      "updatedAt": "Sat Oct 31 2026 09:06:55 GMT+0000 (Coordinated Universal Time)"
     },
     {
       "_id": "6ab5fdd617fb5ef372762a9f",
@@ -1059,7 +1073,7 @@
       "scheduledDate": "2026-09-25",
       "status": "completed",
       "title": "GK",
-      "updatedAt": "Wed Oct 28 2026 11:58:00 GMT+0000 (Coordinated Universal Time)"
+      "updatedAt": "Sat Oct 31 2026 09:06:55 GMT+0000 (Coordinated Universal Time)"
     },
     {
       "_id": "6ab9412f17fb5ef3727a79e9",
@@ -1084,7 +1098,7 @@
       "studySubject": "Reasoning",
       "studyTopic": "Dice and Cue & Cuboid complete",
       "title": "Cube & Cuboid",
-      "updatedAt": "Wed Oct 28 2026 11:58:00 GMT+0000 (Coordinated Universal Time)"
+      "updatedAt": "Sat Oct 31 2026 09:06:55 GMT+0000 (Coordinated Universal Time)"
     },
     {
       "_id": "6ab9412f17fb5ef3727a79ea",
@@ -1112,7 +1126,7 @@
       "studySubject": "Reasoning",
       "studyTopic": "Dice and Cue & Cuboid complete",
       "title": "🧠 Revise: Dice and Cue & Cuboid complete (Day 1)",
-      "updatedAt": "Wed Oct 28 2026 11:58:00 GMT+0000 (Coordinated Universal Time)"
+      "updatedAt": "Sat Oct 31 2026 09:06:55 GMT+0000 (Coordinated Universal Time)"
     },
     {
       "_id": "6ab9412f17fb5ef3727a79eb",
@@ -1140,7 +1154,7 @@
       "studySubject": "Reasoning",
       "studyTopic": "Dice and Cue & Cuboid complete",
       "title": "🧠 Revise: Dice and Cue & Cuboid complete (Day 3)",
-      "updatedAt": "Wed Oct 28 2026 11:58:00 GMT+0000 (Coordinated Universal Time)"
+      "updatedAt": "Sat Oct 31 2026 09:06:55 GMT+0000 (Coordinated Universal Time)"
     },
     {
       "_id": "6ab9412f17fb5ef3727a79ec",
@@ -1168,7 +1182,7 @@
       "studySubject": "Reasoning",
       "studyTopic": "Dice and Cue & Cuboid complete",
       "title": "🧠 Revise: Dice and Cue & Cuboid complete (Day 7)",
-      "updatedAt": "Wed Oct 28 2026 11:58:00 GMT+0000 (Coordinated Universal Time)",
+      "updatedAt": "Sat Oct 31 2026 09:06:55 GMT+0000 (Coordinated Universal Time)",
       "isTopPriority": false
     },
     {
@@ -1191,7 +1205,7 @@
       "scheduledDate": "2026-09-28",
       "status": "completed",
       "title": "VENN DAIGRAM",
-      "updatedAt": "Wed Oct 28 2026 11:58:00 GMT+0000 (Coordinated Universal Time)"
+      "updatedAt": "Sat Oct 31 2026 09:06:55 GMT+0000 (Coordinated Universal Time)"
     },
     {
       "_id": "6aba004817fb5ef3727aee7f",
@@ -1213,7 +1227,7 @@
       "scheduledDate": "2026-09-28",
       "status": "completed",
       "title": "Blood Relation",
-      "updatedAt": "Wed Oct 28 2026 11:58:00 GMT+0000 (Coordinated Universal Time)"
+      "updatedAt": "Sat Oct 31 2026 09:06:55 GMT+0000 (Coordinated Universal Time)"
     },
     {
       "_id": "6abc83b76a24cf3b6c7c8ade",
@@ -1235,7 +1249,7 @@
       "scheduledDate": "2026-09-30",
       "status": "completed",
       "title": "Blood Relation",
-      "updatedAt": "Wed Oct 28 2026 11:58:00 GMT+0000 (Coordinated Universal Time)"
+      "updatedAt": "Sat Oct 31 2026 09:06:55 GMT+0000 (Coordinated Universal Time)"
     },
     {
       "_id": "6abdd4356a24cf3b6c7d20f1",
@@ -1257,7 +1271,7 @@
       "scheduledDate": "2026-10-02",
       "status": "completed",
       "title": "Distance and direction",
-      "updatedAt": "Wed Oct 28 2026 11:58:00 GMT+0000 (Coordinated Universal Time)"
+      "updatedAt": "Sat Oct 31 2026 09:06:55 GMT+0000 (Coordinated Universal Time)"
     },
     {
       "_id": "6abdd4356a24cf3b6c7d20f2",
@@ -1285,7 +1299,7 @@
       "studySubject": "GK",
       "studyTopic": "Books and Authors",
       "title": "🧠 Revise: Books and Authors (Day 30)",
-      "updatedAt": "Wed Oct 28 2026 11:58:00 GMT+0000 (Coordinated Universal Time)"
+      "updatedAt": "Sat Oct 31 2026 09:06:55 GMT+0000 (Coordinated Universal Time)"
     },
     {
       "_id": "6ac0a6586a24cf3b6c7e7e9b",
@@ -1307,7 +1321,7 @@
       "scheduledDate": "2026-10-03",
       "status": "completed",
       "title": "Number Analog reasoning",
-      "updatedAt": "Wed Oct 28 2026 11:58:00 GMT+0000 (Coordinated Universal Time)"
+      "updatedAt": "Sat Oct 31 2026 09:06:55 GMT+0000 (Coordinated Universal Time)"
     },
     {
       "_id": "6ac15ca06a24cf3b6c7f27b9",
@@ -1335,7 +1349,7 @@
       "studySubject": "Reasoning",
       "studyTopic": "Dice and Cue & Cuboid complete",
       "title": "🧠 Revise: Dice and Cue & Cuboid complete (Day 14)",
-      "updatedAt": "Wed Oct 28 2026 11:58:00 GMT+0000 (Coordinated Universal Time)"
+      "updatedAt": "Sat Oct 31 2026 09:06:55 GMT+0000 (Coordinated Universal Time)"
     },
     {
       "_id": "6ac15ca06a24cf3b6c7f27ba",
@@ -1363,7 +1377,7 @@
       "studySubject": "Reasoning",
       "studyTopic": "Dice and Cue & Cuboid complete",
       "title": "🧠 Revise: Dice and Cue & Cuboid complete (Day 30)",
-      "updatedAt": "Wed Oct 28 2026 11:58:00 GMT+0000 (Coordinated Universal Time)",
+      "updatedAt": "Sat Oct 31 2026 09:06:55 GMT+0000 (Coordinated Universal Time)",
       "isTopPriority": true,
       "priorityRank": 1
     },
@@ -1387,7 +1401,7 @@
       "scheduledDate": "2026-10-04",
       "status": "completed",
       "title": "Number Analog reasoning",
-      "updatedAt": "Wed Oct 28 2026 11:58:00 GMT+0000 (Coordinated Universal Time)"
+      "updatedAt": "Sat Oct 31 2026 09:06:55 GMT+0000 (Coordinated Universal Time)"
     },
     {
       "_id": "6ac3270e6a24cf3b6c801584",
@@ -1410,7 +1424,7 @@
       "scheduledDate": "2026-10-05",
       "status": "completed",
       "title": "POLITY",
-      "updatedAt": "Wed Oct 28 2026 11:58:00 GMT+0000 (Coordinated Universal Time)"
+      "updatedAt": "Sat Oct 31 2026 09:06:55 GMT+0000 (Coordinated Universal Time)"
     },
     {
       "_id": "6ac52ee86a24cf3b6c8114ad",
@@ -1433,7 +1447,7 @@
       "scheduledDate": "2026-10-07",
       "status": "completed",
       "title": "Polity class 3",
-      "updatedAt": "Wed Oct 28 2026 11:58:00 GMT+0000 (Coordinated Universal Time)"
+      "updatedAt": "Sat Oct 31 2026 09:06:55 GMT+0000 (Coordinated Universal Time)"
     },
     {
       "_id": "6acdb390d461def27d0671dc",
@@ -1454,7 +1468,7 @@
       "scheduledDate": "2026-10-13",
       "status": "completed",
       "title": "Gk lecture 6",
-      "updatedAt": "Wed Oct 28 2026 19:23:13 GMT+0000 (Coordinated Universal Time)"
+      "updatedAt": "Sun Nov 01 2026 05:59:13 GMT+0000 (Coordinated Universal Time)"
     },
     {
       "_id": "6ace023ad461def27d06c250",
@@ -1475,7 +1489,7 @@
       "scheduledDate": "2026-10-13",
       "status": "completed",
       "title": "Reasoning",
-      "updatedAt": "Wed Oct 28 2026 19:23:13 GMT+0000 (Coordinated Universal Time)"
+      "updatedAt": "Sun Nov 01 2026 05:59:13 GMT+0000 (Coordinated Universal Time)"
     },
     {
       "_id": "6acee973d461def27d074f79",
@@ -1496,7 +1510,7 @@
       "scheduledDate": "2026-10-14",
       "status": "completed",
       "title": "GK",
-      "updatedAt": "Wed Oct 28 2026 19:23:13 GMT+0000 (Coordinated Universal Time)"
+      "updatedAt": "Sun Nov 01 2026 05:59:13 GMT+0000 (Coordinated Universal Time)"
     },
     {
       "_id": "6acf6bced461def27d07b42c",
@@ -1516,7 +1530,7 @@
       "scheduledDate": "2026-10-14",
       "status": "completed",
       "title": "Math",
-      "updatedAt": "Wed Oct 28 2026 19:23:13 GMT+0000 (Coordinated Universal Time)",
+      "updatedAt": "Sun Nov 01 2026 05:59:13 GMT+0000 (Coordinated Universal Time)",
       "description": "Class 3"
     },
     {
@@ -1537,7 +1551,7 @@
       "scheduledDate": "2026-10-14",
       "status": "completed",
       "title": "REASONING",
-      "updatedAt": "Wed Oct 28 2026 19:23:13 GMT+0000 (Coordinated Universal Time)"
+      "updatedAt": "Sun Nov 01 2026 05:59:13 GMT+0000 (Coordinated Universal Time)"
     },
     {
       "_id": "6ad08b8ed461def27d0899a2",
@@ -1557,7 +1571,7 @@
       "scheduledDate": "2026-10-15",
       "status": "completed",
       "title": "REASONING",
-      "updatedAt": "Wed Oct 28 2026 19:23:13 GMT+0000 (Coordinated Universal Time)"
+      "updatedAt": "Sun Nov 01 2026 05:59:13 GMT+0000 (Coordinated Universal Time)"
     },
     {
       "_id": "6ad1a373d461def27d0981b8",
@@ -1579,7 +1593,7 @@
       "scheduledDate": "2026-10-16",
       "status": "completed",
       "title": "GK",
-      "updatedAt": "Wed Oct 28 2026 19:23:13 GMT+0000 (Coordinated Universal Time)"
+      "updatedAt": "Sun Nov 01 2026 05:59:13 GMT+0000 (Coordinated Universal Time)"
     },
     {
       "_id": "6ad59d33d461def27d0c0790",
@@ -1599,64 +1613,7 @@
       "scheduledDate": "2026-10-19",
       "status": "completed",
       "title": "GK LECTURE 11",
-      "updatedAt": "Wed Oct 28 2026 19:23:13 GMT+0000 (Coordinated Universal Time)"
-    },
-    {
-      "_id": "6ad64e82d461def27d0c5dd3",
-      "userId": "6acc5b69adc97ce6c9cf6944",
-      "id": "task_1792429695475_pxwp9",
-      "__v": 0,
-      "category": "SSC CGL",
-      "completed": true,
-      "completedAt": "2026-10-27T18:02:06.437Z",
-      "createdAt": "Mon Oct 19 2026 17:08:18 GMT+0000 (Coordinated Universal Time)",
-      "date": "2026-10-20",
-      "description": "PROFIT AND LOSS CLASS 1",
-      "dueTime": "14:00",
-      "duration": "2HOUR",
-      "enableSpacedRevision": false,
-      "isStudySession": false,
-      "isTopPriority": false,
-      "recurringSchedule": "weekdays",
-      "scheduledDate": "2026-10-20",
-      "status": "completed",
-      "title": "MATH",
-      "updatedAt": "Wed Oct 28 2026 19:23:13 GMT+0000 (Coordinated Universal Time)",
-      "priorityRank": 1,
-      "excludedDates": [
-        "2026-10-28",
-        "2026-10-29"
-      ]
-    },
-    {
-      "_id": "6ad64ec6d461def27d0c5de7",
-      "id": "task_1792429763719_fh3bv",
-      "userId": "6acc5b69adc97ce6c9cf6944",
-      "__v": 0,
-      "category": "SSC CGL",
-      "completed": false,
-      "completedAt": null,
-      "createdAt": "Mon Oct 19 2026 17:09:26 GMT+0000 (Coordinated Universal Time)",
-      "date": "2026-10-28",
-      "description": "LECTURE 12",
-      "dueTime": "19:00",
-      "duration": "2 HOURS",
-      "enableSpacedRevision": false,
-      "isStudySession": false,
-      "isTopPriority": false,
-      "priorityRank": 1,
-      "recurringSchedule": "weekdays",
-      "scheduledDate": "2026-10-28",
-      "status": "pending",
-      "title": "GK LECTURE",
-      "updatedAt": "Wed Oct 28 2026 19:23:13 GMT+0000 (Coordinated Universal Time)",
-      "excludedDates": [
-        "2026-10-27",
-        "2026-10-28",
-        "2026-10-29"
-      ],
-      "recurringEditScope": "all",
-      "targetOccurrenceDate": "2026-10-28"
+      "updatedAt": "Sun Nov 01 2026 05:59:13 GMT+0000 (Coordinated Universal Time)"
     },
     {
       "_id": "6ad6d069354b60358af55ad5",
@@ -1680,7 +1637,7 @@
       "studySubject": "GK",
       "studyTopic": "ANCIENT HISTORY 712AD",
       "title": "HISTORY",
-      "updatedAt": "Wed Oct 28 2026 19:23:13 GMT+0000 (Coordinated Universal Time)"
+      "updatedAt": "Sun Nov 01 2026 05:59:13 GMT+0000 (Coordinated Universal Time)"
     },
     {
       "_id": "6ad6d069354b60358af55ad6",
@@ -1708,7 +1665,7 @@
       "studySubject": "GK",
       "studyTopic": "ANCIENT HISTORY 712AD",
       "title": "🧠 Revise: ANCIENT HISTORY 712AD (Day 1)",
-      "updatedAt": "Wed Oct 28 2026 19:23:13 GMT+0000 (Coordinated Universal Time)",
+      "updatedAt": "Sun Nov 01 2026 05:59:13 GMT+0000 (Coordinated Universal Time)",
       "isTopPriority": false
     },
     {
@@ -1737,7 +1694,7 @@
       "studySubject": "GK",
       "studyTopic": "ANCIENT HISTORY 712AD",
       "title": "🧠 Revise: ANCIENT HISTORY 712AD (Day 7)",
-      "updatedAt": "Wed Oct 28 2026 19:23:13 GMT+0000 (Coordinated Universal Time)",
+      "updatedAt": "Sun Nov 01 2026 05:59:13 GMT+0000 (Coordinated Universal Time)",
       "isTopPriority": true,
       "priorityRank": 2
     },
@@ -1767,7 +1724,7 @@
       "studySubject": "GK",
       "studyTopic": "ANCIENT HISTORY 712AD",
       "title": "🧠 Revise: ANCIENT HISTORY 712AD (Day 3)",
-      "updatedAt": "Wed Oct 28 2026 19:23:13 GMT+0000 (Coordinated Universal Time)"
+      "updatedAt": "Sun Nov 01 2026 05:59:13 GMT+0000 (Coordinated Universal Time)"
     },
     {
       "_id": "6add8cd6354b60358afac899",
@@ -1789,7 +1746,7 @@
       "scheduledDate": "2026-10-25",
       "status": "completed",
       "title": "PET QUESTION",
-      "updatedAt": "Wed Oct 28 2026 19:23:13 GMT+0000 (Coordinated Universal Time)"
+      "updatedAt": "Sun Nov 01 2026 05:59:13 GMT+0000 (Coordinated Universal Time)"
     },
     {
       "_id": "6add99e9354b60358afadb13",
@@ -1811,7 +1768,7 @@
       "scheduledDate": "2026-10-25",
       "status": "completed",
       "title": "PET QUESTION",
-      "updatedAt": "Wed Oct 28 2026 19:23:13 GMT+0000 (Coordinated Universal Time)"
+      "updatedAt": "Sun Nov 01 2026 05:59:13 GMT+0000 (Coordinated Universal Time)"
     },
     {
       "_id": "6adf2dd6354b60358afc3ada",
@@ -1826,12 +1783,16 @@
       "dueTime": "20:00",
       "enableSpacedRevision": false,
       "isStudySession": false,
-      "isTopPriority": false,
+      "isTopPriority": true,
       "recurringSchedule": "weekdays",
       "scheduledDate": "2026-10-27",
       "status": "pending",
       "title": "gk",
-      "updatedAt": "Wed Oct 28 2026 11:58:00 GMT+0000 (Coordinated Universal Time)"
+      "updatedAt": "Sat Oct 31 2026 09:06:55 GMT+0000 (Coordinated Universal Time)",
+      "excludedDates": [
+        "2026-10-29"
+      ],
+      "priorityRank": 1
     },
     {
       "_id": "6adf2e18354b60358afc3ae8",
@@ -1851,7 +1812,7 @@
       "scheduledDate": "2026-10-24",
       "status": "pending",
       "title": "CGL Preparation — Indian Polity",
-      "updatedAt": "Wed Oct 28 2026 11:58:00 GMT+0000 (Coordinated Universal Time)",
+      "updatedAt": "Sat Oct 31 2026 09:06:55 GMT+0000 (Coordinated Universal Time)",
       "priorityRank": 1
     },
     {
@@ -1950,7 +1911,7 @@
       "status": "completed",
       "targetOccurrenceDate": "2026-10-27",
       "title": "GK LECTURE 17",
-      "updatedAt": "Wed Oct 28 2026 19:23:13 GMT+0000 (Coordinated Universal Time)"
+      "updatedAt": "Sun Nov 01 2026 05:59:13 GMT+0000 (Coordinated Universal Time)"
     },
     {
       "_id": "6ae0ca3d354b60358afdf3cc",
@@ -1995,30 +1956,37 @@
       "status": "pending",
       "targetOccurrenceDate": "2026-10-28",
       "title": "ENGLISH",
-      "updatedAt": "Wed Oct 28 2026 19:23:13 GMT+0000 (Coordinated Universal Time)"
+      "updatedAt": "Sun Nov 01 2026 05:59:13 GMT+0000 (Coordinated Universal Time)"
     },
     {
-      "_id": "6ae15ed39ac7589404cfe0d7",
-      "id": "task_1793154713871_26xzw",
+      "_id": "6ae2d0ef9ac7589404d0aabc",
+      "id": "task_override_task_1793154888880_2370r_20261029",
       "userId": "6acc5b69adc97ce6c9cf6944",
       "__v": 0,
-      "category": "SSC CGL",
-      "completed": false,
-      "completedAt": null,
-      "createdAt": "Wed Oct 28 2026 02:32:50 GMT+0000 (Coordinated Universal Time)",
-      "date": "2026-10-28",
-      "dueTime": "20:00",
+      "category": "GK",
+      "completed": true,
+      "completedAt": "2026-10-29T06:11:25.794Z",
+      "createdAt": "Thu Oct 29 2026 04:51:59 GMT+0000 (Coordinated Universal Time)",
+      "date": "2026-10-29",
+      "description": "POLITY",
+      "dueDate": "2026-10-29",
+      "dueTime": "10:00",
       "duration": "2 HOURS",
       "enableSpacedRevision": false,
+      "excludedDates": [
+        "2026-10-29"
+      ],
       "isStudySession": false,
       "isTopPriority": true,
-      "recurringSchedule": "weekdays",
-      "scheduledDate": "2026-10-28",
-      "status": "pending",
+      "priorityRank": 1,
+      "recurringEditScope": "this_only",
+      "recurringParentId": "task_1793154888880_2370r",
+      "recurringSchedule": "none",
+      "scheduledDate": "2026-10-29",
+      "status": "completed",
       "targetOccurrenceDate": "2026-10-29",
-      "title": "MATH",
-      "updatedAt": "Wed Oct 28 2026 19:23:13 GMT+0000 (Coordinated Universal Time)",
-      "priorityRank": 2
+      "title": "GK LECTURE 19",
+      "updatedAt": "Sun Nov 01 2026 05:59:13 GMT+0000 (Coordinated Universal Time)"
     },
     {
       "_id": "6ae15f819ac7589404cfe118",
@@ -2028,19 +1996,130 @@
       "category": "GK",
       "completed": false,
       "completedAt": null,
-      "createdAt": "Wed Oct 28 2026 02:35:45 GMT+0000 (Coordinated Universal Time)",
+      "createdAt": "Thu Oct 29 2026 19:09:56 GMT+0000 (Coordinated Universal Time)",
       "date": "2026-10-28",
       "dueTime": "20:00",
       "duration": "2 HOURS",
       "enableSpacedRevision": false,
+      "excludedDates": [
+        "2026-10-29",
+        "2026-10-30"
+      ],
       "isStudySession": false,
       "isTopPriority": true,
+      "priorityRank": 1,
       "recurringSchedule": "weekdays",
       "scheduledDate": "2026-10-28",
       "status": "pending",
       "targetOccurrenceDate": "2026-10-28",
       "title": "GK LECTURE",
-      "updatedAt": "Wed Oct 28 2026 19:23:13 GMT+0000 (Coordinated Universal Time)",
+      "updatedAt": "Sun Nov 01 2026 05:59:13 GMT+0000 (Coordinated Universal Time)"
+    },
+    {
+      "_id": "6ae15ed39ac7589404cfe0d7",
+      "userId": "6acc5b69adc97ce6c9cf6944",
+      "id": "task_1793154713871_26xzw",
+      "__v": 0,
+      "category": "SSC CGL",
+      "completed": false,
+      "completedAt": null,
+      "createdAt": "Thu Oct 29 2026 19:09:56 GMT+0000 (Coordinated Universal Time)",
+      "date": "2026-10-29",
+      "dueTime": "20:00",
+      "duration": "2 HOURS",
+      "enableSpacedRevision": false,
+      "isStudySession": false,
+      "isTopPriority": true,
+      "priorityRank": 1,
+      "recurringEditScope": "all",
+      "recurringSchedule": "daily",
+      "scheduledDate": "2026-10-29",
+      "status": "pending",
+      "targetOccurrenceDate": "2026-10-29",
+      "title": "MATH",
+      "updatedAt": "Sun Nov 01 2026 05:59:13 GMT+0000 (Coordinated Universal Time)"
+    },
+    {
+      "_id": "6ad64ec6d461def27d0c5de7",
+      "id": "task_1792429763719_fh3bv",
+      "userId": "6acc5b69adc97ce6c9cf6944",
+      "__v": 0,
+      "category": "SSC CGL",
+      "completed": false,
+      "completedAt": null,
+      "createdAt": "Thu Oct 29 2026 19:09:56 GMT+0000 (Coordinated Universal Time)",
+      "date": "2026-10-28",
+      "description": "LECTURE 12",
+      "dueTime": "19:00",
+      "duration": "2 HOURS",
+      "enableSpacedRevision": false,
+      "excludedDates": [
+        "2026-10-27",
+        "2026-10-28",
+        "2026-10-29",
+        "2026-10-30"
+      ],
+      "isStudySession": false,
+      "isTopPriority": true,
+      "priorityRank": 1,
+      "recurringEditScope": "all",
+      "recurringSchedule": "weekdays",
+      "scheduledDate": "2026-10-28",
+      "status": "pending",
+      "targetOccurrenceDate": "2026-10-28",
+      "title": "GK LECTURE",
+      "updatedAt": "Sun Nov 01 2026 05:59:13 GMT+0000 (Coordinated Universal Time)"
+    },
+    {
+      "_id": "6ad64e82d461def27d0c5dd3",
+      "id": "task_1792429695475_pxwp9",
+      "userId": "6acc5b69adc97ce6c9cf6944",
+      "__v": 0,
+      "category": "SSC CGL",
+      "completed": true,
+      "completedAt": "2026-10-27T18:02:06.437Z",
+      "createdAt": "Thu Oct 29 2026 19:09:56 GMT+0000 (Coordinated Universal Time)",
+      "date": "2026-10-20",
+      "description": "PROFIT AND LOSS CLASS 1",
+      "dueTime": "14:00",
+      "duration": "2HOUR",
+      "enableSpacedRevision": false,
+      "excludedDates": [
+        "2026-10-28",
+        "2026-10-29",
+        "2026-10-30"
+      ],
+      "isStudySession": false,
+      "isTopPriority": false,
+      "priorityRank": 1,
+      "recurringSchedule": "weekdays",
+      "scheduledDate": "2026-10-20",
+      "status": "completed",
+      "title": "MATH",
+      "updatedAt": "Sun Nov 01 2026 05:59:13 GMT+0000 (Coordinated Universal Time)"
+    },
+    {
+      "_id": "6ae705ef47776a0e3aaa1086",
+      "id": "task_1793525229925_m1feo",
+      "userId": "6ae0b0d53b1bd53d36be07ef",
+      "__v": 0,
+      "category": "Personal Learning",
+      "completed": false,
+      "completedAt": null,
+      "createdAt": "Sun Nov 01 2026 09:27:11 GMT+0000 (Coordinated Universal Time)",
+      "date": "2026-11-01",
+      "description": "The power of subconscious mind",
+      "dueTime": "20:00",
+      "duration": "30 min",
+      "enableSpacedRevision": false,
+      "isStudySession": false,
+      "isTopPriority": true,
+      "recurringSchedule": "none",
+      "scheduledDate": "2026-11-01",
+      "status": "pending",
+      "targetOccurrenceDate": "2026-11-01",
+      "title": "Reading books.",
+      "updatedAt": "Sun Nov 01 2026 09:38:15 GMT+0000 (Coordinated Universal Time)",
       "priorityRank": 1
     }
   ],
@@ -2087,7 +2166,7 @@
       "completed": true,
       "createdAt": "2026-10-12T02:28:21.956Z",
       "id": "hc_habit_1790100140672_490g2_2026-10-12",
-      "updatedAt": "2026-10-28T11:58:00.095Z"
+      "updatedAt": "2026-10-31T09:06:55.308Z"
     },
     {
       "_id": "6acc45cad461def27d055826",
@@ -2098,7 +2177,7 @@
       "completed": true,
       "createdAt": "2026-10-12T02:28:25.878Z",
       "id": "hc_habit_1790135842094_978s8_2026-10-12",
-      "updatedAt": "2026-10-28T11:58:00.095Z"
+      "updatedAt": "2026-10-31T09:06:55.308Z"
     },
     {
       "_id": "6acc45d3d461def27d05582c",
@@ -2109,7 +2188,7 @@
       "completed": true,
       "createdAt": "2026-10-12T02:28:35.268Z",
       "id": "hc_habit_1790135784908_pooki_2026-10-12",
-      "updatedAt": "2026-10-28T11:58:00.095Z"
+      "updatedAt": "2026-10-31T09:06:55.308Z"
     },
     {
       "_id": "6adf2360354b60358afc35ab",
@@ -2120,7 +2199,7 @@
       "completed": true,
       "createdAt": "2026-10-26T09:54:40.267Z",
       "id": "hc_1793008478749_9ynd",
-      "updatedAt": "2026-10-28T11:58:00.095Z"
+      "updatedAt": "2026-10-31T09:06:55.308Z"
     },
     {
       "_id": "6adf2368354b60358afc35ac",
@@ -2131,7 +2210,7 @@
       "completed": true,
       "createdAt": "2026-10-26T09:54:48.660Z",
       "id": "hc_1793008487139_f9lp",
-      "updatedAt": "2026-10-28T11:58:00.095Z"
+      "updatedAt": "2026-10-31T09:06:55.308Z"
     },
     {
       "_id": "6adf2963354b60358afc398d",
@@ -2142,7 +2221,7 @@
       "completed": true,
       "createdAt": "2026-10-26T10:20:19.124Z",
       "id": "hc_1793010016941_bdvp",
-      "updatedAt": "2026-10-28T11:58:00.095Z"
+      "updatedAt": "2026-10-31T09:06:55.308Z"
     },
     {
       "_id": "6adf2a94354b60358afc3a3a",
@@ -2153,7 +2232,7 @@
       "completed": true,
       "createdAt": "2026-10-26T10:25:24.567Z",
       "id": "hc_habit_1790100140672_490g2_2026-10-21",
-      "updatedAt": "2026-10-28T11:58:00.095Z"
+      "updatedAt": "2026-10-31T09:06:55.308Z"
     },
     {
       "_id": "6adf2d04354b60358afc3ab2",
@@ -2164,7 +2243,7 @@
       "completed": true,
       "createdAt": "2026-10-26T10:35:48.335Z",
       "id": "hc_1793010946773_5qqg",
-      "updatedAt": "2026-10-28T11:58:00.095Z"
+      "updatedAt": "2026-10-31T09:06:55.308Z"
     },
     {
       "_id": "6adf2d0e354b60358afc3ab3",
@@ -2175,7 +2254,7 @@
       "completed": true,
       "createdAt": "2026-10-26T10:35:58.706Z",
       "id": "hc_1793010957131_sufb",
-      "updatedAt": "2026-10-28T11:58:00.095Z"
+      "updatedAt": "2026-10-31T09:06:55.308Z"
     },
     {
       "_id": "6adf2d16354b60358afc3ab6",
@@ -2186,7 +2265,7 @@
       "completed": true,
       "createdAt": "2026-10-26T10:36:06.241Z",
       "id": "hc_1793010964694_u63d",
-      "updatedAt": "2026-10-28T11:58:00.095Z"
+      "updatedAt": "2026-10-31T09:06:55.308Z"
     },
     {
       "_id": "6adf2d80354b60358afc3ac9",
@@ -2197,7 +2276,7 @@
       "completed": true,
       "createdAt": "2026-10-26T10:37:52.428Z",
       "id": "hc_1793011070850_767b",
-      "updatedAt": "2026-10-28T11:58:00.095Z"
+      "updatedAt": "2026-10-31T09:06:55.308Z"
     },
     {
       "_id": "6adf3990354b60358afc4048",
@@ -2244,28 +2323,6 @@
       "updatedAt": "2026-10-27T15:58:53.399Z"
     },
     {
-      "_id": "6ae0d223354b60358afdfed3",
-      "userId": "6acc5b69adc97ce6c9cf6944",
-      "habitId": "habit_1791970823939_2mt1g",
-      "date": "2026-10-27",
-      "__v": 0,
-      "completed": true,
-      "createdAt": "2026-10-27T16:32:35.245Z",
-      "id": "hc_habit_1791970823939_2mt1g_2026-10-27",
-      "updatedAt": "2026-10-28T19:23:13.773Z"
-    },
-    {
-      "_id": "6ae16c0f9ac7589404cfe6ae",
-      "habitId": "h_item_habit_1791970613401_bak9n",
-      "date": "2026-10-28",
-      "userId": "6acc5b69adc97ce6c9cf6944",
-      "__v": 0,
-      "completed": true,
-      "createdAt": "2026-10-28T03:29:19.739Z",
-      "id": "hc_1793158100894_nfs0",
-      "updatedAt": "2026-10-28T19:23:13.773Z"
-    },
-    {
       "_id": "6ae1e34b9ac7589404d02b82",
       "date": "2026-10-28",
       "habitId": "habit_1790100140672_490g2",
@@ -2274,51 +2331,51 @@
       "completed": true,
       "createdAt": "2026-10-28T11:58:02.892Z",
       "id": "hc_habit_1790100140672_490g2_2026-10-28",
-      "updatedAt": "2026-10-28T11:58:03.119Z"
+      "updatedAt": "2026-10-31T09:06:55.308Z"
     },
     {
-      "_id": "6ae2299e9ac7589404d06144",
-      "date": "2026-10-28",
+      "_id": "6ae60b5247776a0e3aa9adfc",
+      "date": "2026-10-31",
+      "habitId": "habit_1793300670054_nj7rl",
+      "userId": "6acc5b69adc97ce6c9cf6944",
+      "__v": 0,
+      "completed": true,
+      "createdAt": "2026-10-31T15:37:54.498Z",
+      "id": "hc_habit_1793300670054_nj7rl_2026-10-31",
+      "updatedAt": "2026-11-01T05:59:13.669Z"
+    },
+    {
+      "_id": "6ae60b5347776a0e3aa9adfe",
+      "userId": "6acc5b69adc97ce6c9cf6944",
+      "date": "2026-10-31",
+      "habitId": "habit_1791970757775_ql16w",
+      "__v": 0,
+      "completed": true,
+      "createdAt": "2026-10-31T15:37:54.714Z",
+      "id": "hc_habit_1791970757775_ql16w_2026-10-31",
+      "updatedAt": "2026-11-01T05:59:13.669Z"
+    },
+    {
+      "_id": "6ae60b5447776a0e3aa9ae00",
+      "userId": "6acc5b69adc97ce6c9cf6944",
+      "habitId": "habit_1791970823939_2mt1g",
+      "date": "2026-10-31",
+      "__v": 0,
+      "completed": true,
+      "createdAt": "2026-10-31T15:37:56.587Z",
+      "id": "hc_habit_1791970823939_2mt1g_2026-10-31",
+      "updatedAt": "2026-11-01T05:59:13.669Z"
+    },
+    {
+      "_id": "6ae62f2947776a0e3aa9bc78",
       "userId": "6acc5b69adc97ce6c9cf6944",
       "habitId": "habit_1791970613401_bak9n",
+      "date": "2026-10-31",
       "__v": 0,
       "completed": true,
-      "createdAt": "2026-10-28T16:58:06.072Z",
-      "id": "hc_1793206686064_t2u8",
-      "updatedAt": "2026-10-28T19:23:13.773Z"
-    },
-    {
-      "_id": "6ae22fae9ac7589404d065c9",
-      "habitId": "habit_1791970823939_2mt1g",
-      "userId": "6acc5b69adc97ce6c9cf6944",
-      "date": "2026-10-28",
-      "__v": 0,
-      "completed": true,
-      "createdAt": "2026-10-28T17:23:58.231Z",
-      "id": "hc_1793208238226_jv1k",
-      "updatedAt": "2026-10-28T19:23:13.773Z"
-    },
-    {
-      "_id": "6ae23f1b9ac7589404d0728a",
-      "habitId": "habit_1791970757775_ql16w",
-      "userId": "6acc5b69adc97ce6c9cf6944",
-      "date": "2026-10-28",
-      "__v": 0,
-      "completed": true,
-      "createdAt": "2026-10-28T18:29:47.436Z",
-      "id": "hc_1793212182922_zlma",
-      "updatedAt": "2026-10-28T19:23:13.773Z"
-    },
-    {
-      "_id": "6ae24a9e9ac7589404d074bc",
-      "habitId": "h_item_habit_1791970613401_bak9n",
-      "userId": "6acc5b69adc97ce6c9cf6944",
-      "date": "2026-10-29",
-      "__v": 0,
-      "completed": true,
-      "createdAt": "2026-10-28T19:18:54.136Z",
-      "id": "hc_1793215132033_gv4f",
-      "updatedAt": "2026-10-28T19:23:13.773Z"
+      "createdAt": "2026-10-31T18:10:49.026Z",
+      "id": "hc_1793470244340_850h",
+      "updatedAt": "2026-11-01T05:59:13.669Z"
     }
   ],
   "taskCompletions": [
@@ -2335,42 +2392,6 @@
       "updatedAt": "2026-10-28T13:31:07.735Z"
     },
     {
-      "_id": "6ae0c280354b60358afde3a8",
-      "date": "2026-10-27",
-      "taskId": "task_1792429695475_pxwp9",
-      "userId": "6acc5b69adc97ce6c9cf6944",
-      "__v": 0,
-      "completed": true,
-      "completedAt": "2026-10-27T15:25:01.434Z",
-      "createdAt": "2026-10-27T15:25:52.611Z",
-      "id": "tc_1793114701434_5dml",
-      "updatedAt": "2026-10-28T19:23:13.842Z"
-    },
-    {
-      "_id": "6ae0c282354b60358afde3a9",
-      "userId": "6acc5b69adc97ce6c9cf6944",
-      "taskId": "task_1792429763719_fh3bv",
-      "date": "2026-10-27",
-      "__v": 0,
-      "completed": true,
-      "completedAt": "2026-10-27T15:25:03.115Z",
-      "createdAt": "2026-10-27T15:25:54.652Z",
-      "id": "tc_1793114703116_qhd5",
-      "updatedAt": "2026-10-28T19:23:13.842Z"
-    },
-    {
-      "_id": "6ae0c29b354b60358afde3ab",
-      "userId": "6acc5b69adc97ce6c9cf6944",
-      "taskId": "task_override_task_1792429763719_fh3bv_20261027",
-      "date": "2026-10-27",
-      "__v": 0,
-      "completed": true,
-      "completedAt": "2026-10-27T15:25:03.115Z",
-      "createdAt": "2026-10-27T15:26:19.173Z",
-      "id": "tc_1793114726389_v096",
-      "updatedAt": "2026-10-28T19:23:13.842Z"
-    },
-    {
       "_id": "6ae1e3459ac7589404d02b81",
       "date": "2026-10-28",
       "taskId": "task_1793011155052_d8lso",
@@ -2380,31 +2401,55 @@
       "completedAt": "2026-10-28T11:57:54.817Z",
       "createdAt": "2026-10-28T11:57:57.779Z",
       "id": "tc_1793188674817_z2uy",
-      "updatedAt": "2026-10-28T11:58:00.095Z"
+      "updatedAt": "2026-10-31T09:06:55.310Z"
     },
     {
-      "_id": "6ae20a1b9ac7589404d03a39",
-      "date": "2026-10-28",
+      "_id": "6ae3ab758383a428bac83691",
+      "date": "2026-10-29",
+      "taskId": "task_override_task_1793154888880_2370r_20261029",
+      "userId": "6acc5b69adc97ce6c9cf6944",
+      "__v": 0,
+      "completed": true,
+      "completedAt": "2026-10-29T06:11:25.794Z",
+      "createdAt": "2026-10-29T20:24:21.303Z",
+      "id": "tc_1793254285795_44fi",
+      "updatedAt": "2026-11-01T05:59:12.447Z"
+    },
+    {
+      "_id": "6ae3ab758383a428bac83692",
+      "taskId": "task_override_task_1792429763719_fh3bv_20261027",
+      "date": "2026-10-27",
+      "userId": "6acc5b69adc97ce6c9cf6944",
+      "__v": 0,
+      "completed": true,
+      "completedAt": "2026-10-27T15:25:03.115Z",
+      "createdAt": "2026-10-29T20:24:21.303Z",
+      "id": "tc_1793114726389_v096",
+      "updatedAt": "2026-11-01T05:59:12.447Z"
+    },
+    {
+      "_id": "6ae489d38383a428bac92591",
       "taskId": "task_1793154888880_2370r",
       "userId": "6acc5b69adc97ce6c9cf6944",
+      "date": "2026-10-30",
       "__v": 0,
       "completed": true,
-      "completedAt": "2026-10-28T14:43:39.569Z",
-      "createdAt": "2026-10-28T14:43:39.644Z",
-      "id": "tc_1793198619569_g001",
-      "updatedAt": "2026-10-28T19:23:13.842Z"
+      "completedAt": "2026-10-30T12:13:01.845Z",
+      "createdAt": "2026-10-30T12:13:07.238Z",
+      "id": "tc_1793362381849_z0tz",
+      "updatedAt": "2026-11-01T05:59:12.447Z"
     },
     {
-      "_id": "6ae228b99ac7589404d06005",
-      "date": "2026-10-28",
-      "taskId": "task_1793154713871_26xzw",
+      "_id": "6ae58be447776a0e3aa95c3c",
       "userId": "6acc5b69adc97ce6c9cf6944",
+      "taskId": "task_1793154713871_26xzw",
+      "date": "2026-10-31",
       "__v": 0,
       "completed": true,
-      "completedAt": "2026-10-28T16:54:09.935Z",
-      "createdAt": "2026-10-28T16:54:16.896Z",
-      "id": "tc_1793206449936_cyjc",
-      "updatedAt": "2026-10-28T19:23:13.842Z"
+      "completedAt": "2026-10-31T06:34:07.778Z",
+      "createdAt": "2026-10-31T06:34:12.559Z",
+      "id": "tc_1793428447778_7uc1",
+      "updatedAt": "2026-11-01T05:59:12.447Z"
     }
   ],
   "focusSessions": [
@@ -3502,6 +3547,86 @@
       "passwordHash": "$2b$12$z5lZOc6WkcRlu/tmb0Sx2e19dvbne3jJ0mVHvPLBt8s70n6mwlC92",
       "role": "admin",
       "createdAt": "2026-10-28T18:47:35.417Z"
+    },
+    {
+      "id": "6ae6f97a6d85a874e242948f",
+      "email": "reset_test_1793522041187@example.com",
+      "name": "Reset Tester",
+      "passwordHash": "$2b$12$MbNGZUzOKQeiyMoUPYfgZ.sheIqmvqu9G7XVwdvcJyntVl2zF8zwK",
+      "role": "user",
+      "createdAt": "2026-11-01T08:34:02.662Z"
+    },
+    {
+      "id": "6ae6f98396909f0c29160957",
+      "email": "reset_test_1793522050389@example.com",
+      "name": "Reset Tester",
+      "passwordHash": "$2b$12$eOtw00R6ag9bKb9XMdhxPOXXL6fRjJHzw/bqC0ckXB25UlZX67EE6",
+      "role": "user",
+      "createdAt": "2026-11-01T08:34:11.878Z"
+    },
+    {
+      "id": "6ae6f9d80490d1acd302f693",
+      "email": "reset_test_1793522134815@example.com",
+      "name": "Reset Tester",
+      "passwordHash": "$2b$12$yhVGrsaUBhtmTH7xAGWoBukxQTivSimb8c.d2SuSR06S6sy3.7z9.",
+      "role": "user",
+      "createdAt": "2026-11-01T08:35:36.348Z"
+    },
+    {
+      "id": "6ae6f9e7293b70083066cd50",
+      "email": "reset_test_1793522149836@example.com",
+      "name": "Reset Tester",
+      "passwordHash": "$2b$12$HP2i6NKlD0JVkcO0fg49XuFIOXFcwJ9q5zF4grcdJlTmeCOp8HHuO",
+      "role": "user",
+      "createdAt": "2026-11-01T08:35:51.308Z"
+    },
+    {
+      "id": "6ae6fd9f98b6d61887778fb4",
+      "email": "reset_test_1793523101991@example.com",
+      "name": "Reset Tester",
+      "passwordHash": "$2b$12$HnL9rotTXxgt1A5eslAqE.nMKeQtwHpTuDnZQHKAZWoQh/yGJrvG6",
+      "role": "user",
+      "createdAt": "2026-11-01T08:51:43.491Z"
+    },
+    {
+      "id": "6ae70317d245ea689cebe2f7",
+      "email": "reset_test_1793524502017@example.com",
+      "name": "Reset Tester",
+      "passwordHash": "$2b$12$tJrYvkpDuGAhSrzZbEk4k.97UETqQ0/wz9jRGJuUxpWw6KYbhPIU6",
+      "role": "user",
+      "createdAt": "2026-11-01T09:15:03.493Z"
+    },
+    {
+      "id": "6ae709e44241e9413bbb3497",
+      "email": "reset_test_1793526242938@example.com",
+      "name": "Reset Tester",
+      "passwordHash": "$2b$12$.RUFlP5SU9s2stiercATsuDlqirOIqQC3KFcYGnhryKdS/D7g1RIi",
+      "role": "user",
+      "createdAt": "2026-11-01T09:44:04.464Z"
+    },
+    {
+      "id": "6ae70dd82445493a03f20d1d",
+      "email": "reset_test_1793527254676@example.com",
+      "name": "Reset Tester",
+      "passwordHash": "$2b$12$2DWz73IkVY4cHX3WhijDVuPmhsMZ3arRxfIQ/RmQvtv4Z/JNxmsDG",
+      "role": "user",
+      "createdAt": "2026-11-01T10:00:56.177Z"
+    },
+    {
+      "id": "6ae713692012075162ccad6a",
+      "email": "reset_test_1793528680075@example.com",
+      "name": "Reset Tester",
+      "passwordHash": "$2b$12$P7X38/o.N5aZGH6u5Hbu/O5CvdPVPdY7rALdheTIDXEy9NwT4JOqq",
+      "role": "user",
+      "createdAt": "2026-11-01T10:24:41.592Z"
+    },
+    {
+      "id": "6ae714c2414abd4be44e94bb",
+      "email": "reset_test_1793529024623@example.com",
+      "name": "Reset Tester",
+      "passwordHash": "$2b$12$Fg35vFJ3AGW/sWynUUGwc.sqAeHfl5jkED86Uw0PSVlyfMGUH3SD6",
+      "role": "user",
+      "createdAt": "2026-11-01T10:30:26.167Z"
     }
   ],
   "categories": [
@@ -5856,6 +5981,494 @@
       "color": "#78716c",
       "isDefault": true,
       "userId": "6aabce1ecd2288ecb9b570ea"
+    },
+    {
+      "id": "cat_ssc_cgl",
+      "name": "SSC CGL",
+      "icon": "🎯",
+      "color": "#f59e0b",
+      "isDefault": true,
+      "userId": "6ae6f97a6d85a874e242948f"
+    },
+    {
+      "id": "cat_technical",
+      "name": "Technical",
+      "icon": "💻",
+      "color": "#3b82f6",
+      "isDefault": true,
+      "userId": "6ae6f97a6d85a874e242948f"
+    },
+    {
+      "id": "cat_english",
+      "name": "English",
+      "icon": "🗣️",
+      "color": "#8b5cf6",
+      "isDefault": true,
+      "userId": "6ae6f97a6d85a874e242948f"
+    },
+    {
+      "id": "cat_health_fitness",
+      "name": "Health/Fitness",
+      "icon": "💪",
+      "color": "#10b981",
+      "isDefault": true,
+      "userId": "6ae6f97a6d85a874e242948f"
+    },
+    {
+      "id": "cat_personal_learning",
+      "name": "Personal Learning",
+      "icon": "📖",
+      "color": "#7c3aed",
+      "isDefault": true,
+      "userId": "6ae6f97a6d85a874e242948f"
+    },
+    {
+      "id": "cat_other",
+      "name": "Other",
+      "icon": "📌",
+      "color": "#78716c",
+      "isDefault": true,
+      "userId": "6ae6f97a6d85a874e242948f"
+    },
+    {
+      "id": "cat_ssc_cgl",
+      "name": "SSC CGL",
+      "icon": "🎯",
+      "color": "#f59e0b",
+      "isDefault": true,
+      "userId": "6ae6f98396909f0c29160957"
+    },
+    {
+      "id": "cat_technical",
+      "name": "Technical",
+      "icon": "💻",
+      "color": "#3b82f6",
+      "isDefault": true,
+      "userId": "6ae6f98396909f0c29160957"
+    },
+    {
+      "id": "cat_english",
+      "name": "English",
+      "icon": "🗣️",
+      "color": "#8b5cf6",
+      "isDefault": true,
+      "userId": "6ae6f98396909f0c29160957"
+    },
+    {
+      "id": "cat_health_fitness",
+      "name": "Health/Fitness",
+      "icon": "💪",
+      "color": "#10b981",
+      "isDefault": true,
+      "userId": "6ae6f98396909f0c29160957"
+    },
+    {
+      "id": "cat_personal_learning",
+      "name": "Personal Learning",
+      "icon": "📖",
+      "color": "#7c3aed",
+      "isDefault": true,
+      "userId": "6ae6f98396909f0c29160957"
+    },
+    {
+      "id": "cat_other",
+      "name": "Other",
+      "icon": "📌",
+      "color": "#78716c",
+      "isDefault": true,
+      "userId": "6ae6f98396909f0c29160957"
+    },
+    {
+      "id": "cat_ssc_cgl",
+      "name": "SSC CGL",
+      "icon": "🎯",
+      "color": "#f59e0b",
+      "isDefault": true,
+      "userId": "6ae6f9d80490d1acd302f693"
+    },
+    {
+      "id": "cat_technical",
+      "name": "Technical",
+      "icon": "💻",
+      "color": "#3b82f6",
+      "isDefault": true,
+      "userId": "6ae6f9d80490d1acd302f693"
+    },
+    {
+      "id": "cat_english",
+      "name": "English",
+      "icon": "🗣️",
+      "color": "#8b5cf6",
+      "isDefault": true,
+      "userId": "6ae6f9d80490d1acd302f693"
+    },
+    {
+      "id": "cat_health_fitness",
+      "name": "Health/Fitness",
+      "icon": "💪",
+      "color": "#10b981",
+      "isDefault": true,
+      "userId": "6ae6f9d80490d1acd302f693"
+    },
+    {
+      "id": "cat_personal_learning",
+      "name": "Personal Learning",
+      "icon": "📖",
+      "color": "#7c3aed",
+      "isDefault": true,
+      "userId": "6ae6f9d80490d1acd302f693"
+    },
+    {
+      "id": "cat_other",
+      "name": "Other",
+      "icon": "📌",
+      "color": "#78716c",
+      "isDefault": true,
+      "userId": "6ae6f9d80490d1acd302f693"
+    },
+    {
+      "id": "cat_ssc_cgl",
+      "name": "SSC CGL",
+      "icon": "🎯",
+      "color": "#f59e0b",
+      "isDefault": true,
+      "userId": "6ae6f9e7293b70083066cd50"
+    },
+    {
+      "id": "cat_technical",
+      "name": "Technical",
+      "icon": "💻",
+      "color": "#3b82f6",
+      "isDefault": true,
+      "userId": "6ae6f9e7293b70083066cd50"
+    },
+    {
+      "id": "cat_english",
+      "name": "English",
+      "icon": "🗣️",
+      "color": "#8b5cf6",
+      "isDefault": true,
+      "userId": "6ae6f9e7293b70083066cd50"
+    },
+    {
+      "id": "cat_health_fitness",
+      "name": "Health/Fitness",
+      "icon": "💪",
+      "color": "#10b981",
+      "isDefault": true,
+      "userId": "6ae6f9e7293b70083066cd50"
+    },
+    {
+      "id": "cat_personal_learning",
+      "name": "Personal Learning",
+      "icon": "📖",
+      "color": "#7c3aed",
+      "isDefault": true,
+      "userId": "6ae6f9e7293b70083066cd50"
+    },
+    {
+      "id": "cat_other",
+      "name": "Other",
+      "icon": "📌",
+      "color": "#78716c",
+      "isDefault": true,
+      "userId": "6ae6f9e7293b70083066cd50"
+    },
+    {
+      "id": "cat_ssc_cgl",
+      "name": "SSC CGL",
+      "icon": "🎯",
+      "color": "#f59e0b",
+      "isDefault": true,
+      "userId": "6ae6fd9f98b6d61887778fb4"
+    },
+    {
+      "id": "cat_technical",
+      "name": "Technical",
+      "icon": "💻",
+      "color": "#3b82f6",
+      "isDefault": true,
+      "userId": "6ae6fd9f98b6d61887778fb4"
+    },
+    {
+      "id": "cat_english",
+      "name": "English",
+      "icon": "🗣️",
+      "color": "#8b5cf6",
+      "isDefault": true,
+      "userId": "6ae6fd9f98b6d61887778fb4"
+    },
+    {
+      "id": "cat_health_fitness",
+      "name": "Health/Fitness",
+      "icon": "💪",
+      "color": "#10b981",
+      "isDefault": true,
+      "userId": "6ae6fd9f98b6d61887778fb4"
+    },
+    {
+      "id": "cat_personal_learning",
+      "name": "Personal Learning",
+      "icon": "📖",
+      "color": "#7c3aed",
+      "isDefault": true,
+      "userId": "6ae6fd9f98b6d61887778fb4"
+    },
+    {
+      "id": "cat_other",
+      "name": "Other",
+      "icon": "📌",
+      "color": "#78716c",
+      "isDefault": true,
+      "userId": "6ae6fd9f98b6d61887778fb4"
+    },
+    {
+      "id": "cat_ssc_cgl",
+      "name": "SSC CGL",
+      "icon": "🎯",
+      "color": "#f59e0b",
+      "isDefault": true,
+      "userId": "6ae70317d245ea689cebe2f7"
+    },
+    {
+      "id": "cat_technical",
+      "name": "Technical",
+      "icon": "💻",
+      "color": "#3b82f6",
+      "isDefault": true,
+      "userId": "6ae70317d245ea689cebe2f7"
+    },
+    {
+      "id": "cat_english",
+      "name": "English",
+      "icon": "🗣️",
+      "color": "#8b5cf6",
+      "isDefault": true,
+      "userId": "6ae70317d245ea689cebe2f7"
+    },
+    {
+      "id": "cat_health_fitness",
+      "name": "Health/Fitness",
+      "icon": "💪",
+      "color": "#10b981",
+      "isDefault": true,
+      "userId": "6ae70317d245ea689cebe2f7"
+    },
+    {
+      "id": "cat_personal_learning",
+      "name": "Personal Learning",
+      "icon": "📖",
+      "color": "#7c3aed",
+      "isDefault": true,
+      "userId": "6ae70317d245ea689cebe2f7"
+    },
+    {
+      "id": "cat_other",
+      "name": "Other",
+      "icon": "📌",
+      "color": "#78716c",
+      "isDefault": true,
+      "userId": "6ae70317d245ea689cebe2f7"
+    },
+    {
+      "id": "cat_personal_learning",
+      "name": "Personal Learning",
+      "icon": "📖",
+      "color": "#7c3aed",
+      "isDefault": true,
+      "userId": "6ae0b0d53b1bd53d36be07ef"
+    },
+    {
+      "id": "cat_ssc_cgl",
+      "name": "SSC CGL",
+      "icon": "🎯",
+      "color": "#f59e0b",
+      "isDefault": true,
+      "userId": "6ae709e44241e9413bbb3497"
+    },
+    {
+      "id": "cat_technical",
+      "name": "Technical",
+      "icon": "💻",
+      "color": "#3b82f6",
+      "isDefault": true,
+      "userId": "6ae709e44241e9413bbb3497"
+    },
+    {
+      "id": "cat_english",
+      "name": "English",
+      "icon": "🗣️",
+      "color": "#8b5cf6",
+      "isDefault": true,
+      "userId": "6ae709e44241e9413bbb3497"
+    },
+    {
+      "id": "cat_health_fitness",
+      "name": "Health/Fitness",
+      "icon": "💪",
+      "color": "#10b981",
+      "isDefault": true,
+      "userId": "6ae709e44241e9413bbb3497"
+    },
+    {
+      "id": "cat_personal_learning",
+      "name": "Personal Learning",
+      "icon": "📖",
+      "color": "#7c3aed",
+      "isDefault": true,
+      "userId": "6ae709e44241e9413bbb3497"
+    },
+    {
+      "id": "cat_other",
+      "name": "Other",
+      "icon": "📌",
+      "color": "#78716c",
+      "isDefault": true,
+      "userId": "6ae709e44241e9413bbb3497"
+    },
+    {
+      "id": "cat_ssc_cgl",
+      "name": "SSC CGL",
+      "icon": "🎯",
+      "color": "#f59e0b",
+      "isDefault": true,
+      "userId": "6ae70dd82445493a03f20d1d"
+    },
+    {
+      "id": "cat_technical",
+      "name": "Technical",
+      "icon": "💻",
+      "color": "#3b82f6",
+      "isDefault": true,
+      "userId": "6ae70dd82445493a03f20d1d"
+    },
+    {
+      "id": "cat_english",
+      "name": "English",
+      "icon": "🗣️",
+      "color": "#8b5cf6",
+      "isDefault": true,
+      "userId": "6ae70dd82445493a03f20d1d"
+    },
+    {
+      "id": "cat_health_fitness",
+      "name": "Health/Fitness",
+      "icon": "💪",
+      "color": "#10b981",
+      "isDefault": true,
+      "userId": "6ae70dd82445493a03f20d1d"
+    },
+    {
+      "id": "cat_personal_learning",
+      "name": "Personal Learning",
+      "icon": "📖",
+      "color": "#7c3aed",
+      "isDefault": true,
+      "userId": "6ae70dd82445493a03f20d1d"
+    },
+    {
+      "id": "cat_other",
+      "name": "Other",
+      "icon": "📌",
+      "color": "#78716c",
+      "isDefault": true,
+      "userId": "6ae70dd82445493a03f20d1d"
+    },
+    {
+      "id": "cat_ssc_cgl",
+      "name": "SSC CGL",
+      "icon": "🎯",
+      "color": "#f59e0b",
+      "isDefault": true,
+      "userId": "6ae713692012075162ccad6a"
+    },
+    {
+      "id": "cat_technical",
+      "name": "Technical",
+      "icon": "💻",
+      "color": "#3b82f6",
+      "isDefault": true,
+      "userId": "6ae713692012075162ccad6a"
+    },
+    {
+      "id": "cat_english",
+      "name": "English",
+      "icon": "🗣️",
+      "color": "#8b5cf6",
+      "isDefault": true,
+      "userId": "6ae713692012075162ccad6a"
+    },
+    {
+      "id": "cat_health_fitness",
+      "name": "Health/Fitness",
+      "icon": "💪",
+      "color": "#10b981",
+      "isDefault": true,
+      "userId": "6ae713692012075162ccad6a"
+    },
+    {
+      "id": "cat_personal_learning",
+      "name": "Personal Learning",
+      "icon": "📖",
+      "color": "#7c3aed",
+      "isDefault": true,
+      "userId": "6ae713692012075162ccad6a"
+    },
+    {
+      "id": "cat_other",
+      "name": "Other",
+      "icon": "📌",
+      "color": "#78716c",
+      "isDefault": true,
+      "userId": "6ae713692012075162ccad6a"
+    },
+    {
+      "id": "cat_ssc_cgl",
+      "name": "SSC CGL",
+      "icon": "🎯",
+      "color": "#f59e0b",
+      "isDefault": true,
+      "userId": "6ae714c2414abd4be44e94bb"
+    },
+    {
+      "id": "cat_technical",
+      "name": "Technical",
+      "icon": "💻",
+      "color": "#3b82f6",
+      "isDefault": true,
+      "userId": "6ae714c2414abd4be44e94bb"
+    },
+    {
+      "id": "cat_english",
+      "name": "English",
+      "icon": "🗣️",
+      "color": "#8b5cf6",
+      "isDefault": true,
+      "userId": "6ae714c2414abd4be44e94bb"
+    },
+    {
+      "id": "cat_health_fitness",
+      "name": "Health/Fitness",
+      "icon": "💪",
+      "color": "#10b981",
+      "isDefault": true,
+      "userId": "6ae714c2414abd4be44e94bb"
+    },
+    {
+      "id": "cat_personal_learning",
+      "name": "Personal Learning",
+      "icon": "📖",
+      "color": "#7c3aed",
+      "isDefault": true,
+      "userId": "6ae714c2414abd4be44e94bb"
+    },
+    {
+      "id": "cat_other",
+      "name": "Other",
+      "icon": "📌",
+      "color": "#78716c",
+      "isDefault": true,
+      "userId": "6ae714c2414abd4be44e94bb"
     }
   ],
   "dailyPrioritiesByUser": {
@@ -5866,6 +6479,11 @@
       "2026-10-29": [
         "task-top-1",
         "task-top-2"
+      ]
+    },
+    "6ae0b0d53b1bd53d36be07ef": {
+      "2026-11-01": [
+        "task_1793525229925_m1feo"
       ]
     }
   },
@@ -5878,10 +6496,20 @@
       "2026-10-28": "User B notes for yesterday"
     },
     "6aab86f191be3ea1d5d5fcbd": {
-      "2026-10-28": "Yesterday study session: SSC CGL Quantitative Aptitude revision"
+      "2026-10-28": "Yesterday study session: SSC CGL Quantitative Aptitude revision",
+      "2026-10-29": "• till time i am not sleeping why i donot know where i can focus more right now ...\n\n[01:27] that time i am thing which skill i can master \nThat help me to getting job ",
+      "2026-10-30": "",
+      "2026-10-31": "",
+      "2026-10-21": "",
+      "2026-09-28": "",
+      "2026-11-01": ""
     },
     "6acc5b69adc97ce6c9cf6944": {
       "2026-10-29": "Hello Good morning ..\n\n[00:34] "
+    },
+    "6ae0b0d53b1bd53d36be07ef": {
+      "2026-11-01": "",
+      "2026-10-31": ""
     }
   }
 }

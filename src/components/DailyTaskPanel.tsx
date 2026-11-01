@@ -306,10 +306,10 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
       return (
         <span
           id={`status-badge-completed-${item.id}`}
-          className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 shadow-2xs shrink-0"
+          className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 shadow-2xs shrink-0"
           title="Completed"
         >
-          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
           <span>Completed</span>
           <span aria-hidden="true">✅</span>
         </span>
@@ -321,11 +321,13 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
         <span
           id={`status-badge-overdue-${item.id}`}
           className={`inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-xs font-bold border shadow-2xs shrink-0 ${
-            isPast ? 'bg-stone-100 text-stone-600 border-stone-300' : 'bg-rose-100 text-rose-800 border-rose-300 animate-pulse'
+            isPast
+              ? 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 border-stone-300 dark:border-stone-700'
+              : 'bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 border-rose-300 dark:border-rose-800 animate-pulse'
           }`}
           title={isPast ? 'Saved as uncompleted on this date' : `Incomplete + deadline passed (${formatTime12Hour(item.dueTime || '20:00')} IST)`}
         >
-          <AlertCircle className={`w-3.5 h-3.5 ${isPast ? 'text-stone-500' : 'text-rose-600'}`} />
+          <AlertCircle className={`w-3.5 h-3.5 ${isPast ? 'text-stone-500 dark:text-stone-400' : 'text-rose-600 dark:text-rose-400'}`} />
           <span>{isPast ? 'Uncompleted' : 'Overdue'}</span>
           <span aria-hidden="true">{isPast ? '○' : '❌'}</span>
         </span>
@@ -335,10 +337,10 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
     return (
       <span
         id={`status-badge-pending-${item.id}`}
-        className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-stone-100 text-stone-700 border border-stone-200 shadow-2xs shrink-0"
+        className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300 border border-stone-200 dark:border-stone-700 shadow-2xs shrink-0"
         title={`Due at ${formatTime12Hour(item.dueTime || '20:00')} IST`}
       >
-        <Clock className="w-3.5 h-3.5 text-stone-500" />
+        <Clock className="w-3.5 h-3.5 text-stone-500 dark:text-stone-400" />
         <span>Pending</span>
         <span aria-hidden="true">⏳</span>
       </span>
@@ -388,31 +390,31 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
         {isPast && (
           <div className="flex items-center space-x-2.5 mt-2 sm:mt-0">
             {/* 1. ACTUAL STUDIED */}
-            <div className="p-2.5 sm:p-3 rounded-2xl bg-white border border-blue-200/90 shadow-2xs min-w-[125px] sm:min-w-[140px]">
-              <span className="text-[10px] sm:text-[11px] uppercase font-bold text-stone-500 flex items-center space-x-1">
+            <div className="p-2.5 sm:p-3 rounded-2xl bg-white dark:bg-stone-900 border border-blue-200/90 dark:border-blue-900/50 shadow-2xs min-w-[125px] sm:min-w-[140px] transition-colors">
+              <span className="text-[10px] sm:text-[11px] uppercase font-bold text-stone-500 dark:text-stone-400 flex items-center space-x-1">
                 <span>🔥</span>
                 <span>ACTUAL STUDIED</span>
               </span>
               <div className="flex items-baseline space-x-1 mt-0.5">
-                <span className="text-xl sm:text-2xl font-black text-indigo-600 tracking-tight">
+                <span className="text-xl sm:text-2xl font-black font-mono text-indigo-600 dark:text-indigo-400 tracking-tight tabular-nums">
                   {actualHours}h {actualMins.toString().padStart(2, '0')}m
                 </span>
               </div>
-              <span className="text-[10px] sm:text-xs text-stone-500 block">via Focus Mode</span>
+              <span className="text-[10px] sm:text-xs text-stone-500 dark:text-stone-400 block">via Focus Mode</span>
             </div>
 
             {/* 2. PLANNED STUDY (NOT "PLANNED TODAY" ON PAST DATES) */}
-            <div className="p-2.5 sm:p-3 rounded-2xl bg-white border border-stone-200 shadow-2xs min-w-[125px] sm:min-w-[140px]">
-              <span className="text-[10px] sm:text-[11px] uppercase font-bold text-stone-500 flex items-center space-x-1">
+            <div className="p-2.5 sm:p-3 rounded-2xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 shadow-2xs min-w-[125px] sm:min-w-[140px] transition-colors">
+              <span className="text-[10px] sm:text-[11px] uppercase font-bold text-stone-500 dark:text-stone-400 flex items-center space-x-1">
                 <span>📋</span>
                 <span>PLANNED STUDY</span>
               </span>
               <div className="flex items-baseline space-x-1 mt-0.5">
-                <span className="text-xl sm:text-2xl font-black text-stone-900 tracking-tight">
+                <span className="text-xl sm:text-2xl font-black font-mono text-stone-900 dark:text-stone-100 tracking-tight tabular-nums">
                   {scheduledHours}h {scheduledMins.toString().padStart(2, '0')}m
                 </span>
               </div>
-              <span className="text-[10px] sm:text-xs text-stone-500 block">{items.length} tasks</span>
+              <span className="text-[10px] sm:text-xs text-stone-500 dark:text-stone-400 block">{items.length} tasks</span>
             </div>
           </div>
         )}
@@ -426,8 +428,8 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
           {/* Header Row with Adjust Target Button */}
           <div className="flex items-center justify-between px-0.5">
             <div className="flex items-center space-x-2">
-              <span className="text-xs sm:text-sm font-extrabold uppercase tracking-wide text-stone-800 flex items-center gap-1.5">
-                <Target className="w-4 h-4 text-indigo-600" />
+              <span className="text-xs sm:text-sm font-extrabold uppercase tracking-wide text-stone-800 dark:text-stone-200 flex items-center gap-1.5">
+                <Target className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
                 <span>Today's Study Target: {targetHours}h</span>
               </span>
             </div>
@@ -435,41 +437,41 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
               type="button"
               id="adjust-target-btn"
               onClick={() => setIsAdjustTargetModalOpen(true)}
-              className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-white hover:bg-stone-50 text-stone-700 border border-stone-200 rounded-xl text-xs font-bold shadow-2xs transition-all active:scale-98"
+              className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-white dark:bg-stone-900 hover:bg-stone-50 dark:hover:bg-stone-800 text-stone-700 dark:text-stone-200 border border-stone-200 dark:border-stone-800 rounded-xl text-xs font-bold shadow-2xs transition-all active:scale-98 cursor-pointer"
             >
               <Edit2 className="w-3.5 h-3.5 text-stone-500" />
               <span>Adjust Target</span>
             </button>
           </div>
 
-          {/* Exact 3 Cards from Image 2 */}
+          {/* Exact 3 Cards from Image 2 with Dark Mode Support */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             {/* 1. ACTUAL STUDIED */}
-            <div className="p-3.5 sm:p-4 rounded-2xl bg-white border border-blue-200/80 shadow-2xs">
-              <span className="text-[11px] uppercase font-bold text-stone-500 flex items-center space-x-1.5">
+            <div className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-stone-900 border border-blue-200/80 dark:border-blue-900/50 shadow-2xs transition-colors">
+              <span className="text-[11px] uppercase font-bold text-stone-500 dark:text-stone-400 flex items-center space-x-1.5">
                 <span>⏱️</span>
                 <span>ACTUAL STUDIED</span>
               </span>
               <div className="flex items-baseline space-x-1 mt-1">
-                <span className="text-2xl sm:text-3xl font-black text-indigo-600 tracking-tight">
+                <span className="text-2xl sm:text-3xl font-black font-mono text-indigo-600 dark:text-indigo-400 tracking-tight tabular-nums">
                   {actualHours}h {actualMins.toString().padStart(2, '0')}m
                 </span>
               </div>
-              <span className="text-xs text-stone-500 mt-0.5 block">via Focus Mode</span>
+              <span className="text-xs text-stone-500 dark:text-stone-400 mt-0.5 block">via Focus Mode</span>
             </div>
 
             {/* 2. PLANNED TODAY */}
-            <div className="p-3.5 sm:p-4 rounded-2xl bg-white border border-stone-200/90 shadow-2xs">
-              <span className="text-[11px] uppercase font-bold text-stone-500 flex items-center space-x-1.5">
+            <div className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-stone-900 border border-stone-200/90 dark:border-stone-800 shadow-2xs transition-colors">
+              <span className="text-[11px] uppercase font-bold text-stone-500 dark:text-stone-400 flex items-center space-x-1.5">
                 <span>📋</span>
                 <span>PLANNED TODAY</span>
               </span>
               <div className="flex items-baseline space-x-1 mt-1">
-                <span className="text-2xl sm:text-3xl font-black text-stone-900 tracking-tight">
+                <span className="text-2xl sm:text-3xl font-black font-mono text-stone-900 dark:text-stone-100 tracking-tight tabular-nums">
                   {plannedHours}h {plannedMins.toString().padStart(2, '0')}m
                 </span>
               </div>
-              <span className="text-xs text-stone-500 mt-0.5 block">
+              <span className="text-xs text-stone-500 dark:text-stone-400 mt-0.5 block">
                 {items.length > 0
                   ? `${items.length} ${items.length === 1 ? 'task' : 'tasks'} (${scheduledHours}h ${scheduledMins.toString().padStart(2, '0')}m scheduled)`
                   : `Target: ${targetHours}h • 0 tasks`}
@@ -478,26 +480,26 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
 
             {/* 3. REMAINING */}
             <div
-              className={`p-3.5 sm:p-4 rounded-2xl border shadow-2xs ${
+              className={`p-3.5 sm:p-4 rounded-2xl border shadow-2xs transition-colors ${
                 isTargetAchieved
-                  ? 'bg-emerald-50/70 border-emerald-300 text-emerald-900'
-                  : 'bg-white border-amber-300 text-amber-900'
+                  ? 'bg-emerald-50/70 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800 text-emerald-900 dark:text-emerald-300'
+                  : 'bg-white dark:bg-stone-900 border-amber-300 dark:border-amber-700/80 text-amber-900 dark:text-amber-300'
               }`}
             >
-              <span className="text-[11px] uppercase font-bold text-stone-500 flex items-center space-x-1.5">
+              <span className="text-[11px] uppercase font-bold text-stone-500 dark:text-stone-400 flex items-center space-x-1.5">
                 <span>⏳</span>
                 <span>REMAINING</span>
               </span>
               <div className="flex items-baseline space-x-1 mt-1">
                 <span
-                  className={`text-2xl sm:text-3xl font-black tracking-tight ${
-                    isTargetAchieved ? 'text-emerald-700' : 'text-amber-800'
+                  className={`text-2xl sm:text-3xl font-black font-mono tracking-tight tabular-nums ${
+                    isTargetAchieved ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-800 dark:text-amber-300'
                   }`}
                 >
                   {isTargetAchieved ? '0h 00m' : `${remainingHours}h ${remainingMins.toString().padStart(2, '0')}m`}
                 </span>
               </div>
-              <span className="text-xs text-stone-500 mt-0.5 block">
+              <span className="text-xs text-stone-500 dark:text-stone-400 mt-0.5 block">
                 {isTargetAchieved ? 'Target Achieved! 🎉' : 'to hit target'}
               </span>
             </div>
@@ -508,31 +510,31 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
       {/* Target Adjustment Modal: View & change target and view completion plan */}
       {isAdjustTargetModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in duration-150"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150"
           onClick={() => setIsAdjustTargetModalOpen(false)}
         >
           <div
-            className="bg-white rounded-2xl border border-stone-200 shadow-2xl max-w-lg w-full p-5 sm:p-6 space-y-5 animate-in zoom-in-95 duration-150"
+            className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 shadow-2xl max-w-lg w-full p-5 sm:p-6 space-y-5 animate-in zoom-in-95 duration-150 text-stone-900 dark:text-stone-100"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Modal Header */}
-            <div className="flex items-center justify-between pb-3 border-b border-stone-100">
+            <div className="flex items-center justify-between pb-3 border-b border-stone-100 dark:border-stone-800">
               <div className="flex items-center space-x-2.5">
-                <div className="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-bold text-base shadow-2xs">
+                <div className="w-9 h-9 rounded-xl bg-indigo-600 dark:bg-indigo-500 text-white flex items-center justify-center font-bold text-base shadow-2xs">
                   <Target className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-base font-extrabold text-stone-900">
+                  <h3 className="text-base font-extrabold text-stone-900 dark:text-stone-100">
                     Adjust Daily Study Target
                   </h3>
-                  <p className="text-xs text-stone-500">
+                  <p className="text-xs text-stone-500 dark:text-stone-400">
                     Set how many hours you want to study today
                   </p>
                 </div>
               </div>
               <button
                 onClick={() => setIsAdjustTargetModalOpen(false)}
-                className="text-stone-400 hover:text-stone-700 font-bold text-lg p-1"
+                className="text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 font-bold text-lg p-1"
                 aria-label="Close"
               >
                 ✕
@@ -540,26 +542,26 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
             </div>
 
             {/* Target Setter Control */}
-            <div className="p-4 rounded-xl bg-stone-50 border border-stone-200 space-y-3">
+            <div className="p-4 rounded-xl bg-stone-50 dark:bg-stone-800/60 border border-stone-200 dark:border-stone-700 space-y-3">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold uppercase text-stone-600">Daily Study Target:</span>
+                <span className="text-xs font-bold uppercase text-stone-600 dark:text-stone-300">Daily Study Target:</span>
                 <div className="flex items-center space-x-2">
                   <button
                     type="button"
                     onClick={() => handleSetTargetHours(targetHours - 1)}
                     disabled={targetHours <= 1}
-                    className="w-9 h-9 rounded-lg bg-white border border-stone-300 text-stone-700 hover:bg-stone-100 font-bold text-lg flex items-center justify-center disabled:opacity-40 cursor-pointer active:scale-95 transition-all shadow-2xs"
+                    className="w-9 h-9 rounded-lg bg-white dark:bg-stone-700 border border-stone-300 dark:border-stone-600 text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-600 font-bold text-lg flex items-center justify-center disabled:opacity-40 cursor-pointer active:scale-95 transition-all shadow-2xs"
                   >
                     -
                   </button>
-                  <span className="text-2xl font-black text-indigo-700 px-3 min-w-[60px] text-center">
+                  <span className="text-2xl font-black text-indigo-700 dark:text-indigo-400 px-3 min-w-[60px] text-center tabular-nums">
                     {targetHours}h
                   </span>
                   <button
                     type="button"
                     onClick={() => handleSetTargetHours(targetHours + 1)}
                     disabled={targetHours >= 16}
-                    className="w-9 h-9 rounded-lg bg-white border border-stone-300 text-stone-700 hover:bg-stone-100 font-bold text-lg flex items-center justify-center disabled:opacity-40 cursor-pointer active:scale-95 transition-all shadow-2xs"
+                    className="w-9 h-9 rounded-lg bg-white dark:bg-stone-700 border border-stone-300 dark:border-stone-600 text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-600 font-bold text-lg flex items-center justify-center disabled:opacity-40 cursor-pointer active:scale-95 transition-all shadow-2xs"
                   >
                     +
                   </button>
@@ -568,7 +570,7 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
 
               {/* Quick Presets */}
               <div className="flex items-center space-x-2 pt-1 flex-wrap gap-y-2">
-                <span className="text-xs text-stone-500 font-medium">Quick Presets:</span>
+                <span className="text-xs text-stone-500 dark:text-stone-400 font-medium">Quick Presets:</span>
                 {[2, 3, 4, 5, 6, 8, 10].map((h) => (
                   <button
                     key={h}
@@ -577,7 +579,7 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
                     className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
                       targetHours === h
                         ? 'bg-indigo-600 text-white shadow-2xs'
-                        : 'bg-white text-stone-700 border border-stone-200 hover:bg-stone-100'
+                        : 'bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-200 border border-stone-200 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-700'
                     }`}
                   >
                     {h} Hours
@@ -587,41 +589,41 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
             </div>
 
             {/* "How I Can Complete It" Plan Breakdown inside Modal */}
-            <div className="p-4 rounded-xl bg-indigo-50/70 border border-indigo-100 space-y-3 text-xs">
+            <div className="p-4 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-100 dark:border-indigo-900/60 space-y-3 text-xs">
               <div className="flex items-center justify-between">
-                <span className="font-extrabold text-indigo-950 flex items-center space-x-1.5 uppercase tracking-wide">
+                <span className="font-extrabold text-indigo-950 dark:text-indigo-200 flex items-center space-x-1.5 uppercase tracking-wide">
                   <span>🚀</span>
                   <span>How to Complete This Target:</span>
                 </span>
-                <span className="font-bold text-indigo-800">
+                <span className="font-bold text-indigo-800 dark:text-indigo-400">
                   {isTargetAchieved ? 'Target Achieved! 🎉' : `${remainingHours}h ${remainingMins}m remaining`}
                 </span>
               </div>
 
-              <div className="text-stone-700 leading-relaxed">
-                To achieve your <strong>{targetHours}h</strong> study goal today, you need:
+              <div className="text-stone-700 dark:text-stone-300 leading-relaxed">
+                To achieve your <strong className="text-stone-900 dark:text-stone-100">{targetHours}h</strong> study goal today, you need:
               </div>
 
               <div className="grid grid-cols-2 gap-2 text-center">
-                <div className="p-2.5 rounded-lg bg-white border border-indigo-100">
-                  <span className="text-lg font-black text-indigo-700">{pomodorosNeeded}</span>
-                  <span className="text-[11px] text-stone-500 block">x 25-min Pomodoros</span>
+                <div className="p-2.5 rounded-lg bg-white dark:bg-stone-800 border border-indigo-100 dark:border-indigo-900/50">
+                  <span className="text-lg font-black text-indigo-700 dark:text-indigo-400 tabular-nums">{pomodorosNeeded}</span>
+                  <span className="text-[11px] text-stone-500 dark:text-stone-400 block">x 25-min Pomodoros</span>
                 </div>
-                <div className="p-2.5 rounded-lg bg-white border border-indigo-100">
-                  <span className="text-lg font-black text-indigo-700">{deepBlocksNeeded}</span>
-                  <span className="text-[11px] text-stone-500 block">x 50-min Deep Blocks</span>
+                <div className="p-2.5 rounded-lg bg-white dark:bg-stone-800 border border-indigo-100 dark:border-indigo-900/50">
+                  <span className="text-lg font-black text-indigo-700 dark:text-indigo-400 tabular-nums">{deepBlocksNeeded}</span>
+                  <span className="text-[11px] text-stone-500 dark:text-stone-400 block">x 50-min Deep Blocks</span>
                 </div>
               </div>
 
               {suggestedTask && (
                 <div className="pt-1">
-                  <span className="text-[10px] font-bold uppercase text-stone-500 block mb-1">
+                  <span className="text-[10px] font-bold uppercase text-stone-500 dark:text-stone-400 block mb-1">
                     Recommended Next Task:
                   </span>
-                  <div className="p-2.5 rounded-lg bg-white border border-stone-200 flex items-center justify-between">
+                  <div className="p-2.5 rounded-lg bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 flex items-center justify-between">
                     <div className="truncate min-w-0 pr-2">
-                      <p className="font-bold text-stone-900 truncate">{suggestedTask.title}</p>
-                      <p className="text-[10px] text-stone-500">
+                      <p className="font-bold text-stone-900 dark:text-stone-100 truncate">{suggestedTask.title}</p>
+                      <p className="text-[10px] text-stone-500 dark:text-stone-400">
                         {suggestedTask.category} • {suggestedTask.duration || (suggestedTask.studyDurationMinutes ? `${suggestedTask.studyDurationMinutes} min` : '30 min')}
                       </p>
                     </div>
@@ -646,11 +648,11 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
             </div>
 
             {/* Modal Actions */}
-            <div className="flex items-center justify-end space-x-2 pt-2 border-t border-stone-100">
+            <div className="flex items-center justify-end space-x-2 pt-2 border-t border-stone-100 dark:border-stone-800">
               <button
                 type="button"
                 onClick={() => setIsAdjustTargetModalOpen(false)}
-                className="px-4 py-2 bg-stone-900 hover:bg-stone-800 text-white rounded-xl text-xs font-bold transition-all shadow-xs"
+                className="px-4 py-2 bg-stone-900 hover:bg-stone-800 dark:bg-stone-100 dark:hover:bg-stone-200 text-white dark:text-stone-900 rounded-xl text-xs font-bold transition-all shadow-xs"
               >
                 Done
               </button>
@@ -976,7 +978,7 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
 
       {/* Category Filter Pills */}
       <div className="flex items-center space-x-1.5 overflow-x-auto pb-2 mb-4 scrollbar-none text-xs">
-        <div className="flex items-center text-stone-400 mr-1 shrink-0">
+        <div className="flex items-center text-stone-400 dark:text-stone-500 mr-1 shrink-0">
           <Filter className="w-3.5 h-3.5 mr-1" />
           <span>Filter:</span>
         </div>
@@ -987,10 +989,10 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
               key={cat.key}
               id={`filter-${cat.key.replace(/\s+/g, '-').toLowerCase()}`}
               onClick={() => setCategoryFilter(cat.key)}
-              className={`shrink-0 inline-flex items-center space-x-1 px-2.5 py-1 rounded-full font-medium transition-all ${
+              className={`shrink-0 inline-flex items-center space-x-1 px-2.5 py-1 rounded-full font-medium transition-all cursor-pointer ${
                 isSelected
-                  ? 'bg-stone-900 text-white shadow-xs'
-                  : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
+                  ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 shadow-xs'
+                  : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700'
               }`}
             >
               <span>{cat.icon}</span>
@@ -1004,15 +1006,15 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
       {priorityAlert && (
         <div
           id="priority-limit-alert"
-          className="mb-4 p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs flex items-center justify-between animate-in fade-in duration-150"
+          className="mb-4 p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200 text-xs flex items-center justify-between animate-in fade-in duration-150"
         >
           <div className="flex items-center space-x-2">
-            <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+            <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
             <span className="font-semibold">{priorityAlert}</span>
           </div>
           <button
             onClick={() => setPriorityAlert(null)}
-            className="text-amber-700 hover:text-amber-950 font-bold ml-2 text-sm px-1"
+            className="text-amber-700 dark:text-amber-300 hover:text-amber-950 dark:hover:text-amber-100 font-bold ml-2 text-sm px-1 cursor-pointer"
             aria-label="Dismiss alert"
           >
             ×
@@ -1028,10 +1030,10 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
         <section
           id="top-3-priority-section"
           aria-labelledby="top-3-priority-heading"
-          className="rounded-2xl border-2 border-amber-300/80 bg-gradient-to-b from-amber-50/70 via-amber-50/30 to-amber-50/10 p-4 sm:p-4.5 shadow-xs"
+          className="rounded-2xl border-2 border-amber-300/80 dark:border-amber-500/30 bg-gradient-to-b from-amber-50/70 via-amber-50/30 to-amber-50/10 dark:from-amber-950/20 dark:via-stone-900/60 dark:to-stone-900/80 p-4 sm:p-4.5 shadow-xs"
         >
           {/* Top 3 Section Header */}
-          <div className="flex items-center justify-between pb-3 border-b border-amber-200/80">
+          <div className="flex items-center justify-between flex-wrap gap-2 pb-3 border-b border-amber-200/80 dark:border-amber-900/40">
             <div className="flex items-center space-x-2">
               <div className="w-7 h-7 rounded-lg bg-amber-400/90 text-stone-900 flex items-center justify-center font-bold text-sm shadow-2xs">
                 ⭐
@@ -1039,11 +1041,11 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
               <div>
                 <h3
                   id="top-3-priority-heading"
-                  className="text-sm sm:text-base font-extrabold uppercase tracking-wide text-stone-900 flex items-center gap-2"
+                  className="text-sm sm:text-base font-extrabold uppercase tracking-wide text-stone-900 dark:text-stone-100 flex items-center gap-2"
                 >
                   <span>{isToday ? "TODAY'S TOP 3" : "TOP 3 PRIORITIES"}</span>
                 </h3>
-                <p className="text-[11px] text-amber-900/80">
+                <p className="text-[11px] text-amber-900/80 dark:text-amber-300/80">
                   Focus on these 3 most critical items first to conquer your day
                 </p>
               </div>
@@ -1056,10 +1058,10 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
                   type="button"
                   id="auto-pick-top-3-btn"
                   onClick={onAutoPickTop3}
-                  className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 transition-all shadow-2xs cursor-pointer active:scale-95"
+                  className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 hover:bg-amber-200 dark:bg-amber-950/60 dark:hover:bg-amber-900/60 text-amber-900 dark:text-amber-200 border border-amber-300 dark:border-amber-800 transition-all shadow-2xs cursor-pointer active:scale-95"
                   title="Auto-select Top 3 Priorities from your available tasks"
                 >
-                  <Sparkles className="w-3.5 h-3.5 text-amber-600" />
+                  <Sparkles className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                   <span>Auto-Pick Top 3</span>
                 </button>
               )}
@@ -1068,7 +1070,7 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
                 className={`px-2.5 py-0.5 rounded-full text-xs font-bold border transition-colors ${
                   priorityItems.length === 3
                     ? 'bg-amber-400 text-stone-900 border-amber-500 shadow-2xs'
-                    : 'bg-amber-100 text-amber-900 border-amber-300'
+                    : 'bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-200 border-amber-300 dark:border-amber-800'
                 }`}
               >
                 ⭐ {priorityItems.length} / 3
@@ -1082,14 +1084,14 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
               /* Fallback if no Top 3 tasks have been manually selected by user */
               <div
                 id="top-3-fallback-card"
-                className="p-4 rounded-xl border border-dashed border-amber-300 bg-white/80 text-center flex flex-col items-center justify-center space-y-2"
+                className="p-4 rounded-xl border border-dashed border-amber-300 dark:border-amber-800/80 bg-white/80 dark:bg-stone-900/80 text-center flex flex-col items-center justify-center space-y-2"
               >
-                <div className="w-9 h-9 rounded-full bg-amber-100 flex items-center justify-center text-amber-600 text-lg">
+                <div className="w-9 h-9 rounded-full bg-amber-100 dark:bg-amber-950/60 flex items-center justify-center text-amber-600 dark:text-amber-400 text-lg">
                   ⭐
                 </div>
                 <div>
-                  <p className="text-xs font-bold text-stone-800">No Top 3 Priorities Selected Yet</p>
-                  <p className="text-[11px] text-stone-500 max-w-sm mt-0.5">
+                  <p className="text-xs font-bold text-stone-800 dark:text-stone-200">No Top 3 Priorities Selected Yet</p>
+                  <p className="text-[11px] text-stone-500 dark:text-stone-400 max-w-sm mt-0.5">
                     Click the star icon (⭐) next to any task below to set your Top 3 Priorities for today.
                   </p>
                 </div>
@@ -1106,7 +1108,7 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
               </div>
             ) : filteredPriorityItems.length === 0 ? (
               /* When category filter hides selected priorities */
-              <div className="p-3 rounded-xl border border-dashed border-amber-200 bg-white/70 text-center text-xs text-stone-500">
+              <div className="p-3 rounded-xl border border-dashed border-amber-200 dark:border-amber-800/60 bg-white/70 dark:bg-stone-900/70 text-center text-xs text-stone-500 dark:text-stone-400">
                 <span>
                   No top priorities in "{categoryFilter}". ({priorityItems.length} priorities active in other categories)
                 </span>
@@ -1121,7 +1123,7 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
                   text: 'text-stone-700',
                   border: 'border-stone-200',
                 };
-                const rankNumber = Math.min(3, Math.max(1, categoryFilter === 'all' ? (index + 1) : (item.priorityRank || (index + 1))));
+                const rankNumber = Math.min(3, Math.max(1, index + 1));
                 const isOverdue = checkIsOverdue(item);
 
                 return (
@@ -1130,10 +1132,10 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
                     id={`top-priority-row-${item.id}`}
                     className={`group relative flex flex-col sm:flex-row sm:items-center justify-between p-3 sm:p-3.5 rounded-xl border transition-all gap-2 ${
                       item.completed
-                        ? 'bg-emerald-50/50 border-emerald-300 text-stone-600 shadow-2xs'
+                        ? 'bg-emerald-50/50 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800/80 text-stone-600 dark:text-stone-300 shadow-2xs'
                         : isOverdue
-                        ? 'bg-white border-rose-300 shadow-xs'
-                        : 'bg-white border-amber-300/90 hover:border-amber-400 shadow-xs'
+                        ? 'bg-white dark:bg-stone-900 border-rose-300 dark:border-rose-900/80 shadow-xs'
+                        : 'bg-white dark:bg-stone-900 border-amber-300/90 dark:border-amber-700/60 hover:border-amber-400 dark:hover:border-amber-500 shadow-xs'
                     }`}
                   >
                     {/* Left: Star + Rank + Checkbox + Details */}
@@ -1172,12 +1174,12 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
                           isPast
                             ? item.completed
                               ? 'bg-emerald-600/85 text-white cursor-default'
-                              : 'border-2 border-stone-300 bg-stone-100 text-stone-400 cursor-not-allowed opacity-75'
+                              : 'border-2 border-stone-300 dark:border-stone-700 bg-stone-100 dark:bg-stone-800 text-stone-400 cursor-not-allowed opacity-75'
                             : isFuture
-                            ? 'border-2 border-stone-200 bg-stone-100 text-stone-300 cursor-not-allowed opacity-60'
+                            ? 'border-2 border-stone-200 dark:border-stone-700 bg-stone-100 dark:bg-stone-800 text-stone-300 dark:text-stone-600 cursor-not-allowed opacity-60'
                             : item.completed
-                            ? 'bg-emerald-600 text-white'
-                            : 'border-2 border-stone-300 hover:border-stone-500 bg-white'
+                            ? 'bg-emerald-600 dark:bg-emerald-500 text-white shadow-2xs'
+                            : 'border-2 border-stone-300 dark:border-stone-600 hover:border-stone-500 dark:hover:border-stone-400 bg-white dark:bg-stone-800'
                         }`}
                         title={
                           isPast
@@ -1208,7 +1210,7 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
                         <div className="flex items-center space-x-2 flex-wrap gap-y-1">
                           <span
                             className={`text-sm font-bold tracking-tight break-words ${
-                              item.completed ? 'line-through text-stone-500 font-normal' : 'text-stone-900'
+                              item.completed ? 'line-through text-stone-400 dark:text-stone-500 font-normal' : 'text-stone-900 dark:text-stone-100'
                             }`}
                           >
                             {item.title}
@@ -1216,7 +1218,7 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
 
                           {/* Habit Badge */}
                           {item.isHabit && (
-                            <span className="inline-flex items-center space-x-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-stone-100 text-stone-700 border border-stone-200">
+                            <span className="inline-flex items-center space-x-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300 border border-stone-200 dark:border-stone-700">
                               <Repeat className="w-2.5 h-2.5" />
                               <span>Habit</span>
                             </span>
@@ -1235,10 +1237,10 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
                             <span
                               className={`inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
                                 item.completed
-                                  ? 'bg-stone-100 text-stone-500 border-stone-200'
+                                  ? 'bg-stone-100 dark:bg-stone-800 text-stone-500 dark:text-stone-400 border-stone-200 dark:border-stone-700'
                                   : isOverdue
-                                  ? 'bg-rose-50 text-rose-800 border-rose-300'
-                                  : 'bg-amber-50 text-amber-900 border-amber-300'
+                                  ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-800 dark:text-rose-300 border-rose-300 dark:border-rose-800'
+                                  : 'bg-amber-50 dark:bg-amber-950/50 text-amber-900 dark:text-amber-200 border-amber-300 dark:border-amber-800'
                               }`}
                               title={`Deadline: ${formatTime12Hour(item.dueTime)} IST`}
                             >
@@ -1250,10 +1252,10 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
                           {/* Recurring Schedule Badge */}
                           {item.recurringSchedule && item.recurringSchedule !== 'none' && (
                             <span
-                              className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-[10px] font-medium border bg-sky-50 text-sky-800 border-sky-300"
+                              className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-[10px] font-medium border bg-sky-50 dark:bg-sky-950/40 text-sky-800 dark:text-sky-300 border-sky-300 dark:border-sky-800"
                               title={`Recurring schedule: ${item.recurringSchedule}`}
                             >
-                              <Repeat className="w-2.5 h-2.5 text-sky-600" />
+                              <Repeat className="w-2.5 h-2.5 text-sky-600 dark:text-sky-400" />
                               <span className="capitalize">{item.recurringSchedule}</span>
                             </span>
                           )}
@@ -1261,15 +1263,15 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
 
                         {/* Duration / Description */}
                         {(item.duration || item.description) && (
-                          <div className="flex items-center space-x-3 mt-1 text-xs text-stone-500">
+                          <div className="flex items-center space-x-3 mt-1 text-xs text-stone-500 dark:text-stone-400">
                             {item.duration && (
-                              <span className="inline-flex items-center space-x-1 text-stone-500">
-                                <Clock className="w-3 h-3 text-stone-400" />
+                              <span className="inline-flex items-center space-x-1 text-stone-500 dark:text-stone-400 font-mono text-[11px]">
+                                <Clock className="w-3 h-3 text-stone-400 dark:text-stone-500" />
                                 <span>{item.duration}</span>
                               </span>
                             )}
                             {item.description && (
-                              <span className="truncate max-w-sm text-stone-400">
+                              <span className="truncate max-w-sm text-stone-400 dark:text-stone-500">
                                 {item.description}
                               </span>
                             )}
@@ -1278,7 +1280,7 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
 
                         {/* Study-Specific Tracking Session Info */}
                         {item.isStudySession && !item.isRevisionTask && (
-                          <div className="mt-2.5 p-2.5 rounded-xl bg-gradient-to-r from-indigo-50/80 via-white to-indigo-50/40 border border-indigo-200/80 space-y-1.5 shadow-2xs">
+                          <div className="mt-2.5 p-2.5 rounded-xl bg-gradient-to-r from-indigo-50/80 via-white to-indigo-50/40 dark:from-indigo-950/30 dark:via-stone-900 dark:to-indigo-950/20 border border-indigo-200/80 dark:border-indigo-900/50 space-y-1.5 shadow-2xs">
                             <div className="flex items-center justify-between flex-wrap gap-2">
                               <div className="flex items-center space-x-2 flex-wrap gap-y-1">
                                 <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md font-bold bg-indigo-600 text-white text-[11px] shadow-2xs">
@@ -1286,14 +1288,14 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
                                   <span>Subject: {item.studySubject || 'Study'}</span>
                                 </span>
                                 {item.studyTopic && (
-                                  <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md text-xs font-semibold bg-indigo-100/70 text-indigo-900 border border-indigo-200">
+                                  <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md text-xs font-semibold bg-indigo-100/70 dark:bg-indigo-900/40 text-indigo-900 dark:text-indigo-200 border border-indigo-200 dark:border-indigo-800">
                                     <span>Topic:</span>
-                                    <strong className="text-indigo-950 font-bold">{item.studyTopic}</strong>
+                                    <strong className="text-indigo-950 dark:text-indigo-100 font-bold">{item.studyTopic}</strong>
                                   </span>
                                 )}
                                 {item.studyDurationMinutes && (
-                                  <span className="inline-flex items-center space-x-1 text-stone-700 font-medium bg-stone-100 px-2 py-0.5 rounded-md text-[11px]">
-                                    <Clock className="w-3 h-3 text-stone-500" />
+                                  <span className="inline-flex items-center space-x-1 text-stone-700 dark:text-stone-300 font-medium bg-stone-100 dark:bg-stone-800 px-2 py-0.5 rounded-md text-[11px]">
+                                    <Clock className="w-3 h-3 text-stone-500 dark:text-stone-400" />
                                     <span>Study Time: <strong>{Math.floor(item.studyDurationMinutes / 60) > 0 ? `${Math.floor(item.studyDurationMinutes / 60)}h ` : ''}{item.studyDurationMinutes % 60 > 0 ? `${item.studyDurationMinutes % 60}m` : ''}</strong></span>
                                   </span>
                                 )}
@@ -1302,20 +1304,20 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
                               {(item.questionsAttempted !== undefined || item.accuracy !== undefined) && (
                                 <div className="flex items-center space-x-2.5 text-xs">
                                   {item.questionsAttempted !== undefined && (
-                                    <span className="text-stone-600 font-medium">
-                                      Questions: <strong className="text-stone-900">{item.questionsAttempted}</strong>
+                                    <span className="text-stone-600 dark:text-stone-300 font-medium">
+                                      Questions: <strong className="text-stone-900 dark:text-stone-100">{item.questionsAttempted}</strong>
                                       {item.questionsCorrect !== undefined && (
-                                        <> (Correct: <strong className="text-emerald-700">{item.questionsCorrect}</strong>)</>
+                                        <> (Correct: <strong className="text-emerald-700 dark:text-emerald-400">{item.questionsCorrect}</strong>)</>
                                       )}
                                     </span>
                                   )}
                                   {item.accuracy !== undefined && (
                                     <span className={`inline-flex items-center space-x-1 px-2 py-0.5 rounded-md text-[11px] font-bold border ${
                                       item.accuracy >= 80
-                                        ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                                        ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800'
                                         : item.accuracy >= 60
-                                        ? 'bg-amber-50 text-amber-800 border-amber-300'
-                                        : 'bg-rose-50 text-rose-800 border-rose-300'
+                                        ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-800'
+                                        : 'bg-rose-50 dark:bg-rose-950/50 text-rose-800 dark:text-rose-300 border-rose-300 dark:border-rose-800'
                                     }`}>
                                       <Target className="w-3 h-3 mr-0.5" />
                                       <span>{item.accuracy}% Accuracy</span>
@@ -1329,25 +1331,25 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
 
                         {/* Spaced Revision Task Card */}
                         {item.isRevisionTask && (
-                          <div className="mt-2.5 p-2.5 rounded-xl bg-gradient-to-r from-purple-50 via-white to-purple-50/60 border border-purple-200 space-y-1.5 shadow-2xs">
+                          <div className="mt-2.5 p-2.5 rounded-xl bg-gradient-to-r from-purple-50 via-white to-purple-50/60 dark:from-purple-950/30 dark:via-stone-900 dark:to-purple-950/20 border border-purple-200 dark:border-purple-900/50 space-y-1.5 shadow-2xs">
                             <div className="flex items-center justify-between flex-wrap gap-2">
                               <div className="flex items-center space-x-2 flex-wrap gap-y-1">
                                 <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md font-bold bg-purple-600 text-white text-[11px] shadow-2xs">
                                   <span>🧠</span>
                                   <span>Spaced Revision {item.revisionDayOffset !== undefined ? `• Day ${item.revisionDayOffset}` : ''}</span>
                                 </span>
-                                <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md text-xs font-semibold bg-purple-100/80 text-purple-950 border border-purple-200">
+                                <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md text-xs font-semibold bg-purple-100/80 dark:bg-purple-900/40 text-purple-950 dark:text-purple-200 border border-purple-200 dark:border-purple-800">
                                   <span>Topic:</span>
                                   <strong className="font-bold">{item.revisionTopic || item.studyTopic}</strong>
                                 </span>
-                                <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-stone-100 text-stone-700">
+                                <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300">
                                   <span>Subject:</span>
                                   <strong>{item.revisionSubject || item.studySubject}</strong>
                                 </span>
                               </div>
 
                               <div className="flex items-center space-x-2 text-xs">
-                                <span className="text-[11px] text-purple-800 font-semibold">
+                                <span className="text-[11px] text-purple-800 dark:text-purple-300 font-semibold">
                                   Checking off automatically schedules next revision interval
                                 </span>
                               </div>
@@ -1358,13 +1360,13 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
                     </div>
 
                     {/* Right: Dedicated Completion Status + Action Buttons */}
-                    <div className="flex items-center justify-between sm:justify-end space-x-2 pl-9 sm:pl-0 shrink-0">
+                    <div className="flex items-center justify-between sm:justify-end space-x-2 w-full sm:w-auto pt-2 border-t border-amber-200/60 dark:border-amber-900/40 sm:border-0 sm:pt-0 shrink-0">
                       {/* Focus Mode Button */}
                       {isToday && onStartFocus && !item.completed && (
                         <button
                           id={`focus-priority-task-${item.id}`}
                           onClick={() => onStartFocus(item)}
-                          className="inline-flex items-center space-x-1 px-2 py-1 rounded-md text-[11px] font-semibold bg-stone-100 hover:bg-stone-900 text-stone-700 hover:text-emerald-400 border border-stone-200 hover:border-stone-800 transition-all shadow-2xs"
+                          className="inline-flex items-center space-x-1 px-2 py-1 rounded-md text-[11px] font-semibold bg-stone-100 dark:bg-stone-800 hover:bg-stone-900 dark:hover:bg-stone-100 text-stone-700 dark:text-stone-200 hover:text-emerald-400 dark:hover:text-stone-900 border border-stone-200 dark:border-stone-700 transition-all shadow-2xs cursor-pointer"
                           title={`Launch Focus Mode for ${item.title}`}
                         >
                           <Play className="w-2.5 h-2.5 fill-current" />
@@ -1381,7 +1383,7 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
                           <button
                             id={`edit-priority-task-${item.id}`}
                             onClick={() => onEditTask(item.id, selectedDate)}
-                            className="p-1.5 text-stone-400 hover:text-stone-800 hover:bg-stone-100 rounded-md transition-colors"
+                            className="p-1.5 text-stone-400 hover:text-stone-800 dark:hover:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 rounded-md transition-colors cursor-pointer"
                             title="Edit task"
                           >
                             <Edit2 className="w-3.5 h-3.5" />
@@ -1389,7 +1391,7 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
                           <button
                             id={`delete-priority-task-${item.id}`}
                             onClick={() => onDeleteTask(item.id, selectedDate)}
-                            className="p-1.5 text-stone-400 hover:text-red-600 hover:bg-red-50 rounded-md transition-colors"
+                            className="p-1.5 text-stone-400 hover:text-red-600 dark:hover:text-rose-400 hover:bg-red-50 dark:hover:bg-rose-950/40 rounded-md transition-colors cursor-pointer"
                             title="Delete task"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -1409,18 +1411,18 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
         {/* ========================================================================= */}
         <section id="other-tasks-section" aria-labelledby="other-tasks-heading">
           {/* Section Heading */}
-          <div className="flex items-center justify-between pb-2 border-b border-stone-200 mb-3">
+          <div className="flex items-center justify-between pb-2 border-b border-stone-200 dark:border-stone-800 mb-3">
             <h3
               id="other-tasks-heading"
-              className="text-xs font-bold uppercase tracking-wider text-stone-500 flex items-center space-x-2"
+              className="text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400 flex items-center space-x-2"
             >
               <span>OTHER TASKS & HABITS</span>
-              <span className="px-1.5 py-0.2 rounded bg-stone-100 text-stone-600 text-[11px] font-semibold">
+              <span className="px-1.5 py-0.2 rounded bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 text-[11px] font-semibold">
                 {filteredOtherItems.length}
               </span>
             </h3>
             {priorityItems.length < 3 && otherItems.length > 0 && (
-              <span className="text-[11px] text-stone-400">
+              <span className="text-[11px] text-stone-400 dark:text-stone-500">
                 Click ⭐ to pin to Top 3
               </span>
             )}
@@ -1429,21 +1431,21 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
           {/* Other Tasks List */}
           <div className="space-y-2.5">
             {filteredOtherItems.length === 0 ? (
-              <div className="text-center py-6 px-4 border border-dashed border-stone-200 rounded-xl bg-stone-50/50">
+              <div className="text-center py-6 px-4 border border-dashed border-stone-200 dark:border-stone-800 rounded-xl bg-stone-50/50 dark:bg-stone-900/50">
                 {items.length === 0 ? (
                   <>
-                    <div className="w-9 h-9 rounded-full bg-stone-100 flex items-center justify-center text-stone-400 mb-2 mx-auto">
+                    <div className="w-9 h-9 rounded-full bg-stone-100 dark:bg-stone-800 flex items-center justify-center text-stone-400 dark:text-stone-500 mb-2 mx-auto">
                       <Sparkles className="w-4 h-4" />
                     </div>
-                    <p className="text-xs font-semibold text-stone-700">{isPast ? 'No tasks recorded for this day' : 'No tasks for this day'}</p>
-                    <p className="text-[11px] text-stone-500 max-w-xs mt-0.5 mb-3 mx-auto">
+                    <p className="text-xs font-semibold text-stone-700 dark:text-stone-200">{isPast ? 'No tasks recorded for this day' : 'No tasks for this day'}</p>
+                    <p className="text-[11px] text-stone-500 dark:text-stone-400 max-w-xs mt-0.5 mb-3 mx-auto">
                       {isPast ? 'Past days are preserved as read-only historical records.' : 'Schedule your study sessions, coding challenges, or revision tasks to build your streak.'}
                     </p>
                     {!isPast && (
                       <button
                         id="empty-state-add-task-btn"
                         onClick={onAddTask}
-                        className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold rounded-lg shadow-xs transition-colors"
+                        className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-stone-900 hover:bg-stone-800 dark:bg-stone-100 dark:hover:bg-stone-200 text-white dark:text-stone-900 text-xs font-semibold rounded-lg shadow-xs transition-colors cursor-pointer"
                       >
                         <Plus className="w-3.5 h-3.5" />
                         <span>+ Add your first task</span>
@@ -1451,17 +1453,17 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
                     )}
                   </>
                 ) : priorityItems.length > 0 ? (
-                  <p className="text-xs text-stone-500">
+                  <p className="text-xs text-stone-500 dark:text-stone-400">
                     All tasks for this day are currently elevated to your Top 3 Priorities above!
                   </p>
                 ) : (
-                  <p className="text-xs text-stone-500">
+                  <p className="text-xs text-stone-500 dark:text-stone-400">
                     No other tasks under "{categoryFilter}".
                   </p>
                 )}
               </div>
             ) : (
-              filteredOtherItems.map((item, index) => {
+              filteredOtherItems.map((item) => {
                 if (!item) return null;
                 const catMeta = (item.category && CATEGORY_DETAILS[item.category]) || CATEGORY_DETAILS.Other || {
                   icon: '🏷️',
@@ -1477,10 +1479,10 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
                     id={`task-row-${item.id}`}
                     className={`group flex flex-col sm:flex-row sm:items-center justify-between p-3 sm:p-3.5 rounded-xl border transition-all gap-2.5 ${
                       item.completed
-                        ? 'bg-emerald-50/40 border-emerald-200/80 text-stone-600'
+                        ? 'bg-emerald-50/40 dark:bg-emerald-950/20 border-emerald-200/80 dark:border-emerald-900/50 text-stone-600 dark:text-stone-400'
                         : isOverdue
-                        ? 'bg-rose-50/30 border-rose-200 text-stone-900'
-                        : 'bg-white border-stone-200/90 hover:border-stone-300 text-stone-900 shadow-2xs'
+                        ? 'bg-rose-50/30 dark:bg-rose-950/20 border-rose-200 dark:border-rose-900/50 text-stone-900 dark:text-stone-100'
+                        : 'bg-white dark:bg-stone-900 border-stone-200/90 dark:border-stone-800 hover:border-stone-300 dark:hover:border-stone-700 text-stone-900 dark:text-stone-100 shadow-2xs'
                     }`}
                   >
                     {/* Left: Star to Promote + Checkbox + Info */}
@@ -1489,8 +1491,8 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
                       <button
                         id={`star-promote-${item.id}`}
                         onClick={() => handleStarClick(item.id, false)}
-                        className={`p-1 text-stone-300 hover:text-amber-500 hover:scale-110 transition-transform shrink-0 ${
-                          priorityItems.length >= 3 ? 'opacity-40 hover:text-stone-400' : ''
+                        className={`p-1 text-stone-300 dark:text-stone-600 hover:text-amber-500 dark:hover:text-amber-400 hover:scale-110 transition-transform shrink-0 cursor-pointer ${
+                          priorityItems.length >= 3 ? 'opacity-40 hover:text-stone-400 dark:hover:text-stone-500' : ''
                         }`}
                         title={
                           priorityItems.length >= 3
@@ -1511,12 +1513,12 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
                           isPast
                             ? item.completed
                               ? 'bg-emerald-600/85 text-white cursor-default'
-                              : 'border-2 border-stone-300 bg-stone-100 text-stone-400 cursor-not-allowed opacity-75'
+                              : 'border-2 border-stone-300 dark:border-stone-700 bg-stone-100 dark:bg-stone-800 text-stone-400 cursor-not-allowed opacity-75'
                             : isFuture
-                            ? 'border-2 border-stone-200 bg-stone-100 text-stone-300 cursor-not-allowed opacity-60'
+                            ? 'border-2 border-stone-200 dark:border-stone-700 bg-stone-100 dark:bg-stone-800 text-stone-300 dark:text-stone-600 cursor-not-allowed opacity-60'
                             : item.completed
-                            ? 'bg-emerald-600 text-white'
-                            : 'border-2 border-stone-300 hover:border-stone-500 bg-white'
+                            ? 'bg-emerald-600 dark:bg-emerald-500 text-white shadow-2xs'
+                            : 'border-2 border-stone-300 dark:border-stone-600 hover:border-stone-500 dark:hover:border-stone-400 bg-white dark:bg-stone-800'
                         }`}
                         title={
                           isPast
@@ -1546,7 +1548,7 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
                         <div className="flex items-center space-x-2 flex-wrap gap-y-1">
                           <span
                             className={`text-sm font-medium tracking-tight break-words ${
-                              item.completed ? 'line-through text-stone-500 font-normal' : 'text-stone-900'
+                              item.completed ? 'line-through text-stone-400 dark:text-stone-500 font-normal' : 'text-stone-900 dark:text-stone-100'
                             }`}
                           >
                             {item.title}
@@ -1554,7 +1556,7 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
 
                           {/* Habit Badge */}
                           {item.isHabit && (
-                            <span className="inline-flex items-center space-x-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-stone-100 text-stone-700 border border-stone-200">
+                            <span className="inline-flex items-center space-x-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300 border border-stone-200 dark:border-stone-700">
                               <Repeat className="w-2.5 h-2.5" />
                               <span>Habit</span>
                             </span>
@@ -1573,10 +1575,10 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
                             <span
                               className={`inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
                                 item.completed
-                                  ? 'bg-stone-100 text-stone-500 border-stone-200'
+                                  ? 'bg-stone-100 dark:bg-stone-800 text-stone-500 dark:text-stone-400 border-stone-200 dark:border-stone-700'
                                   : isOverdue
-                                  ? 'bg-rose-50 text-rose-800 border-rose-300'
-                                  : 'bg-stone-50 text-stone-700 border-stone-200'
+                                  ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-800 dark:text-rose-300 border-rose-300 dark:border-rose-800'
+                                  : 'bg-stone-50 dark:bg-stone-800 text-stone-700 dark:text-stone-300 border-stone-200 dark:border-stone-700'
                               }`}
                               title={`Deadline: ${formatTime12Hour(item.dueTime)} IST`}
                             >
@@ -1588,10 +1590,10 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
                           {/* Recurring Schedule Badge */}
                           {item.recurringSchedule && item.recurringSchedule !== 'none' && (
                             <span
-                              className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-[10px] font-medium border bg-sky-50 text-sky-800 border-sky-300"
+                              className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-[10px] font-medium border bg-sky-50 dark:bg-sky-950/40 text-sky-800 dark:text-sky-300 border-sky-300 dark:border-sky-800"
                               title={`Recurring schedule: ${item.recurringSchedule}`}
                             >
-                              <Repeat className="w-2.5 h-2.5 text-sky-600" />
+                              <Repeat className="w-2.5 h-2.5 text-sky-600 dark:text-sky-400" />
                               <span className="capitalize">{item.recurringSchedule}</span>
                             </span>
                           )}
@@ -1599,15 +1601,15 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
 
                         {/* Duration & Description */}
                         {(item.duration || item.description) && (
-                          <div className="flex items-center space-x-3 mt-1 text-xs text-stone-500">
+                          <div className="flex items-center space-x-3 mt-1 text-xs text-stone-500 dark:text-stone-400">
                             {item.duration && (
-                              <span className="inline-flex items-center space-x-1 text-stone-500">
-                                <Clock className="w-3 h-3 text-stone-400" />
+                              <span className="inline-flex items-center space-x-1 text-stone-500 dark:text-stone-400 font-mono text-[11px]">
+                                <Clock className="w-3 h-3 text-stone-400 dark:text-stone-500" />
                                 <span>{item.duration}</span>
                               </span>
                             )}
                             {item.description && (
-                              <span className="truncate max-w-sm text-stone-400">
+                              <span className="truncate max-w-sm text-stone-400 dark:text-stone-500">
                                 {item.description}
                               </span>
                             )}
@@ -1616,7 +1618,7 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
 
                         {/* Study-Specific Tracking Session Info */}
                         {item.isStudySession && !item.isRevisionTask && (
-                          <div className="mt-2.5 p-2.5 rounded-xl bg-gradient-to-r from-indigo-50/80 via-white to-indigo-50/40 border border-indigo-200/80 space-y-1.5 shadow-2xs">
+                          <div className="mt-2.5 p-2.5 rounded-xl bg-gradient-to-r from-indigo-50/80 via-white to-indigo-50/40 dark:from-indigo-950/30 dark:via-stone-900 dark:to-indigo-950/20 border border-indigo-200/80 dark:border-indigo-900/50 space-y-1.5 shadow-2xs">
                             <div className="flex items-center justify-between flex-wrap gap-2">
                               <div className="flex items-center space-x-2 flex-wrap gap-y-1">
                                 <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md font-bold bg-indigo-600 text-white text-[11px] shadow-2xs">
@@ -1624,14 +1626,14 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
                                   <span>Subject: {item.studySubject || 'Study'}</span>
                                 </span>
                                 {item.studyTopic && (
-                                  <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md text-xs font-semibold bg-indigo-100/70 text-indigo-900 border border-indigo-200">
+                                  <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md text-xs font-semibold bg-indigo-100/70 dark:bg-indigo-900/40 text-indigo-900 dark:text-indigo-200 border border-indigo-200 dark:border-indigo-800">
                                     <span>Topic:</span>
-                                    <strong className="text-indigo-950 font-bold">{item.studyTopic}</strong>
+                                    <strong className="text-indigo-950 dark:text-indigo-100 font-bold">{item.studyTopic}</strong>
                                   </span>
                                 )}
                                 {item.studyDurationMinutes && (
-                                  <span className="inline-flex items-center space-x-1 text-stone-700 font-medium bg-stone-100 px-2 py-0.5 rounded-md text-[11px]">
-                                    <Clock className="w-3 h-3 text-stone-500" />
+                                  <span className="inline-flex items-center space-x-1 text-stone-700 dark:text-stone-300 font-medium bg-stone-100 dark:bg-stone-800 px-2 py-0.5 rounded-md text-[11px]">
+                                    <Clock className="w-3 h-3 text-stone-500 dark:text-stone-400" />
                                     <span>Study Time: <strong>{Math.floor(item.studyDurationMinutes / 60) > 0 ? `${Math.floor(item.studyDurationMinutes / 60)}h ` : ''}{item.studyDurationMinutes % 60 > 0 ? `${item.studyDurationMinutes % 60}m` : ''}</strong></span>
                                   </span>
                                 )}
@@ -1640,20 +1642,20 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
                               {(item.questionsAttempted !== undefined || item.accuracy !== undefined) && (
                                 <div className="flex items-center space-x-2.5 text-xs">
                                   {item.questionsAttempted !== undefined && (
-                                    <span className="text-stone-600 font-medium">
-                                      Questions: <strong className="text-stone-900">{item.questionsAttempted}</strong>
+                                    <span className="text-stone-600 dark:text-stone-300 font-medium">
+                                      Questions: <strong className="text-stone-900 dark:text-stone-100">{item.questionsAttempted}</strong>
                                       {item.questionsCorrect !== undefined && (
-                                        <> (Correct: <strong className="text-emerald-700">{item.questionsCorrect}</strong>)</>
+                                        <> (Correct: <strong className="text-emerald-700 dark:text-emerald-400">{item.questionsCorrect}</strong>)</>
                                       )}
                                     </span>
                                   )}
                                   {item.accuracy !== undefined && (
                                     <span className={`inline-flex items-center space-x-1 px-2 py-0.5 rounded-md text-[11px] font-bold border ${
                                       item.accuracy >= 80
-                                        ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                                        ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800'
                                         : item.accuracy >= 60
-                                        ? 'bg-amber-50 text-amber-800 border-amber-300'
-                                        : 'bg-rose-50 text-rose-800 border-rose-300'
+                                        ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-800'
+                                        : 'bg-rose-50 dark:bg-rose-950/50 text-rose-800 dark:text-rose-300 border-rose-300 dark:border-rose-800'
                                     }`}>
                                       <Target className="w-3 h-3 mr-0.5" />
                                       <span>{item.accuracy}% Accuracy</span>
@@ -1667,25 +1669,25 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
 
                         {/* Spaced Revision Task Card */}
                         {item.isRevisionTask && (
-                          <div className="mt-2.5 p-2.5 rounded-xl bg-gradient-to-r from-purple-50 via-white to-purple-50/60 border border-purple-200 space-y-1.5 shadow-2xs">
+                          <div className="mt-2.5 p-2.5 rounded-xl bg-gradient-to-r from-purple-50 via-white to-purple-50/60 dark:from-purple-950/30 dark:via-stone-900 dark:to-purple-950/20 border border-purple-200 dark:border-purple-900/50 space-y-1.5 shadow-2xs">
                             <div className="flex items-center justify-between flex-wrap gap-2">
                               <div className="flex items-center space-x-2 flex-wrap gap-y-1">
                                 <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md font-bold bg-purple-600 text-white text-[11px] shadow-2xs">
                                   <span>🧠</span>
                                   <span>Spaced Revision {item.revisionDayOffset !== undefined ? `• Day ${item.revisionDayOffset}` : ''}</span>
                                 </span>
-                                <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md text-xs font-semibold bg-purple-100/80 text-purple-950 border border-purple-200">
+                                <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md text-xs font-semibold bg-purple-100/80 dark:bg-purple-900/40 text-purple-950 dark:text-purple-200 border border-purple-200 dark:border-purple-800">
                                   <span>Topic:</span>
                                   <strong className="font-bold">{item.revisionTopic || item.studyTopic}</strong>
                                 </span>
-                                <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-stone-100 text-stone-700">
+                                <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300">
                                   <span>Subject:</span>
                                   <strong>{item.revisionSubject || item.studySubject}</strong>
                                 </span>
                               </div>
 
                               <div className="flex items-center space-x-2 text-xs">
-                                <span className="text-[11px] text-purple-800 font-semibold">
+                                <span className="text-[11px] text-purple-800 dark:text-purple-300 font-semibold">
                                   Checking off automatically schedules next revision interval
                                 </span>
                               </div>
@@ -1696,13 +1698,13 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
                     </div>
 
                     {/* Right: Dedicated Completion Status + Action Buttons */}
-                    <div className="flex items-center justify-between sm:justify-end space-x-2 w-full sm:w-auto pt-2 border-t border-stone-100/80 sm:pt-0 sm:border-0 shrink-0">
+                    <div className="flex items-center justify-between sm:justify-end space-x-2 w-full sm:w-auto pt-2 border-t border-stone-100/80 dark:border-stone-800 sm:pt-0 sm:border-0 shrink-0">
                       {/* Focus Mode Button */}
                       {isToday && onStartFocus && !item.completed && (
                         <button
                           id={`focus-other-task-${item.id}`}
                           onClick={() => onStartFocus(item)}
-                          className="inline-flex items-center space-x-1 px-2 py-1 rounded-md text-[11px] font-semibold bg-stone-100 hover:bg-stone-900 text-stone-700 hover:text-emerald-400 border border-stone-200 hover:border-stone-800 transition-all shadow-2xs"
+                          className="inline-flex items-center space-x-1 px-2 py-1 rounded-md text-[11px] font-semibold bg-stone-100 dark:bg-stone-800 hover:bg-stone-900 dark:hover:bg-stone-100 text-stone-700 dark:text-stone-200 hover:text-emerald-400 dark:hover:text-stone-900 border border-stone-200 dark:border-stone-700 transition-all shadow-2xs cursor-pointer"
                           title={`Launch Focus Mode for ${item.title}`}
                         >
                           <Play className="w-2.5 h-2.5 fill-current" />
@@ -1719,7 +1721,7 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
                           <button
                             id={`edit-task-${item.id}`}
                             onClick={() => onEditTask(item.id, selectedDate)}
-                            className="p-1.5 text-stone-400 hover:text-stone-800 hover:bg-stone-100 rounded-md transition-colors"
+                            className="p-1.5 text-stone-400 hover:text-stone-800 dark:hover:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 rounded-md transition-colors cursor-pointer"
                             title="Edit task"
                           >
                             <Edit2 className="w-3.5 h-3.5" />
@@ -1727,7 +1729,7 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
                           <button
                             id={`delete-task-${item.id}`}
                             onClick={() => onDeleteTask(item.id, selectedDate)}
-                            className="p-1.5 text-stone-400 hover:text-red-600 hover:bg-red-50 rounded-md transition-colors"
+                            className="p-1.5 text-stone-400 hover:text-red-600 dark:hover:text-rose-400 hover:bg-red-50 dark:hover:bg-rose-950/40 rounded-md transition-colors cursor-pointer"
                             title="Delete task"
                           >
                             <Trash2 className="w-3.5 h-3.5" />

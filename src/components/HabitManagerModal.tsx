@@ -71,24 +71,24 @@ export const HabitManagerModal: React.FC<HabitManagerModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-stone-900/50 backdrop-blur-xs">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-stone-950/75 backdrop-blur-xs">
       <div
         id="habits-manager-modal"
-        className="bg-white rounded-2xl max-w-2xl w-full p-4 sm:p-6 shadow-2xl border border-stone-200 animate-in fade-in zoom-in-95 duration-150 flex flex-col max-h-[88vh]"
+        className="bg-white dark:bg-stone-900 rounded-2xl max-w-2xl w-full p-4 sm:p-6 shadow-2xl border border-stone-200 dark:border-stone-800 animate-in fade-in zoom-in-95 duration-150 flex flex-col max-h-[88vh]"
       >
         {/* Header */}
-        <div className="flex items-center justify-between pb-3 sm:pb-4 border-b border-stone-100">
+        <div className="flex items-center justify-between pb-3 sm:pb-4 border-b border-stone-100 dark:border-stone-800">
           <div>
-            <h3 className="text-lg sm:text-xl font-bold text-stone-900 tracking-tight">
+            <h3 className="text-lg sm:text-xl font-bold text-stone-900 dark:text-stone-100 tracking-tight">
               Habit System
             </h3>
-            <p className="text-xs text-stone-500 mt-0.5">
+            <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
               Recurring daily and weekly habits that build your routine and activity grid
             </p>
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 text-stone-400 hover:text-stone-700 hover:bg-stone-100 rounded-lg transition-colors"
+            className="p-1.5 text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 rounded-lg transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -101,31 +101,31 @@ export const HabitManagerModal: React.FC<HabitManagerModalProps> = ({
             <button
               id="new-habit-prompt-btn"
               onClick={() => setIsCreating(true)}
-              className="w-full py-3 px-4 border-2 border-dashed border-stone-300 hover:border-stone-400 rounded-xl text-stone-700 font-semibold text-sm flex items-center justify-center space-x-2 bg-stone-50/50 hover:bg-stone-50 transition-colors"
+              className="w-full py-3 px-4 border-2 border-dashed border-stone-300 dark:border-stone-700 hover:border-stone-400 dark:hover:border-stone-600 rounded-xl text-stone-700 dark:text-stone-300 font-semibold text-sm flex items-center justify-center space-x-2 bg-stone-50/50 dark:bg-stone-850/50 hover:bg-stone-50 dark:hover:bg-stone-850 transition-colors cursor-pointer"
             >
-              <Plus className="w-4 h-4 text-emerald-600" />
+              <Plus className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
               <span>Create New Recurring Habit</span>
             </button>
           ) : (
             <form
               onSubmit={handleCreateSubmit}
-              className="bg-stone-50 rounded-xl p-4 border border-stone-200 space-y-3"
+              className="bg-stone-50 dark:bg-stone-850 rounded-xl p-4 border border-stone-200 dark:border-stone-750 space-y-3"
             >
-              <div className="flex items-center justify-between pb-2 border-b border-stone-200/60">
-                <span className="text-xs font-bold uppercase tracking-wider text-stone-700">
+              <div className="flex items-center justify-between pb-2 border-b border-stone-200/60 dark:border-stone-700">
+                <span className="text-xs font-bold uppercase tracking-wider text-stone-700 dark:text-stone-300">
                   New Habit Definition
                 </span>
                 <button
                   type="button"
                   onClick={() => setIsCreating(false)}
-                  className="text-xs text-stone-400 hover:text-stone-700 font-medium"
+                  className="text-xs text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 font-medium cursor-pointer"
                 >
                   Cancel
                 </button>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-stone-600 mb-1">
+                <label className="block text-xs font-semibold text-stone-600 dark:text-stone-400 mb-1">
                   Habit Name (with emoji) <span className="text-red-500">*</span>
                 </label>
                 <input
@@ -135,14 +135,14 @@ export const HabitManagerModal: React.FC<HabitManagerModalProps> = ({
                   placeholder="e.g. 📚 CGL Study, 💻 Coding, 🗣️ English Speaking"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="w-full px-3 py-2 bg-white rounded-lg border border-stone-300 text-sm focus:outline-none focus:ring-2 focus:ring-stone-900"
+                  className="w-full px-3 py-2 bg-white dark:bg-stone-800 rounded-lg border border-stone-300 dark:border-stone-700 text-stone-900 dark:text-stone-100 text-sm focus:outline-none focus:ring-2 focus:ring-stone-900 dark:focus:ring-stone-100"
                   autoFocus
                 />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-stone-600 mb-1">
+                  <label className="block text-xs font-semibold text-stone-600 dark:text-stone-400 mb-1">
                     Category
                   </label>
                   <CategorySelector
@@ -153,14 +153,14 @@ export const HabitManagerModal: React.FC<HabitManagerModalProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-stone-600 mb-1">
+                  <label className="block text-xs font-semibold text-stone-600 dark:text-stone-400 mb-1">
                     Frequency
                   </label>
                   <select
                     id="habit-frequency-select"
                     value={frequency}
                     onChange={(e) => setFrequency(e.target.value as 'daily' | 'weekly')}
-                    className="w-full px-2.5 py-1.5 bg-white rounded-lg border border-stone-300 text-sm focus:outline-none focus:ring-2 focus:ring-stone-900"
+                    className="w-full px-2.5 py-1.5 bg-white dark:bg-stone-800 rounded-lg border border-stone-300 dark:border-stone-700 text-stone-900 dark:text-stone-100 text-sm focus:outline-none focus:ring-2 focus:ring-stone-900 dark:focus:ring-stone-100"
                   >
                     <option value="daily">Daily</option>
                     <option value="weekly">Weekly</option>
@@ -168,7 +168,7 @@ export const HabitManagerModal: React.FC<HabitManagerModalProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-stone-600 mb-1">
+                  <label className="block text-xs font-semibold text-stone-600 dark:text-stone-400 mb-1">
                     Target Duration
                   </label>
                   <input
@@ -177,13 +177,13 @@ export const HabitManagerModal: React.FC<HabitManagerModalProps> = ({
                     placeholder="e.g. 1 hour, 30 min"
                     value={target}
                     onChange={(e) => setTarget(e.target.value)}
-                    className="w-full px-2.5 py-1.5 bg-white rounded-lg border border-stone-300 text-sm focus:outline-none focus:ring-2 focus:ring-stone-900"
+                    className="w-full px-2.5 py-1.5 bg-white dark:bg-stone-800 rounded-lg border border-stone-300 dark:border-stone-700 text-stone-900 dark:text-stone-100 text-sm focus:outline-none focus:ring-2 focus:ring-stone-900 dark:focus:ring-stone-100"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-stone-600 mb-1">
+                <label className="block text-xs font-semibold text-stone-600 dark:text-stone-400 mb-1">
                   Description / Method
                 </label>
                 <input
@@ -192,18 +192,18 @@ export const HabitManagerModal: React.FC<HabitManagerModalProps> = ({
                   placeholder="e.g. Solve 20 quantitative problems, or 1 mock section"
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
-                  className="w-full px-3 py-1.5 bg-white rounded-lg border border-stone-300 text-sm focus:outline-none focus:ring-2 focus:ring-stone-900"
+                  className="w-full px-3 py-1.5 bg-white dark:bg-stone-800 rounded-lg border border-stone-300 dark:border-stone-700 text-stone-900 dark:text-stone-100 text-sm focus:outline-none focus:ring-2 focus:ring-stone-900 dark:focus:ring-stone-100"
                 />
               </div>
 
               {/* Deadline */}
-              <div className="p-3 bg-stone-50 rounded-xl border border-stone-200/80 space-y-2">
+              <div className="p-3 bg-stone-50 dark:bg-stone-900 rounded-xl border border-stone-200/80 dark:border-stone-800 space-y-2">
                 <div className="flex items-center justify-between">
-                  <label className="text-xs font-bold uppercase tracking-wider text-stone-700 flex items-center">
+                  <label className="text-xs font-bold uppercase tracking-wider text-stone-700 dark:text-stone-300 flex items-center">
                     <Clock className="w-3.5 h-3.5 mr-1 text-stone-500" />
                     Deadline Time ({formatTime12Hour(dueTime)})
                   </label>
-                  <span className="text-[10px] font-semibold text-stone-600 bg-stone-200/70 px-1.5 py-0.5 rounded">
+                  <span className="text-[10px] font-semibold text-stone-600 dark:text-stone-400 bg-stone-200/70 dark:bg-stone-800 px-1.5 py-0.5 rounded">
                     Asia/Kolkata
                   </span>
                 </div>
@@ -214,7 +214,7 @@ export const HabitManagerModal: React.FC<HabitManagerModalProps> = ({
                     type="time"
                     value={dueTime}
                     onChange={(e) => setDueTime(e.target.value)}
-                    className="px-2.5 py-1.5 bg-white rounded-lg border border-stone-300 text-sm focus:outline-none focus:ring-2 focus:ring-stone-900"
+                    className="px-2.5 py-1.5 bg-white dark:bg-stone-800 rounded-lg border border-stone-300 dark:border-stone-700 text-stone-900 dark:text-stone-100 text-sm focus:outline-none focus:ring-2 focus:ring-stone-900 dark:focus:ring-stone-100"
                   />
                 </div>
               </div>
@@ -223,7 +223,7 @@ export const HabitManagerModal: React.FC<HabitManagerModalProps> = ({
                 <button
                   id="save-habit-submit-btn"
                   type="submit"
-                  className="px-4 py-2 bg-stone-900 text-white rounded-lg text-xs font-bold uppercase tracking-wider hover:bg-stone-800 transition-colors shadow-xs"
+                  className="px-4 py-2 bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 rounded-lg text-xs font-bold uppercase tracking-wider hover:bg-stone-800 dark:hover:bg-white transition-colors shadow-xs cursor-pointer"
                 >
                   Save Habit
                 </button>
@@ -233,7 +233,7 @@ export const HabitManagerModal: React.FC<HabitManagerModalProps> = ({
 
           {/* List of Habits */}
           <div className="space-y-2.5">
-            <span className="text-xs font-semibold uppercase tracking-wider text-stone-500 block">
+            <span className="text-xs font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400 block">
               Configured Habits ({habits.length})
             </span>
 
@@ -246,8 +246,8 @@ export const HabitManagerModal: React.FC<HabitManagerModalProps> = ({
                   id={`habit-card-${habit.id}`}
                   className={`p-3 sm:p-3.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 transition-all ${
                     habit.active
-                      ? 'bg-white border-stone-200 shadow-xs'
-                      : 'bg-stone-50 border-stone-200/60 opacity-60'
+                      ? 'bg-white dark:bg-stone-850 border-stone-200 dark:border-stone-800 shadow-xs'
+                      : 'bg-stone-50 dark:bg-stone-900 border-stone-200/60 dark:border-stone-800/60 opacity-60'
                   }`}
                 >
                   <div className="flex items-start space-x-3 flex-1 min-w-0">
@@ -257,10 +257,10 @@ export const HabitManagerModal: React.FC<HabitManagerModalProps> = ({
 
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center space-x-2 flex-wrap gap-y-1">
-                        <h4 className="text-sm font-bold text-stone-900 tracking-tight">
+                        <h4 className="text-sm font-bold text-stone-900 dark:text-stone-100 tracking-tight">
                           {habit.name}
                         </h4>
-                        <span className="px-2 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wider bg-stone-100 text-stone-600 border border-stone-200">
+                        <span className="px-2 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wider bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 border border-stone-200 dark:border-stone-700">
                           {habit.frequency}
                         </span>
                         <span
@@ -271,15 +271,21 @@ export const HabitManagerModal: React.FC<HabitManagerModalProps> = ({
 
                         {/* Due Time Badge */}
                         {habit.dueTime && (
-                          <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-stone-100 text-stone-700 border border-stone-200">
+                          <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300 border border-stone-200 dark:border-stone-700">
                             <Clock className="w-2.5 h-2.5 text-stone-500" />
                             <span>{formatTime12Hour(habit.dueTime)}</span>
+                          </span>
+                        )}
+                        {/* Stopped Status Badge */}
+                        {!habit.active && (
+                          <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                            Stopped{habit.endDate ? ` (${habit.endDate})` : ''} • History intact
                           </span>
                         )}
                       </div>
 
                       {habit.description && (
-                        <p className="text-xs text-stone-500 mt-0.5 truncate">
+                        <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5 truncate">
                           {habit.description}
                         </p>
                       )}
@@ -294,25 +300,29 @@ export const HabitManagerModal: React.FC<HabitManagerModalProps> = ({
                   </div>
 
                   {/* Actions */}
-                  <div className="flex items-center justify-between sm:justify-end space-x-2 w-full sm:w-auto pt-2 border-t border-stone-100 sm:pt-0 sm:border-0 shrink-0">
+                  <div className="flex items-center justify-between sm:justify-end space-x-2 w-full sm:w-auto pt-2 border-t border-stone-100 dark:border-stone-800 sm:pt-0 sm:border-0 shrink-0">
                     <button
                       id={`toggle-habit-active-${habit.id}`}
                       onClick={() => onToggleActive(habit.id)}
-                      className={`p-1.5 sm:p-2 rounded-lg text-xs font-semibold flex items-center space-x-1 transition-colors ${
+                      className={`p-1.5 sm:p-2 rounded-lg text-xs font-semibold flex items-center space-x-1 transition-colors cursor-pointer ${
                         habit.active
-                          ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                          : 'bg-stone-200 text-stone-600 hover:bg-stone-300'
+                          ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/60'
+                          : 'bg-stone-200 dark:bg-stone-800 text-stone-700 dark:text-stone-300 hover:bg-stone-300 dark:hover:bg-stone-700'
                       }`}
-                      title={habit.active ? 'Habit is active' : 'Habit is paused'}
+                      title={
+                        habit.active
+                          ? 'Stop habit: keeps past history and done tasks intact, stops future tasks'
+                          : 'Resume habit: activates habit for today and future days'
+                      }
                     >
                       <Power className="w-3.5 h-3.5" />
-                      <span>{habit.active ? 'Active' : 'Paused'}</span>
+                      <span>{habit.active ? 'Active' : 'Stopped'}</span>
                     </button>
 
                     <button
                       id={`delete-habit-${habit.id}`}
                       onClick={() => onDeleteHabit(habit.id)}
-                      className="p-1.5 sm:p-2 text-stone-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                      className="p-1.5 sm:p-2 text-stone-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-lg transition-colors cursor-pointer"
                       title="Delete habit"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -325,10 +335,10 @@ export const HabitManagerModal: React.FC<HabitManagerModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="pt-3 border-t border-stone-100 flex items-center justify-end">
+        <div className="pt-3 border-t border-stone-100 dark:border-stone-800 flex items-center justify-end">
           <button
             onClick={onClose}
-            className="px-5 py-2 text-sm font-semibold text-white bg-stone-900 hover:bg-stone-800 rounded-xl transition-colors shadow-xs"
+            className="px-5 py-2 text-sm font-semibold text-white dark:text-stone-900 bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white rounded-xl transition-colors shadow-xs cursor-pointer"
           >
             Done
           </button>
