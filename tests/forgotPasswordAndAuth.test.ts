@@ -53,7 +53,7 @@ describe('Forgot Password, Login Brand Logo & Removal of Reset Demo Data', () =>
     );
   });
 
-  it('LoginPage renders the interactive brand logo button with accessible title and forgot password link', () => {
+  it('LoginPage renders the brand logo header and does NOT show the "Forgot password?" option', () => {
     const html = renderToStaticMarkup(
       React.createElement(LoginPage, {
         onLoginSuccess: () => {},
@@ -66,18 +66,24 @@ describe('Forgot Password, Login Brand Logo & Removal of Reset Demo Data', () =>
       'Must render interactive logo button with id="login-brand-logo-btn"'
     );
     assert.ok(
-      html.includes('TaskTracker'),
-      'Must display TaskTracker app name'
+      html.includes('Habit &amp; Task Tracker') || html.includes('TaskTracker'),
+      'Must display brand app name'
     );
     assert.ok(
       html.includes('Deep Work, Habits &amp; Exam Prep'),
       'Must display app subtitle'
     );
 
-    // Verify "Forgot password?" option on the login form
-    assert.ok(
-      html.includes('id="forgot-password-link"') || html.includes('Forgot password?'),
-      'Must render "Forgot password?" link on the login form'
+    // Verify "Forgot password?" option is cleanly removed from the login form
+    assert.strictEqual(
+      html.includes('Forgot password?'),
+      false,
+      'Must NOT render "Forgot password?" link on the login form'
+    );
+    assert.strictEqual(
+      html.includes('id="forgot-password-link"'),
+      false,
+      'Must NOT render id="forgot-password-link" on the login form'
     );
   });
 

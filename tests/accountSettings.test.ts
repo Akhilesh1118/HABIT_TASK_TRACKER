@@ -66,7 +66,7 @@ describe('Account & Security Settings Modal & Endpoints', () => {
     const userId = signupRes.user!.userId;
 
     // 1. Update Profile Name
-    const updateRes = await authService.updateProfile(userId, 'Alex Updated');
+    const updateRes = await authService.updateProfile(userId, { name: 'Alex Updated' });
     assert.strictEqual(updateRes.success, true);
     assert.strictEqual(updateRes.user?.name, 'Alex Updated');
 
@@ -88,16 +88,23 @@ describe('Account & Security Settings Modal & Endpoints', () => {
 
     // 4. Delete Account
     // Seed a task for this user
-    await dbService.saveTask({
-      id: `task_${Date.now()}`,
-      userId,
-      title: 'Temporary Task to be pruned',
-      date: '2026-11-01',
-      category: 'study',
-      completed: false,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    });
+    dbService.syncData(
+      {
+        tasks: [
+          {
+            id: `task_${Date.now()}`,
+            userId,
+            title: 'Temporary Task to be pruned',
+            date: '2026-11-01',
+            category: 'study',
+            completed: false,
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+          },
+        ],
+      },
+      userId
+    );
 
     const deleteRes = await authService.deleteAccount(userId, 'NewPassword456!');
     assert.strictEqual(deleteRes.success, true);
@@ -107,7 +114,7 @@ describe('Account & Security Settings Modal & Endpoints', () => {
     assert.strictEqual(loginAfterDelete.success, false);
 
     // Verify user tasks are deleted
-    const userTasks = await dbService.getTasks(userId);
+    const userTasks = dbService.getTasks(userId);
     assert.strictEqual(userTasks.length, 0);
   });
 });

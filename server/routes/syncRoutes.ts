@@ -105,21 +105,6 @@ syncRouter.get('/', requireAuth, async (req: Request, res: Response) => {
             dbService.saveCategories(userId, categories);
           }
         }
-
-        // Diagnostic logging
-        console.log('[BACKEND] GET /api/sync:', {
-          endpoint: 'GET /api/sync',
-          authenticatedUserId: userId,
-          mongoDatabase: mongoose.connection?.name || 'unknown',
-          mongoDocumentsReturned: {
-            tasks: tasks.length,
-            habits: habits.length,
-            habitCompletions: habitCompletions.length,
-            taskCompletions: taskCompletions.length,
-            focusSessions: focusSessions.length,
-            categories: categories.length,
-          },
-        });
       } catch (err: any) {
         console.warn('[SyncRoutes] Error reading from MongoDB, falling back to local:', err?.message);
         tasks = dbService.getTasks(userId);

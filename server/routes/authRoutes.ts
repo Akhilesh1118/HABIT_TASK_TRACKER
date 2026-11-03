@@ -205,6 +205,10 @@ authRouter.post('/reset-password', async (req: Request, res: Response) => {
       return res.status(400).json(result);
     }
 
+    if (result.token) {
+      res.cookie('auth_token', result.token, getAuthCookieOptions(true));
+    }
+
     return res.json(result);
   } catch (err: any) {
     return res.status(500).json({

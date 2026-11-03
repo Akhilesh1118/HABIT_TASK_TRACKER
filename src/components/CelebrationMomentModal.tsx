@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { Trophy, Sparkles, Star, Award, CheckCircle2, ArrowRight, X } from 'lucide-react';
+import { Trophy, Sparkles, Award, ArrowRight, X } from 'lucide-react';
 import { MilestoneBadge } from '../types';
 import { triggerConfetti, playCelebrationFanfare } from '../utils/celebration';
 

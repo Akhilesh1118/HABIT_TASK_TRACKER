@@ -1,5 +1,5 @@
 // Minimal Progressive Web App Service Worker
-const CACHE_NAME = 'habit-task-tracker-v1';
+const CACHE_NAME = 'habit-task-tracker-v2';
 const PRECACHE_ASSETS = [
   '/',
   '/index.html',
@@ -35,6 +35,20 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // Never intercept or cache Vite development dependencies or source scripts
+  if (
+    url.pathname.includes('/node_modules/') ||
+    url.pathname.includes('/@vite/') ||
+    url.pathname.includes('/@fs/') ||
+    url.pathname.includes('/src/') ||
+    url.pathname.endsWith('.ts') ||
+    url.pathname.endsWith('.tsx') ||
+    url.searchParams.has('v') ||
+    url.searchParams.has('t')
+  ) {
+    return;
+  }
+
   // Network-first with cache fallback for HTML navigation
   if (event.request.mode === 'navigate') {
     event.respondWith(
@@ -45,7 +59,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Stale-while-revalidate for static assets
+  // Stale-while-revalidate for static assets in production only
   event.respondWith(
     caches.match(event.request).then((cachedResponse) => {
       const fetchPromise = fetch(event.request).then((networkResponse) => {

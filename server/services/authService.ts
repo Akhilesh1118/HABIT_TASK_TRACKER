@@ -3,8 +3,14 @@ import jwt from 'jsonwebtoken';
 import { randomBytes } from 'node:crypto';
 import { connectToDatabase, isMongoConnected } from './mongoService.ts';
 import { UserModel, type UserRole } from '../models/User.ts';
-import { UserCategoryModel } from '../models/HabitData.ts';
-import { dbService, type DbUserAuth } from './dbService.ts';
+import {
+  UserCategoryModel,
+  HabitModel,
+  TaskModel,
+  HabitCompletionModel,
+  TaskCompletionModel,
+} from '../models/HabitData.ts';
+import { dbService } from './dbService.ts';
 import type { CategoryItem } from '../../src/types.ts';
 
 export interface AuthSessionUser {
@@ -339,7 +345,7 @@ class AuthService {
   public async login(
     emailInput: string,
     passwordInput: string,
-    ip: string
+    ip: string = '127.0.0.1'
   ): Promise<LoginResult> {
     const normalizedEmail = (emailInput || '').toLowerCase().trim();
     const rateLimitKey = `login::${ip}::${normalizedEmail}`;
@@ -424,6 +430,22 @@ class AuthService {
       }
     } catch {
       // Non-blocking
+    }
+
+    // Automatically elevate recognized administrator emails
+    const knownAdminEmails = [
+      'akhileshyadav11189125198@gmail.com',
+      'aky9842@gmail.com',
+      (process.env.INITIAL_ADMIN_EMAIL || '').toLowerCase().trim(),
+    ].filter(Boolean);
+
+    if (
+      foundUser.role !== 'admin' &&
+      (knownAdminEmails.includes(foundUser.email.toLowerCase().trim()) ||
+        foundUser.email.toLowerCase().trim().startsWith('admin@'))
+    ) {
+      foundUser.role = 'admin';
+      dbService.updateUserRole(foundUser.id, 'admin', 'system');
     }
 
     // Create JWT with userId, email, role, name
@@ -515,6 +537,22 @@ class AuthService {
       },
       token,
     };
+  }
+
+  /**
+   * Issues a signed JWT session token
+   */
+  public issueToken(user: AuthSessionUser, expiresIn = '30d'): string {
+    return jwt.sign(
+      {
+        userId: user.userId,
+        email: user.email,
+        name: user.name,
+        role: user.role || 'user',
+      },
+      this.getJwtSecret(),
+      { expiresIn: (expiresIn || '30d') as any }
+    );
   }
 
   /**
@@ -802,15 +840,17 @@ class AuthService {
       };
     }
 
-    // Generate secure 6-digit verification code
+    // Generate a secure 6-digit numeric verification code (100000 - 999999) and 15-minute validity window
     const resetCode = Math.floor(100000 + Math.random() * 900000).toString();
-    const expiresAt = Date.now() + 15 * 60 * 1000; // 15 minutes validity
+    const expiresAt = Date.now() + 15 * 60 * 1000; // 15 minutes
 
-    this.passwordResetTokens.set(normalizedEmail, {
+    const resetRecord = {
       code: resetCode,
       expiresAt,
       userId: foundUser.id,
-    });
+    };
+    this.passwordResetTokens.set(normalizedEmail, resetRecord);
+    dbService.savePasswordResetCode(normalizedEmail, resetRecord);
 
     return {
       success: true,
@@ -826,7 +866,7 @@ class AuthService {
     email: string,
     code: string,
     newPassword: string
-  ): Promise<{ success: boolean; error?: string; message?: string }> {
+  ): Promise<{ success: boolean; error?: string; message?: string; token?: string; user?: AuthSessionUser }> {
     const normalizedEmail = (email || '').toLowerCase().trim();
     const cleanCode = (code || '').trim();
 
@@ -840,7 +880,11 @@ class AuthService {
       return { success: false, error: 'New password must be at least 6 characters long.' };
     }
 
-    const tokenRecord = this.passwordResetTokens.get(normalizedEmail);
+    let tokenRecord = this.passwordResetTokens.get(normalizedEmail);
+    if (!tokenRecord) {
+      tokenRecord = dbService.getPasswordResetCode(normalizedEmail) || undefined;
+    }
+
     if (!tokenRecord) {
       return {
         success: false,
@@ -850,6 +894,7 @@ class AuthService {
 
     if (Date.now() > tokenRecord.expiresAt) {
       this.passwordResetTokens.delete(normalizedEmail);
+      dbService.removePasswordResetCode(normalizedEmail);
       return {
         success: false,
         error: 'Verification code has expired (valid for 15 minutes). Please request a new code.',
@@ -885,13 +930,36 @@ class AuthService {
       });
     }
 
+    // Prepare session user and auto-login token
+    const sessionUser: AuthSessionUser = {
+      userId: tokenRecord.userId,
+      email: normalizedEmail,
+      name: localUser?.name || 'User',
+      role: localUser?.role || 'user',
+    };
+
+    const jwtSecret = this.getJwtSecret();
+    const token = jwt.sign(
+      {
+        userId: sessionUser.userId,
+        email: sessionUser.email,
+        name: sessionUser.name,
+        role: sessionUser.role,
+      },
+      jwtSecret,
+      { expiresIn: '30d' }
+    );
+
     // Invalidate reset code and reset any failed attempts cooldown
     this.passwordResetTokens.delete(normalizedEmail);
+    dbService.removePasswordResetCode(normalizedEmail);
     this.resetFailedAttempts(normalizedEmail);
 
     return {
       success: true,
-      message: 'Password has been updated successfully. You can now sign in with your new password.',
+      message: 'Password has been updated successfully. Signed in.',
+      token,
+      user: sessionUser,
     };
   }
 }

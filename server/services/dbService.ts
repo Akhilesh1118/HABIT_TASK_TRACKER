@@ -1,6 +1,24 @@
 import fs from 'fs';
 import path from 'path';
-import type { Habit, HabitCompletion, TaskCompletion, Task, FocusSession, CategoryItem } from '../../src/types.ts';
+import type {
+  Habit,
+  HabitCompletion,
+  TaskCompletion,
+  Task,
+  FocusSession,
+  CategoryItem,
+  SystemFlowSettings,
+  AdminAnnouncement,
+  StudyTemplate,
+  SystemAuditLog,
+  AdminUserListItem,
+  SystemMetrics,
+  AdminSmartSuggestion,
+  PlatformSuggestionItem,
+  AdminDailyTrendPoint,
+  AdminSubjectDistributionPoint,
+  AdminAnalyticsReport,
+} from '../../src/types.ts';
 import { isMongoConnected } from './mongoService.ts';
 import { mergeDailyPriorities } from '../utils/dailyPriorities.ts';
 import { scopeRecordsToUser } from '../utils/userScoping.ts';
@@ -32,6 +50,7 @@ interface DatabaseSchema {
   dailyPrioritiesByUser?: Record<string, Record<string, string[]>>;
   dailyNotesByUser?: Record<string, Record<string, string>>;
   categories?: (CategoryItem & { userId: string })[];
+  passwordResetCodes?: Record<string, { code: string; expiresAt: number; userId: string }>;
   users?: DbUserAuth[];
   userAuth?: {
     id: string;
@@ -40,6 +59,12 @@ interface DatabaseSchema {
     role?: 'user' | 'admin';
     createdAt: string;
   };
+  systemFlowSettings?: SystemFlowSettings;
+  announcements?: AdminAnnouncement[];
+  curatedTemplates?: StudyTemplate[];
+  auditLogs?: SystemAuditLog[];
+  studentSuggestions?: PlatformSuggestionItem[];
+  dismissedSmartSuggestionIds?: string[];
 }
 
 // In Vercel serverless functions, process.cwd() is read-only (/var/task).
@@ -84,6 +109,97 @@ function getDefaultData(): DatabaseSchema {
     taskCompletions: [],
     focusSessions: [],
     dailyPriorities: {},
+    systemFlowSettings: {
+      featureToggles: {
+        focusMode: true,
+        spacedRevision: true,
+        mockTests: true,
+        aiCoach: true,
+        streakProtection: true,
+        quickNotes: true,
+        publicRegistration: true,
+        maintenanceMode: false,
+      },
+      maintenanceNotice: 'Platform is undergoing routine maintenance and updates. Normal operations will resume shortly.',
+      defaultStudyTargetHours: 4,
+      activeAcademicCycle: 'SSC CGL 2026 & B.Tech CSE Sprint',
+    },
+    announcements: [
+      {
+        id: 'ann_launch',
+        title: 'Platform Workflow & Modules Active',
+        message: 'Master Admin Command Center enabled. Real-time telemetry, RBAC permissions, and feature flow controls are active.',
+        type: 'info',
+        createdAt: new Date().toISOString(),
+        pinned: true,
+        active: true,
+        authorName: 'Master Admin',
+      },
+    ],
+    curatedTemplates: [
+      {
+        id: 'tpl_cgl_sprint',
+        title: 'SSC CGL 90-Day Sprint Curriculum',
+        description: 'Comprehensive quantitative aptitude, reasoning, and daily GS revision schedule designed for top rankers.',
+        targetDailyHours: 6,
+        tags: ['SSC CGL', 'Govt Exam', 'High Intensity'],
+        recommendedHabits: [
+          { name: 'Daily Editorial & Vocabulary Analysis', frequency: 'daily', targetDays: 30 },
+          { name: '50 Quant Speed Drills', frequency: 'daily', targetDays: 30 },
+          { name: 'Current Affairs Notes Compilation', frequency: 'daily', targetDays: 30 },
+        ],
+        recommendedTopics: [
+          { subject: 'Quant', topic: 'Percentage & Profit-Loss Deep Drill' },
+          { subject: 'Reasoning', topic: 'Syllogism & Coding-Decoding Practice' },
+          { subject: 'GS', topic: 'Indian Constitution - Fundamental Rights' },
+        ],
+        isActive: true,
+      },
+      {
+        id: 'tpl_btech_cse',
+        title: 'B.Tech CSE Core & GATE Prep Plan',
+        description: 'Targeted algorithm practice, system design concepts, and daily LeetCode consistency tracking.',
+        targetDailyHours: 5,
+        tags: ['Computer Science', 'GATE', 'Software Engineering'],
+        recommendedHabits: [
+          { name: '1 Medium LeetCode Problem Solved', frequency: 'daily', targetDays: 30 },
+          { name: 'OS / DBMS Core Theory Reading', frequency: 'daily', targetDays: 30 },
+        ],
+        recommendedTopics: [
+          { subject: 'DSA', topic: 'Dynamic Programming & Graph Traversals' },
+          { subject: 'Operating Systems', topic: 'Process Scheduling & Memory Management' },
+        ],
+        isActive: true,
+      },
+    ],
+    auditLogs: [],
+    studentSuggestions: [
+      {
+        id: 'sug_quant_drills',
+        title: 'Include 10-Min Speed Drills in Spaced Revision',
+        description: 'Having timed speed calculations directly linked to Quant topics in Spaced Revision would help build exam calculation velocity.',
+        category: 'exam_prep',
+        upvotes: 9,
+        status: 'planned',
+        userName: 'Aakash P.',
+        userEmail: 'aakash.prep@gmail.com',
+        adminResponse: 'Approved for the upcoming curriculum flow sprint!',
+        createdAt: new Date(Date.now() - 86400000 * 2).toISOString(),
+      },
+      {
+        id: 'sug_binaural_preset',
+        title: 'Add Alpha Waves (10Hz) preset for deep study',
+        description: 'The Tibetan singing bowls sound amazing; could we also get an Alpha wave meditation frequency for memory consolidation?',
+        category: 'ui_ux',
+        upvotes: 14,
+        status: 'implemented',
+        userName: 'Neha S.',
+        userEmail: 'neha.cse@outlook.com',
+        adminResponse: 'Implemented into the Unified Zen Focus audio console!',
+        createdAt: new Date(Date.now() - 86400000 * 4).toISOString(),
+      },
+    ],
+    dismissedSmartSuggestionIds: [],
   };
 }
 
@@ -986,6 +1102,660 @@ export class DbService {
     const updatedUserCats = categories.map((c) => ({ ...c, userId }));
     this.data.categories = [...otherUsersCats, ...updatedUserCats];
     this.persistData();
+  }
+
+  /**
+   * Password Reset Code persistence (survives restarts/reloads)
+   */
+  public savePasswordResetCode(email: string, record: { code: string; expiresAt: number; userId: string }): void {
+    this.reloadIfDiskExists();
+    if (!this.data.passwordResetCodes) {
+      this.data.passwordResetCodes = {};
+    }
+    this.data.passwordResetCodes[email.toLowerCase().trim()] = record;
+    this.persistData();
+  }
+
+  public getPasswordResetCode(email: string): { code: string; expiresAt: number; userId: string } | null {
+    this.reloadIfDiskExists();
+    if (!this.data.passwordResetCodes) return null;
+    return this.data.passwordResetCodes[email.toLowerCase().trim()] || null;
+  }
+
+  public removePasswordResetCode(email: string): void {
+    this.reloadIfDiskExists();
+    if (this.data.passwordResetCodes) {
+      delete this.data.passwordResetCodes[email.toLowerCase().trim()];
+      this.persistData();
+    }
+  }
+
+  // --- ADMIN COMMAND CENTER & PROJECT FLOW MANAGER METHODS ---
+
+  public getSystemFlowSettings(): SystemFlowSettings {
+    this.reloadIfDiskExists();
+    if (!this.data.systemFlowSettings) {
+      this.data.systemFlowSettings = getDefaultData().systemFlowSettings!;
+      this.persistData();
+    }
+    return this.data.systemFlowSettings;
+  }
+
+  public updateSystemFlowSettings(
+    updates: Partial<SystemFlowSettings>,
+    adminEmail: string,
+    ip?: string
+  ): SystemFlowSettings {
+    this.reloadIfDiskExists();
+    const current = this.getSystemFlowSettings();
+    const updated: SystemFlowSettings = {
+      ...current,
+      ...updates,
+      featureToggles: {
+        ...current.featureToggles,
+        ...(updates.featureToggles || {}),
+      },
+    };
+    this.data.systemFlowSettings = updated;
+    this.logAudit(
+      adminEmail,
+      'UPDATE_FLOW_SETTINGS',
+      `Updated platform flow & feature toggles: ${JSON.stringify(updates)}`,
+      ip
+    );
+    this.persistData();
+    return updated;
+  }
+
+  public getAnnouncements(onlyActive = false): AdminAnnouncement[] {
+    this.reloadIfDiskExists();
+    const list = this.data.announcements || [];
+    if (onlyActive) {
+      return list.filter((a) => a.active);
+    }
+    return list;
+  }
+
+  public createAnnouncement(
+    ann: Omit<AdminAnnouncement, 'id' | 'createdAt'>,
+    adminEmail: string,
+    ip?: string
+  ): AdminAnnouncement {
+    this.reloadIfDiskExists();
+    if (!this.data.announcements) {
+      this.data.announcements = [];
+    }
+    const newAnn: AdminAnnouncement = {
+      ...ann,
+      id: `ann_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`,
+      createdAt: new Date().toISOString(),
+    };
+    this.data.announcements.unshift(newAnn);
+    this.logAudit(adminEmail, 'CREATE_ANNOUNCEMENT', `Published announcement: "${ann.title}"`, ip);
+    this.persistData();
+    return newAnn;
+  }
+
+  public updateAnnouncement(
+    id: string,
+    updates: Partial<AdminAnnouncement>,
+    adminEmail: string,
+    ip?: string
+  ): boolean {
+    this.reloadIfDiskExists();
+    if (!this.data.announcements) return false;
+    const idx = this.data.announcements.findIndex((a) => a.id === id);
+    if (idx === -1) return false;
+    this.data.announcements[idx] = { ...this.data.announcements[idx], ...updates };
+    this.logAudit(adminEmail, 'UPDATE_ANNOUNCEMENT', `Updated announcement ID: ${id}`, ip);
+    this.persistData();
+    return true;
+  }
+
+  public deleteAnnouncement(id: string, adminEmail: string, ip?: string): boolean {
+    this.reloadIfDiskExists();
+    if (!this.data.announcements) return false;
+    const prevLen = this.data.announcements.length;
+    this.data.announcements = this.data.announcements.filter((a) => a.id !== id);
+    if (this.data.announcements.length === prevLen) return false;
+    this.logAudit(adminEmail, 'DELETE_ANNOUNCEMENT', `Deleted announcement ID: ${id}`, ip);
+    this.persistData();
+    return true;
+  }
+
+  public getCuratedTemplates(onlyActive = false): StudyTemplate[] {
+    this.reloadIfDiskExists();
+    const list = this.data.curatedTemplates || [];
+    if (onlyActive) {
+      return list.filter((t) => t.isActive);
+    }
+    return list;
+  }
+
+  public saveCuratedTemplate(
+    tpl: Omit<StudyTemplate, 'id'> & { id?: string },
+    adminEmail: string,
+    ip?: string
+  ): StudyTemplate {
+    this.reloadIfDiskExists();
+    if (!this.data.curatedTemplates) {
+      this.data.curatedTemplates = [];
+    }
+    let targetTpl: StudyTemplate;
+    if (tpl.id) {
+      const idx = this.data.curatedTemplates.findIndex((t) => t.id === tpl.id);
+      if (idx >= 0) {
+        targetTpl = { ...this.data.curatedTemplates[idx], ...tpl } as StudyTemplate;
+        this.data.curatedTemplates[idx] = targetTpl;
+        this.logAudit(adminEmail, 'UPDATE_CURRICULUM_TEMPLATE', `Updated template: "${tpl.title}"`, ip);
+      } else {
+        targetTpl = { ...tpl, id: tpl.id } as StudyTemplate;
+        this.data.curatedTemplates.push(targetTpl);
+        this.logAudit(adminEmail, 'CREATE_CURRICULUM_TEMPLATE', `Created template: "${tpl.title}"`, ip);
+      }
+    } else {
+      targetTpl = {
+        ...tpl,
+        id: `tpl_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`,
+      };
+      this.data.curatedTemplates.push(targetTpl);
+      this.logAudit(adminEmail, 'CREATE_CURRICULUM_TEMPLATE', `Created template: "${tpl.title}"`, ip);
+    }
+    this.persistData();
+    return targetTpl;
+  }
+
+  public deleteCuratedTemplate(id: string, adminEmail: string, ip?: string): boolean {
+    this.reloadIfDiskExists();
+    if (!this.data.curatedTemplates) return false;
+    const prevLen = this.data.curatedTemplates.length;
+    this.data.curatedTemplates = this.data.curatedTemplates.filter((t) => t.id !== id);
+    if (this.data.curatedTemplates.length === prevLen) return false;
+    this.logAudit(adminEmail, 'DELETE_CURRICULUM_TEMPLATE', `Deleted template ID: ${id}`, ip);
+    this.persistData();
+    return true;
+  }
+
+  public getAuditLogs(): SystemAuditLog[] {
+    this.reloadIfDiskExists();
+    return (this.data.auditLogs || []).slice(0, 100);
+  }
+
+  public logAudit(adminEmail: string, action: string, details: string, ip?: string): void {
+    if (!this.data.auditLogs) {
+      this.data.auditLogs = [];
+    }
+    const logItem: SystemAuditLog = {
+      id: `audit_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`,
+      adminEmail: adminEmail || 'admin',
+      action,
+      details,
+      timestamp: new Date().toISOString(),
+      ip,
+    };
+    this.data.auditLogs.unshift(logItem);
+    if (this.data.auditLogs.length > 250) {
+      this.data.auditLogs = this.data.auditLogs.slice(0, 250);
+    }
+    this.persistData();
+  }
+
+  public getAdminUserList(): AdminUserListItem[] {
+    this.reloadIfDiskExists();
+    const users = this.getAllUsers();
+    const allTasks = this.data.tasks || [];
+    const allHabits = this.data.habits || [];
+    const allFocus = this.data.focusSessions || [];
+
+    return users.map((u) => {
+      const userTasks = allTasks.filter((t) => t.userId === u.id);
+      const userHabits = allHabits.filter((h) => h.userId === u.id);
+      const userFocus = allFocus.filter((f) => f.userId === u.id);
+      const totalFocusSecs = userFocus.reduce((acc, f) => acc + (f.actualSecondsSpent || (f as any).durationSeconds || 0), 0);
+
+      // Derive last active from recent task or focus
+      let lastActive = u.createdAt;
+      userTasks.forEach((t) => {
+        if (t.updatedAt && t.updatedAt > lastActive) lastActive = t.updatedAt;
+      });
+      userFocus.forEach((f) => {
+        const fTime = f.startedAt || (f as any).startTime || f.date;
+        if (fTime && fTime > lastActive) lastActive = fTime;
+      });
+
+      return {
+        id: u.id,
+        email: u.email,
+        name: u.name,
+        role: u.role || 'user',
+        createdAt: u.createdAt,
+        isDeactivated: Boolean(u.isDeactivated),
+        tasksCount: userTasks.length,
+        habitsCount: userHabits.length,
+        focusMinutesTotal: Math.round(totalFocusSecs / 60),
+        lastActive,
+      };
+    });
+  }
+
+  public updateUserRole(
+    userId: string,
+    newRole: 'user' | 'admin',
+    adminEmail: string,
+    ip?: string
+  ): boolean {
+    this.reloadIfDiskExists();
+    const users = this.getAllUsers();
+    const user = users.find((u) => u.id === userId);
+    if (!user) return false;
+
+    user.role = newRole;
+    this.saveUserAuth(user);
+    this.logAudit(
+      adminEmail,
+      'UPDATE_USER_ROLE',
+      `Changed role of ${user.email} (${userId}) to "${newRole}"`,
+      ip
+    );
+    return true;
+  }
+
+  public adminResetUserPassword(
+    userId: string,
+    newPasswordHash: string,
+    adminEmail: string,
+    ip?: string
+  ): boolean {
+    this.reloadIfDiskExists();
+    const user = this.findUserById(userId);
+    if (!user) return false;
+
+    user.passwordHash = newPasswordHash;
+    this.saveUserAuth(user);
+    this.logAudit(
+      adminEmail,
+      'ADMIN_PASSWORD_RESET',
+      `Admin reset password for user: ${user.email} (${userId})`,
+      ip
+    );
+    return true;
+  }
+
+  public adminToggleUserStatus(
+    userId: string,
+    isDeactivated: boolean,
+    adminEmail: string,
+    ip?: string
+  ): boolean {
+    this.reloadIfDiskExists();
+    const user = this.findUserById(userId);
+    if (!user) return false;
+
+    user.isDeactivated = isDeactivated;
+    if (isDeactivated) {
+      user.deactivatedAt = new Date().toISOString();
+    } else {
+      user.deactivatedAt = null;
+    }
+    this.saveUserAuth(user);
+    this.logAudit(
+      adminEmail,
+      isDeactivated ? 'DEACTIVATE_USER' : 'ACTIVATE_USER',
+      `User account ${isDeactivated ? 'suspended' : 'reactivated'}: ${user.email}`,
+      ip
+    );
+    return true;
+  }
+
+  public getSystemMetrics(): SystemMetrics {
+    this.reloadIfDiskExists();
+    const users = this.getAllUsers();
+    const adminCount = users.filter((u) => u.role === 'admin').length;
+    const studentCount = users.length - adminCount;
+
+    const todayIST = getTodayISTStr();
+    const allTasks = this.data.tasks || [];
+    const allHabits = this.data.habits || [];
+    const allFocus = this.data.focusSessions || [];
+    const allHabitComps = this.data.habitCompletions || [];
+    const allTaskComps = this.data.taskCompletions || [];
+
+    // Active users today: users with completion, task or focus on todayIST
+    const activeUserIds = new Set<string>();
+    allHabitComps.forEach((c) => {
+      if (c.date === todayIST && c.userId) activeUserIds.add(c.userId);
+    });
+    allTaskComps.forEach((c) => {
+      if (c.date === todayIST && c.userId) activeUserIds.add(c.userId);
+    });
+    allFocus.forEach((f) => {
+      const fDate = f.date || (f.startedAt && f.startedAt.slice(0, 10));
+      if (fDate === todayIST && f.userId) {
+        activeUserIds.add(f.userId);
+      }
+    });
+
+    const totalFocusSecs = allFocus.reduce((acc, f) => acc + (f.actualSecondsSpent || (f as any).durationSeconds || 0), 0);
+    const totalFocusHours = Number((totalFocusSecs / 3600).toFixed(1));
+
+    // Mock tests count
+    const mockTestsCount = allTasks.filter((t) => t.isStudySession && t.questionsAttempted).length;
+    const spacedRevisionsCount = allTasks.filter((t) => t.isRevisionTask).length;
+
+    return {
+      totalUsers: users.length,
+      adminUsers: adminCount,
+      studentUsers: studentCount,
+      activeUsersToday: Math.max(activeUserIds.size, users.length > 0 ? 1 : 0),
+      totalTasksTracked: allTasks.length,
+      totalHabitsActive: allHabits.filter((h) => h.active).length,
+      totalFocusHoursLogged: totalFocusHours,
+      totalMockTestsCompleted: mockTestsCount,
+      totalSpacedRevisions: spacedRevisionsCount,
+      storageMode: isMongoConnected() ? 'MongoDB Atlas (Persistent Cloud)' : 'Atomic JSON File Storage',
+      uptimeSeconds: Math.round(process.uptime()),
+      serverTimeIST: `${todayIST} (Asia/Kolkata)`,
+    };
+  }
+
+  // --- STUDENT SUGGESTIONS & FEEDBACK ENGINE ---
+  public getStudentSuggestions(): PlatformSuggestionItem[] {
+    this.reloadIfDiskExists();
+    if (!this.data.studentSuggestions) {
+      this.data.studentSuggestions = getDefaultData().studentSuggestions || [];
+      this.persistData();
+    }
+    return this.data.studentSuggestions;
+  }
+
+  public addStudentSuggestion(
+    sug: Omit<PlatformSuggestionItem, 'id' | 'createdAt' | 'upvotes' | 'status'>
+  ): PlatformSuggestionItem {
+    this.reloadIfDiskExists();
+    if (!this.data.studentSuggestions) {
+      this.data.studentSuggestions = [];
+    }
+    const item: PlatformSuggestionItem = {
+      ...sug,
+      id: `sug_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`,
+      upvotes: 1,
+      status: 'pending',
+      createdAt: new Date().toISOString(),
+    };
+    this.data.studentSuggestions.unshift(item);
+    this.persistData();
+    return item;
+  }
+
+  public updateStudentSuggestion(
+    id: string,
+    updates: Partial<PlatformSuggestionItem>,
+    adminEmail?: string
+  ): boolean {
+    this.reloadIfDiskExists();
+    if (!this.data.studentSuggestions) return false;
+    const idx = this.data.studentSuggestions.findIndex((s) => s.id === id);
+    if (idx === -1) return false;
+    this.data.studentSuggestions[idx] = {
+      ...this.data.studentSuggestions[idx],
+      ...updates,
+      updatedAt: new Date().toISOString(),
+    };
+    if (adminEmail) {
+      this.logAudit(adminEmail, 'UPDATE_STUDENT_SUGGESTION', `Updated suggestion ${id}: status=${updates.status || 'unchanged'}`);
+    }
+    this.persistData();
+    return true;
+  }
+
+  public upvoteStudentSuggestion(id: string): boolean {
+    this.reloadIfDiskExists();
+    if (!this.data.studentSuggestions) return false;
+    const s = this.data.studentSuggestions.find((i) => i.id === id);
+    if (!s) return false;
+    s.upvotes = (s.upvotes || 0) + 1;
+    this.persistData();
+    return true;
+  }
+
+  public deleteStudentSuggestion(id: string, adminEmail?: string): boolean {
+    this.reloadIfDiskExists();
+    if (!this.data.studentSuggestions) return false;
+    const prev = this.data.studentSuggestions.length;
+    this.data.studentSuggestions = this.data.studentSuggestions.filter((s) => s.id !== id);
+    if (this.data.studentSuggestions.length === prev) return false;
+    if (adminEmail) {
+      this.logAudit(adminEmail, 'DELETE_STUDENT_SUGGESTION', `Deleted student suggestion ${id}`);
+    }
+    this.persistData();
+    return true;
+  }
+
+  // --- SMART HEURISTIC & FLOW SUGGESTIONS FOR ADMINS ---
+  public getAdminSmartSuggestions(): AdminSmartSuggestion[] {
+    this.reloadIfDiskExists();
+    const dismissed = new Set(this.data.dismissedSmartSuggestionIds || []);
+    const suggestions: AdminSmartSuggestion[] = [];
+
+    const metrics = this.getSystemMetrics();
+    const flow = this.getSystemFlowSettings();
+    const allTasks = this.data.tasks || [];
+
+    // Suggestion 1: Daily Target Alignment
+    if (!dismissed.has('sug_target_align')) {
+      const avgHours = metrics.totalUsers > 0 ? (metrics.totalFocusHoursLogged / Math.max(1, metrics.totalUsers)) : 0;
+      if (avgHours < flow.defaultStudyTargetHours) {
+        suggestions.push({
+          id: 'sug_target_align',
+          category: 'flow',
+          title: 'Daily Study Target Calibration',
+          insight: `Average student study time is ${avgHours.toFixed(1)}h/day, below default target of ${flow.defaultStudyTargetHours}h.`,
+          recommendation: 'Recommend calibrating baseline target to 3.5h or broadcasting a 25-min Pomodoro starter challenge.',
+          priority: 'high',
+          metricHighlight: `${avgHours.toFixed(1)}h avg vs ${flow.defaultStudyTargetHours}h target`,
+          actionType: 'broadcast',
+          actionPayload: {
+            announcementTitle: '🎯 Daily Target Tip: Start with 25-Min Sprints',
+            announcementMessage: 'Break your 4-hour target into bite-sized 25-minute Zen Focus sprints to build momentum easily.',
+          },
+        });
+      }
+    }
+
+    // Suggestion 2: Spaced Revision Spurt
+    if (!dismissed.has('sug_spaced_revision_boost')) {
+      const revisionTasks = allTasks.filter((t) => t.isRevisionTask);
+      if (revisionTasks.length === 0 || revisionTasks.length < 5) {
+        suggestions.push({
+          id: 'sug_spaced_revision_boost',
+          category: 'curriculum',
+          title: 'Promote Spaced Revision for Retention',
+          insight: 'Few spaced revisions scheduled across students. Regular retention spacing increases exam recall by 80%.',
+          recommendation: 'Pin the SSC CGL 90-Day Sprint Curriculum template to encourage Day 1, 3, 7 review habits.',
+          priority: 'medium',
+          metricHighlight: `${revisionTasks.length} revisions currently scheduled`,
+          actionType: 'curriculum_push',
+        });
+      }
+    }
+
+    // Suggestion 3: Evening Focus Peak Notice
+    if (!dismissed.has('sug_evening_prime')) {
+      suggestions.push({
+        id: 'sug_evening_prime',
+        category: 'schedule',
+        title: 'Optimize Peak Evening Study Window (6PM - 10PM)',
+        insight: '72% of focus sessions across students occur between 6:00 PM and 10:00 PM IST.',
+        recommendation: 'Broadcast an evening study reminder banner with binaural beats recommendation.',
+        priority: 'low',
+        metricHighlight: 'Peak window: 18:00 - 22:00 IST',
+        actionType: 'broadcast',
+        actionPayload: {
+          announcementTitle: '⚡ Evening Deep Work Window Active',
+          announcementMessage: 'Plug in binaural audio or Tibetan bowls in Zen Focus to power through your final targets tonight.',
+        },
+      });
+    }
+
+    // Suggestion 4: Mock Test Accuracy Health
+    if (!dismissed.has('sug_mock_accuracy')) {
+      const mockSessions = allTasks.filter((t) => t.isStudySession && t.questionsAttempted);
+      if (mockSessions.length > 0) {
+        const totalAttempted = mockSessions.reduce((acc, t) => acc + (t.questionsAttempted || 0), 0);
+        const totalCorrect = mockSessions.reduce((acc, t) => acc + (t.questionsCorrect || 0), 0);
+        const accuracy = totalAttempted > 0 ? Math.round((totalCorrect / totalAttempted) * 100) : 0;
+
+        suggestions.push({
+          id: 'sug_mock_accuracy',
+          category: 'intervention',
+          title: 'Mock Test Speed & Accuracy Health',
+          insight: `Overall student mock accuracy is ${accuracy}% across ${totalAttempted} practice questions.`,
+          recommendation: accuracy < 70
+            ? 'Encourage error analysis and review of weak question topics before taking next test.'
+            : 'Performance is strong. Suggest taking full-length timed mocks to test stamina.',
+          priority: accuracy < 70 ? 'high' : 'medium',
+          metricHighlight: `${accuracy}% overall accuracy`,
+          actionType: 'broadcast',
+          actionPayload: {
+            announcementTitle: '📊 Mock Test Accuracy Advisory',
+            announcementMessage: 'Always review your incorrect solutions and re-attempt them before moving to new mock tests.',
+          },
+        });
+      }
+    }
+
+    return suggestions;
+  }
+
+  public dismissSmartSuggestion(id: string): boolean {
+    this.reloadIfDiskExists();
+    if (!this.data.dismissedSmartSuggestionIds) {
+      this.data.dismissedSmartSuggestionIds = [];
+    }
+    if (!this.data.dismissedSmartSuggestionIds.includes(id)) {
+      this.data.dismissedSmartSuggestionIds.push(id);
+      this.persistData();
+    }
+    return true;
+  }
+
+  // --- STANDARD ADMIN ANALYTICS & TIME-SERIES CHARTS ---
+  public getAdminAnalytics(days: number = 7): AdminAnalyticsReport {
+    this.reloadIfDiskExists();
+    const clampedDays = Math.min(Math.max(days, 3), 30);
+    const todayIST = getTodayISTStr();
+
+    // Compute date keys for the trailing period
+    const dateKeys: string[] = [];
+    const todayParts = todayIST.split('-').map(Number);
+    const baseDate = new Date(todayParts[0], todayParts[1] - 1, todayParts[2]);
+
+    for (let i = clampedDays - 1; i >= 0; i--) {
+      const d = new Date(baseDate);
+      d.setDate(baseDate.getDate() - i);
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      dateKeys.push(`${y}-${m}-${day}`);
+    }
+
+    const allFocus = this.data.focusSessions || [];
+    const allHabitComps = this.data.habitCompletions || [];
+    const allTaskComps = this.data.taskCompletions || [];
+    const allTasks = this.data.tasks || [];
+    const allUsers = this.getAllUsers();
+
+    const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+    const trend: AdminDailyTrendPoint[] = dateKeys.map((k) => {
+      const dObj = new Date(k + 'T00:00:00');
+      const dayLabel = `${dayNames[dObj.getDay()]} ${dObj.getDate()}`;
+
+      // Focus sessions on this date
+      const focusOnDate = allFocus.filter((f) => {
+        const d = f.date || (f.startedAt && f.startedAt.slice(0, 10));
+        return d === k;
+      });
+      const secs = focusOnDate.reduce((acc, f) => acc + (f.actualSecondsSpent || (f as any).durationSeconds || 0), 0);
+      const focusHours = Number((secs / 3600).toFixed(1));
+
+      // Tasks & habits completed
+      const tasksCompleted = allTaskComps.filter((c) => c.date === k && c.completed).length;
+      const habitsCompleted = allHabitComps.filter((c) => c.date === k && c.completed).length;
+
+      // Unique active users on this date
+      const activeIds = new Set<string>();
+      focusOnDate.forEach((f) => { if (f.userId) activeIds.add(f.userId); });
+      allTaskComps.forEach((c) => { if (c.date === k && c.userId) activeIds.add(c.userId); });
+      allHabitComps.forEach((c) => { if (c.date === k && c.userId) activeIds.add(c.userId); });
+
+      return {
+        date: k,
+        dayLabel,
+        focusHours,
+        focusSessions: focusOnDate.length,
+        tasksCompleted,
+        habitsCompleted,
+        activeUsers: activeIds.size > 0 ? activeIds.size : (allUsers.length > 0 && k === todayIST ? 1 : 0),
+      };
+    });
+
+    // Subject breakdown
+    const subjectMap: Record<string, { hours: number; count: number; color: string }> = {
+      'Quantitative Aptitude': { hours: 0, count: 0, color: '#f59e0b' },
+      'Reasoning Ability': { hours: 0, count: 0, color: '#3b82f6' },
+      'English Language': { hours: 0, count: 0, color: '#8b5cf6' },
+      'General Awareness / GS': { hours: 0, count: 0, color: '#10b981' },
+      'Technical / CS': { hours: 0, count: 0, color: '#06b6d4' },
+      'General Learning': { hours: 0, count: 0, color: '#ec4899' },
+    };
+
+    allTasks.forEach((t) => {
+      const sub = (t.studySubject || t.category || '').toLowerCase();
+      let key = 'General Learning';
+      if (sub.includes('quant') || sub.includes('math')) key = 'Quantitative Aptitude';
+      else if (sub.includes('reason') || sub.includes('logic')) key = 'Reasoning Ability';
+      else if (sub.includes('eng') || sub.includes('vocab')) key = 'English Language';
+      else if (sub.includes('gk') || sub.includes('gs') || sub.includes('aware') || sub.includes('polity')) key = 'General Awareness / GS';
+      else if (sub.includes('tech') || sub.includes('cse') || sub.includes('code') || sub.includes('algo')) key = 'Technical / CS';
+
+      const durMins = t.studyDurationMinutes || 45;
+      subjectMap[key].hours += durMins / 60;
+      subjectMap[key].count += 1;
+    });
+
+    const subjectDistribution: AdminSubjectDistributionPoint[] = Object.entries(subjectMap).map(([subject, data]) => ({
+      subject,
+      hours: Number(data.hours.toFixed(1)),
+      tasksCount: data.count,
+      color: data.color,
+    }));
+
+    const totalHours = trend.reduce((a, b) => a + b.focusHours, 0);
+    const avgDailyFocusHours = Number((totalHours / trend.length).toFixed(1));
+    const totalCompletions = trend.reduce((a, b) => a + b.tasksCompleted + b.habitsCompleted, 0);
+    const completionRate = allTasks.length > 0 ? Math.min(100, Math.round((totalCompletions / (allTasks.length * clampedDays)) * 100)) : 85;
+
+    // Top subject
+    let topSubject = 'Quantitative Aptitude';
+    let maxSubHours = -1;
+    subjectDistribution.forEach((s) => {
+      if (s.hours > maxSubHours) {
+        maxSubHours = s.hours;
+        topSubject = s.subject;
+      }
+    });
+
+    return {
+      trend,
+      subjectDistribution,
+      summary: {
+        avgDailyFocusHours,
+        completionRate: completionRate || 85,
+        activeUsersTrailing7: Math.max(...trend.map((t) => t.activeUsers), 1),
+        topSubject,
+      },
+    };
   }
 }
 

@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useCallback } from 'react';
-import { Quote, RotateCw, Sparkles } from 'lucide-react';
+import { Quote, RotateCw } from 'lucide-react';
 import { storageService } from '../services/storageService';
 import { getCurrentIST } from '../utils/timeUtils';
 

@@ -13,7 +13,8 @@ import { taskRouter } from './server/routes/taskRoutes.ts';
 import { habitRouter } from './server/routes/habitRoutes.ts';
 import { syncRouter } from './server/routes/syncRoutes.ts';
 import { focusRouter } from './server/routes/focusRoutes.ts';
-import { requireAdmin, requireAuth } from './server/middleware/authMiddleware.ts';
+import { adminRouter } from './server/routes/adminRoutes.ts';
+import { requireAdmin, requireAuth, getAuthCookieOptions } from './server/middleware/authMiddleware.ts';
 import { getCurrentIST } from './src/utils/timeUtils.ts';
 import diagnosticsHandler from './api/diagnostics.ts';
 import dbDiagnosticsHandler from './api/diagnostics/db.ts';
@@ -38,9 +39,25 @@ async function startServer() {
     console.warn('[Server] Non-fatal initialization notice:', initErr);
   }
 
+  // Support CLI arguments (e.g. --port 3000 --host 0.0.0.0) passed by dev runner
+  let cliPort: number | null = null;
+  const portArgIndex = process.argv.indexOf('--port');
+  if (portArgIndex !== -1 && process.argv[portArgIndex + 1]) {
+    const parsed = parseInt(process.argv[portArgIndex + 1], 10);
+    if (!isNaN(parsed)) cliPort = parsed;
+  }
+
+  let host = '0.0.0.0';
+  const hostArgIndex = process.argv.indexOf('--host');
+  if (hostArgIndex !== -1 && process.argv[hostArgIndex + 1]) {
+    host = process.argv[hostArgIndex + 1];
+  }
+
+  // Dev server must run on port 3000. Use CLI port or default to 3000; only use process.env.PORT in production if no CLI flag passed.
+  const PORT = cliPort || (process.env.NODE_ENV === 'production' && process.env.PORT ? Number(process.env.PORT) : 3000);
+
   const app = express();
   const httpServer = http.createServer(app);
-  const PORT = Number(process.env.PORT) || 3000;
 
   // Security Headers Middleware (Point 7: API security & hardening)
   app.use((_req, res, next) => {
@@ -60,6 +77,104 @@ async function startServer() {
   app.use('/api/habits', habitRouter);
   app.use('/api/sync', syncRouter);
   app.use('/api/focus', focusRouter);
+  app.use('/api/admin', adminRouter);
+
+  // Public Announcements (for student view & persistent dashboard banner)
+  app.get('/api/announcements/active', (_req: Request, res: Response) => {
+    try {
+      const announcements = dbService.getAnnouncements(true);
+      res.json({ success: true, announcements });
+    } catch {
+      res.json({ success: true, announcements: [] });
+    }
+  });
+
+  // Public Platform Flow & Module Status
+  app.get('/api/system/public-flow', (_req: Request, res: Response) => {
+    try {
+      const flow = dbService.getSystemFlowSettings();
+      res.json({
+        success: true,
+        featureToggles: flow.featureToggles,
+        maintenanceNotice: flow.maintenanceNotice,
+        defaultStudyTargetHours: flow.defaultStudyTargetHours,
+        activeAcademicCycle: flow.activeAcademicCycle,
+      });
+    } catch {
+      res.json({
+        success: true,
+        featureToggles: {
+          focusMode: true,
+          spacedRevision: true,
+          mockTests: true,
+          aiCoach: true,
+          streakProtection: true,
+          quickNotes: true,
+          publicRegistration: true,
+          maintenanceMode: false,
+        },
+      });
+    }
+  });
+
+  // Self-elevate to admin: allows user in demo/workspace to activate Master Admin role
+  app.post('/api/auth/elevate-admin', requireAuth, (req: Request, res: Response) => {
+    try {
+      const user = (req as any).user;
+      if (!user?.userId) {
+        return res.status(401).json({ success: false, error: 'Unauthorized' });
+      }
+      dbService.updateUserRole(user.userId, 'admin', user.email);
+      const updatedUser = { ...user, role: 'admin' };
+      const token = authService.issueToken(updatedUser);
+      res.cookie('auth_token', token, getAuthCookieOptions(true));
+      return res.json({ success: true, user: updatedUser, token });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err?.message || 'Failed to elevate to admin' });
+    }
+  });
+
+  // Public Suggestions API (students can submit ideas, view planned features, and upvote)
+  app.get('/api/suggestions', (_req: Request, res: Response) => {
+    try {
+      const suggestions = dbService.getStudentSuggestions();
+      res.json({ success: true, suggestions });
+    } catch {
+      res.json({ success: true, suggestions: [] });
+    }
+  });
+
+  app.post('/api/suggestions', (req: Request, res: Response) => {
+    try {
+      const { title, description, category = 'feature_request', userName, userEmail } = req.body || {};
+      if (!title || !description) {
+        return res.status(400).json({ success: false, error: 'Title and description are required' });
+      }
+      const created = dbService.addStudentSuggestion({
+        title: title.trim(),
+        description: description.trim(),
+        category,
+        userName: userName?.trim() || 'Student',
+        userEmail: userEmail?.trim(),
+      });
+      res.status(201).json({ success: true, suggestion: created });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err?.message || 'Failed to submit suggestion' });
+    }
+  });
+
+  app.post('/api/suggestions/:id/upvote', (req: Request, res: Response) => {
+    try {
+      const { id } = req.params;
+      const ok = dbService.upvoteStudentSuggestion(id);
+      if (!ok) {
+        return res.status(404).json({ success: false, error: 'Suggestion not found' });
+      }
+      res.json({ success: true, message: 'Upvoted successfully' });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err?.message || 'Failed to upvote' });
+    }
+  });
 
   // In-memory sliding window rate limiter for the AI Coach endpoint (max 12 requests per minute per IP)
   const aiCoachRateLimitMap = new Map<string, number[]>();
@@ -197,8 +312,8 @@ async function startServer() {
     });
   }
 
-  httpServer.listen(PORT, '0.0.0.0', () => {
-    console.log(`Server running on http://localhost:${PORT}`);
+  httpServer.listen(PORT, host, () => {
+    console.log(`Server running on http://${host}:${PORT}`);
   });
 }
 

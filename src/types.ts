@@ -546,5 +546,140 @@ export interface CelebrationEvent {
   badge: MilestoneBadge;
   celebratedAt: string;
 }
+export interface SystemFlowSettings {
+  featureToggles: {
+    focusMode: boolean;
+    spacedRevision: boolean;
+    mockTests: boolean;
+    aiCoach: boolean;
+    streakProtection: boolean;
+    quickNotes: boolean;
+    publicRegistration: boolean;
+    maintenanceMode: boolean;
+  };
+  maintenanceNotice?: string;
+  defaultStudyTargetHours: number;
+  activeAcademicCycle: string;
+}
 
+export interface AdminAnnouncement {
+  id: string;
+  title: string;
+  message: string;
+  type: 'info' | 'warning' | 'alert' | 'success';
+  createdAt: string;
+  pinned: boolean;
+  active: boolean;
+  authorName?: string;
+}
+
+export interface StudyTemplate {
+  id: string;
+  title: string;
+  description: string;
+  targetDailyHours: number;
+  tags: string[];
+  recommendedHabits: { name: string; frequency: string; targetDays: number }[];
+  recommendedTopics: { subject: string; topic: string }[];
+  isActive: boolean;
+}
+
+export interface SystemAuditLog {
+  id: string;
+  adminEmail: string;
+  action: string;
+  details: string;
+  timestamp: string;
+  ip?: string;
+}
+
+export interface AdminUserListItem {
+  id: string;
+  email: string;
+  name?: string;
+  role: 'user' | 'admin';
+  createdAt: string;
+  isDeactivated?: boolean;
+  tasksCount?: number;
+  habitsCount?: number;
+  focusMinutesTotal?: number;
+  lastActive?: string;
+}
+
+export interface SystemMetrics {
+  totalUsers: number;
+  adminUsers: number;
+  studentUsers: number;
+  activeUsersToday: number;
+  totalTasksTracked: number;
+  totalHabitsActive: number;
+  totalFocusHoursLogged: number;
+  totalMockTestsCompleted: number;
+  totalSpacedRevisions: number;
+  storageMode: string;
+  uptimeSeconds: number;
+  serverTimeIST: string;
+}
+
+export interface AdminSmartSuggestion {
+  id: string;
+  category: 'flow' | 'intervention' | 'curriculum' | 'schedule';
+  title: string;
+  insight: string;
+  recommendation: string;
+  priority: 'high' | 'medium' | 'low';
+  metricHighlight?: string;
+  actionType: 'broadcast' | 'adjust_target' | 'curriculum_push' | 'feature_toggle';
+  actionPayload?: {
+    announcementTitle?: string;
+    announcementMessage?: string;
+    suggestedTargetHours?: number;
+    featureKey?: string;
+  };
+  isDismissed?: boolean;
+}
+
+export interface PlatformSuggestionItem {
+  id: string;
+  userId?: string;
+  userName?: string;
+  userEmail?: string;
+  title: string;
+  description: string;
+  category: 'feature_request' | 'exam_prep' | 'ui_ux' | 'bug_report' | 'general';
+  upvotes: number;
+  status: 'pending' | 'reviewing' | 'planned' | 'implemented' | 'rejected';
+  adminResponse?: string;
+  adminReply?: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface AdminDailyTrendPoint {
+  date: string;
+  dayLabel: string;
+  focusHours: number;
+  focusSessions: number;
+  tasksCompleted: number;
+  habitsCompleted: number;
+  activeUsers: number;
+}
+
+export interface AdminSubjectDistributionPoint {
+  subject: string;
+  hours: number;
+  tasksCount: number;
+  color: string;
+}
+
+export interface AdminAnalyticsReport {
+  trend: AdminDailyTrendPoint[];
+  subjectDistribution: AdminSubjectDistributionPoint[];
+  summary: {
+    avgDailyFocusHours: number;
+    completionRate: number;
+    activeUsersTrailing7: number;
+    topSubject: string;
+  };
+}
 

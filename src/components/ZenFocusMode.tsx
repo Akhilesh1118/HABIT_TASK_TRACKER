@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   Play,
   Pause,
@@ -10,7 +10,6 @@ import {
   Minimize2,
   Coffee,
   RotateCcw,
-  Sparkles,
   Wind,
   Headphones,
   Sliders,
@@ -21,7 +20,6 @@ import {
   ListCheck,
   History,
   Trash2,
-  Edit3,
 } from 'lucide-react';
 import {
   ActiveFocusTimerState,

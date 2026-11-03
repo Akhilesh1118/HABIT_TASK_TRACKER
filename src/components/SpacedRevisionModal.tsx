@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   X,
   CheckCircle2,
@@ -19,17 +19,17 @@ interface SpacedRevisionModalProps {
   onClose: () => void;
   todayDate: string;
   onScheduleUpdated?: () => void;
+  initialTab?: 'due_today' | 'all_topics' | 'history' | 'add_new';
 }
-
-const COMMON_SUBJECTS = ['GK', 'Quant', 'Reasoning', 'English', 'Technical', 'General Studies'];
 
 export const SpacedRevisionModal: React.FC<SpacedRevisionModalProps> = ({
   isOpen,
   onClose,
   todayDate,
   onScheduleUpdated,
+  initialTab = 'due_today',
 }) => {
-  const [activeTab, setActiveTab] = useState<'due_today' | 'all_topics' | 'history' | 'add_new'>('due_today');
+  const [activeTab, setActiveTab] = useState<'due_today' | 'all_topics' | 'history' | 'add_new'>(initialTab);
   const [refreshKey, setRefreshKey] = useState(0);
 
   // Quick completion modal/state for a specific step
@@ -47,16 +47,29 @@ export const SpacedRevisionModal: React.FC<SpacedRevisionModalProps> = ({
   const [rescheduleStepIndex, setRescheduleStepIndex] = useState<number | null>(null);
   const [rescheduleDate, setRescheduleDate] = useState('');
 
-  // Add New Topic State
-  const [newSubject, setNewSubject] = useState('GK');
+  // User-scoped Subject Management & Add New Topic State
+  const [subjects, setSubjects] = useState<string[]>(() => storageService.getRevisionSubjects());
+  const [isManagingSubjects, setIsManagingSubjects] = useState(false);
+  const [customSubjectInput, setCustomSubjectInput] = useState('');
+  const [newSubject, setNewSubject] = useState<string>(() => {
+    const list = storageService.getRevisionSubjects();
+    return list.length > 0 ? list[0] : 'English';
+  });
   const [newTopic, setNewTopic] = useState('');
   const [newLearnedDate, setNewLearnedDate] = useState(todayDate);
   const [newIntervalsStr, setNewIntervalsStr] = useState('0, 1, 3, 7, 14, 30');
   const [newNotes, setNewNotes] = useState('');
-  const [newQuestions, setNewQuestions] = useState('80');
-  const [newCorrect, setNewCorrect] = useState('64');
   const [formError, setFormError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+
+  const completeAccuracyPreview = useMemo(() => {
+    const attempted = parseInt(completeQuestions.trim(), 10);
+    const correct = parseInt(completeCorrect.trim(), 10);
+    if (!isNaN(attempted) && !isNaN(correct) && attempted > 0 && correct <= attempted) {
+      return Math.round((correct / attempted) * 100);
+    }
+    return null;
+  }, [completeQuestions, completeCorrect]);
 
   // Fetch data
   const schedules = useMemo(() => {
@@ -74,6 +87,33 @@ export const SpacedRevisionModal: React.FC<SpacedRevisionModalProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [schedules, refreshKey]);
 
+  useEffect(() => {
+    if (isOpen) {
+      const currentSubs = storageService.getRevisionSubjects();
+      setSubjects(currentSubs);
+      if (currentSubs.length > 0 && (!newSubject || !currentSubs.includes(newSubject))) {
+        setNewSubject(currentSubs[0]);
+      }
+    }
+  }, [isOpen, refreshKey]);
+
+  const handleAddSubject = () => {
+    const trimmed = customSubjectInput.trim();
+    if (!trimmed) return;
+    const updated = storageService.addRevisionSubject(trimmed);
+    setSubjects(updated);
+    setNewSubject(trimmed);
+    setCustomSubjectInput('');
+  };
+
+  const handleDeleteSubject = (subjToDelete: string) => {
+    const updated = storageService.deleteRevisionSubject(subjToDelete);
+    setSubjects(updated);
+    if (newSubject.toLowerCase() === subjToDelete.toLowerCase()) {
+      setNewSubject(updated.length > 0 ? updated[0] : '');
+    }
+  };
+
   if (!isOpen) return null;
 
   const handleRefresh = () => {
@@ -88,8 +128,16 @@ export const SpacedRevisionModal: React.FC<SpacedRevisionModalProps> = ({
 
   // Quick 1-click complete or with stats
   const handleConfirmComplete = (scheduleId: string, stepIndex: number) => {
-    const qAttempted = completeQuestions ? parseInt(completeQuestions, 10) : undefined;
-    const qCorrect = completeCorrect ? parseInt(completeCorrect, 10) : undefined;
+    const trimmedQuestions = completeQuestions.trim();
+    const trimmedCorrect = completeCorrect.trim();
+    const qAttempted = trimmedQuestions ? parseInt(trimmedQuestions, 10) : undefined;
+    const qCorrect = trimmedCorrect ? parseInt(trimmedCorrect, 10) : undefined;
+
+    if (qAttempted !== undefined && qCorrect !== undefined && qCorrect > qAttempted) {
+      showNotification('Notice: Questions correct cannot exceed questions attempted.');
+      return;
+    }
+
     const accuracy =
       qAttempted && qCorrect !== undefined && qAttempted > 0
         ? Math.round((qCorrect / qAttempted) * 100)
@@ -164,6 +212,12 @@ export const SpacedRevisionModal: React.FC<SpacedRevisionModalProps> = ({
     e.preventDefault();
     setFormError(null);
 
+    const subjectTrimmed = newSubject.trim();
+    if (!subjectTrimmed) {
+      setFormError('Please select or add a subject first.');
+      return;
+    }
+
     if (!newTopic.trim()) {
       setFormError('Please provide a topic name.');
       return;
@@ -177,22 +231,12 @@ export const SpacedRevisionModal: React.FC<SpacedRevisionModalProps> = ({
       }
     }
 
-    const qAttempted = newQuestions ? parseInt(newQuestions, 10) : undefined;
-    const qCorrect = newCorrect ? parseInt(newCorrect, 10) : undefined;
-    const accuracy =
-      qAttempted && qCorrect !== undefined && qAttempted > 0
-        ? Math.round((qCorrect / qAttempted) * 100)
-        : undefined;
-
     const created = storageService.createTopicRevision({
-      subject: newSubject.trim(),
+      subject: subjectTrimmed,
       topic: newTopic.trim(),
       learnedDate: newLearnedDate || todayDate,
       customIntervals: intervals,
       notes: newNotes || undefined,
-      questionsAttempted: qAttempted,
-      questionsCorrect: qCorrect,
-      accuracy,
     });
 
     setNewTopic('');
@@ -459,10 +503,20 @@ export const SpacedRevisionModal: React.FC<SpacedRevisionModalProps> = ({
                         /* Expanded completion log */
                         <div className="p-3 bg-purple-50/70 dark:bg-purple-950/30 rounded-xl border border-purple-200 dark:border-purple-800 space-y-2.5 animate-fadeIn">
                           <div className="flex items-center justify-between text-xs font-bold text-purple-950 dark:text-purple-200">
-                            <span>Log Revision Performance (Optional)</span>
+                            <div className="flex items-center space-x-1.5">
+                              <span>Log Revision Performance</span>
+                              <span className="px-1.5 py-0.2 rounded text-[10px] font-bold bg-stone-200/80 dark:bg-stone-800 text-stone-600 dark:text-stone-400">
+                                Optional
+                              </span>
+                            </div>
+                            {completeAccuracyPreview !== null && (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800">
+                                🎯 {completeAccuracyPreview}% Accuracy
+                              </span>
+                            )}
                             <button
                               onClick={() => setCompletingStep(null)}
-                              className="text-stone-400 hover:text-stone-600 dark:hover:text-stone-200 text-xs cursor-pointer"
+                              className="text-stone-400 hover:text-stone-600 dark:hover:text-stone-200 text-xs cursor-pointer ml-auto"
                             >
                               Cancel
                             </button>
@@ -470,25 +524,29 @@ export const SpacedRevisionModal: React.FC<SpacedRevisionModalProps> = ({
 
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                             <div>
-                              <label className="block text-stone-600 dark:text-stone-300 font-medium mb-1">Questions Attempted</label>
+                              <label className="block text-stone-600 dark:text-stone-300 font-medium mb-1">
+                                Questions Attempted <span className="text-stone-400 font-normal">(Optional)</span>
+                              </label>
                               <input
                                 type="number"
                                 min="0"
                                 value={completeQuestions}
                                 onChange={(e) => setCompleteQuestions(e.target.value)}
-                                placeholder="e.g. 50"
-                                className="w-full px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 text-xs"
+                                placeholder="e.g. 50 (leave blank if none)"
+                                className="w-full px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 text-xs placeholder:text-stone-400"
                               />
                             </div>
                             <div>
-                              <label className="block text-stone-600 dark:text-stone-300 font-medium mb-1">Questions Correct</label>
+                              <label className="block text-stone-600 dark:text-stone-300 font-medium mb-1">
+                                Questions Correct <span className="text-stone-400 font-normal">(Optional)</span>
+                              </label>
                               <input
                                 type="number"
                                 min="0"
                                 value={completeCorrect}
                                 onChange={(e) => setCompleteCorrect(e.target.value)}
                                 placeholder="e.g. 42"
-                                className="w-full px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 text-xs"
+                                className="w-full px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 text-xs placeholder:text-stone-400"
                               />
                             </div>
                           </div>
@@ -726,31 +784,146 @@ export const SpacedRevisionModal: React.FC<SpacedRevisionModalProps> = ({
                 </div>
               )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                <div>
-                  <label className="block text-stone-700 dark:text-stone-300 font-semibold mb-1">Subject</label>
-                  <select
-                    value={newSubject}
-                    onChange={(e) => setNewSubject(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 text-xs font-medium"
-                  >
-                    {COMMON_SUBJECTS.map((s) => (
-                      <option key={s} value={s}>
-                        {s}
-                      </option>
-                    ))}
-                  </select>
+              <div className="space-y-3 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="text-stone-700 dark:text-stone-300 font-semibold">Subject</label>
+                      <button
+                        type="button"
+                        onClick={() => setIsManagingSubjects(!isManagingSubjects)}
+                        className="text-[11px] text-purple-600 dark:text-purple-400 hover:text-purple-700 dark:hover:text-purple-300 font-medium flex items-center gap-1 cursor-pointer"
+                      >
+                        <Plus className="w-3 h-3" />
+                        <span>{isManagingSubjects ? 'Close Subject Manager' : 'Add / Manage Subjects'}</span>
+                      </button>
+                    </div>
+                    <select
+                      value={newSubject}
+                      onChange={(e) => {
+                        if (e.target.value === '__MANAGE_SUBJECTS__') {
+                          setIsManagingSubjects(true);
+                        } else {
+                          setNewSubject(e.target.value);
+                        }
+                      }}
+                      className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 text-xs font-medium"
+                    >
+                      {subjects.length === 0 && (
+                        <option value="" disabled>
+                          No subjects available (add one below)
+                        </option>
+                      )}
+                      {subjects.map((s) => (
+                        <option key={s} value={s}>
+                          {s}
+                        </option>
+                      ))}
+                      <option value="__MANAGE_SUBJECTS__">+ Add / Manage Subjects...</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-stone-700 dark:text-stone-300 font-semibold mb-1">Learned Date</label>
+                    <input
+                      type="date"
+                      value={newLearnedDate}
+                      onChange={(e) => setNewLearnedDate(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 text-xs font-medium"
+                    />
+                  </div>
                 </div>
 
-                <div>
-                  <label className="block text-stone-700 dark:text-stone-300 font-semibold mb-1">Learned Date</label>
-                  <input
-                    type="date"
-                    value={newLearnedDate}
-                    onChange={(e) => setNewLearnedDate(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 text-xs font-medium"
-                  />
-                </div>
+                {/* Inline Subject Manager (User-scoped add and delete) */}
+                {(isManagingSubjects || subjects.length === 0) && (
+                  <div className="p-3.5 rounded-xl border border-purple-200 dark:border-purple-900/60 bg-purple-50/60 dark:bg-purple-950/20 space-y-2.5 animate-fadeIn">
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold text-stone-800 dark:text-stone-200 text-xs flex items-center gap-1.5">
+                        <span>🏷️</span>
+                        <span>Manage Your Subjects</span>
+                      </span>
+                      <span className="text-[10px] text-stone-500 dark:text-stone-400">
+                        Customized for your account
+                      </span>
+                    </div>
+
+                    {subjects.length > 0 ? (
+                      <div>
+                        <p className="text-[11px] text-stone-500 dark:text-stone-400 mb-1.5">
+                          Click any subject to select it, or click the <span className="font-semibold text-rose-500">×</span> to delete:
+                        </p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {subjects.map((s) => {
+                            const isSelected = newSubject.toLowerCase() === s.toLowerCase();
+                            return (
+                              <span
+                                key={s}
+                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
+                                  isSelected
+                                    ? 'bg-purple-600 text-white shadow-sm'
+                                    : 'bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-300 border border-stone-200 dark:border-stone-700 hover:border-purple-300'
+                                }`}
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() => setNewSubject(s)}
+                                  className="cursor-pointer font-medium hover:underline"
+                                  title={`Select ${s}`}
+                                >
+                                  {s}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleDeleteSubject(s);
+                                  }}
+                                  aria-label={`Delete ${s}`}
+                                  title={`Delete ${s}`}
+                                  className={`p-0.5 rounded cursor-pointer transition-colors ${
+                                    isSelected
+                                      ? 'text-white/80 hover:text-white hover:bg-purple-700'
+                                      : 'text-stone-400 hover:text-rose-600 dark:hover:text-rose-400'
+                                  }`}
+                                >
+                                  <X className="w-3 h-3" />
+                                </button>
+                              </span>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="text-[11px] text-amber-700 dark:text-amber-400">
+                        No subjects yet. Type a subject below to add your first one.
+                      </p>
+                    )}
+
+                    <div className="flex items-center gap-2 pt-1">
+                      <input
+                        type="text"
+                        value={customSubjectInput}
+                        onChange={(e) => setCustomSubjectInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleAddSubject();
+                          }
+                        }}
+                        placeholder="Add subject (e.g. English, GK, Ethics...)"
+                        className="flex-1 px-3 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 text-xs placeholder:text-stone-400 focus:outline-none focus:ring-1 focus:ring-purple-500"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleAddSubject}
+                        className="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-700 text-white font-medium text-xs flex items-center gap-1 cursor-pointer transition-colors shadow-sm shrink-0"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Add Subject</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div>
@@ -779,29 +952,6 @@ export const SpacedRevisionModal: React.FC<SpacedRevisionModalProps> = ({
                 <p className="text-[11px] text-stone-400 dark:text-stone-500 mt-1">
                   Day 0 (Learned today), Day 1 (Tomorrow), Day 3 (+3 days), Day 7, Day 14, Day 30
                 </p>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3 text-xs">
-                <div>
-                  <label className="block text-stone-700 dark:text-stone-300 font-semibold mb-1">Initial Questions Attempted</label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={newQuestions}
-                    onChange={(e) => setNewQuestions(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-stone-700 dark:text-stone-300 font-semibold mb-1">Questions Correct</label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={newCorrect}
-                    onChange={(e) => setNewCorrect(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 text-xs"
-                  />
-                </div>
               </div>
 
               <div>

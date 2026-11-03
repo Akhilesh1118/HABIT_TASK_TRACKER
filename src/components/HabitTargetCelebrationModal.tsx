@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { Trophy, Flame, Sparkles, Award, Star, X, CheckCircle2 } from 'lucide-react';
+import { Trophy, Flame, Sparkles, Award, X, CheckCircle2 } from 'lucide-react';
 import { fireHabitTargetConfetti, playCelebrationFanfare } from '../utils/celebration';
 
 export interface HabitCelebrationData {

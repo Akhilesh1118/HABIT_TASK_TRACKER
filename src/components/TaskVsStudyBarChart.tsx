@@ -15,9 +15,6 @@ import {
   CheckCircle2,
   BarChart2,
   Layers,
-  CalendarDays,
-  Sparkles,
-  ArrowRight,
 } from 'lucide-react';
 import { DailySummaryItem } from '../types';
 import { storageService, parseDateKey, formatDateKey } from '../services/storageService';

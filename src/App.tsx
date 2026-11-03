@@ -28,6 +28,9 @@ import { ZenFocusMode } from './components/ZenFocusMode';
 import { TodayTasksPage } from './components/TodayTasksPage';
 import { HabitTargetCelebrationModal, HabitCelebrationData } from './components/HabitTargetCelebrationModal';
 import { AccountSettingsModal } from './components/AccountSettingsModal';
+import { AdminPortal } from './components/AdminPortal';
+import { AnnouncementBanner } from './components/AnnouncementBanner';
+import { SuggestFeatureModal } from './components/SuggestFeatureModal';
 
 export default function App() {
   const { theme, toggleTheme } = useTheme();
@@ -85,8 +88,8 @@ export default function App() {
     // Run immediately on mount
     checkRollover();
 
-    // Check periodically so rollover happens immediately when midnight arrives
-    const intervalId = setInterval(checkRollover, 1000);
+    // Check periodically so rollover happens smoothly when midnight arrives (every 15s + on focus/visibility)
+    const intervalId = setInterval(checkRollover, 15000);
 
     // Also check on window focus and visibility change (e.g. laptop wake or tab switch after midnight)
     window.addEventListener('focus', checkRollover);
@@ -117,6 +120,8 @@ export default function App() {
   const [isMockTestModalOpen, setIsMockTestModalOpen] = useState(false);
   const [habitCelebration, setHabitCelebration] = useState<HabitCelebrationData | null>(null);
   const [isAccountSettingsOpen, setIsAccountSettingsOpen] = useState(false);
+  const [isAdminPortalOpen, setIsAdminPortalOpen] = useState(false);
+  const [isSuggestModalOpen, setIsSuggestModalOpen] = useState(false);
 
   // Expose celebration trigger for programmatic calls or testing
   useEffect(() => {
@@ -186,6 +191,9 @@ export default function App() {
         if (isMounted) {
           if (data.authenticated && data.user) {
             setAuthUser(data.user);
+            if (data.user.role === 'admin') {
+              setIsAdminPortalOpen(true);
+            }
             storageService.setCurrentUser({
               id: data.user.userId,
               email: data.user.email,
@@ -232,6 +240,9 @@ export default function App() {
   const handleLoginSuccess = useCallback(async (user: { email: string; userId: string; name?: string; role?: string }) => {
     setAuthState('checking');
     setAuthUser(user);
+    if (user.role === 'admin') {
+      setIsAdminPortalOpen(true);
+    }
     storageService.setCurrentUser({
       id: user.userId,
       email: user.email,
@@ -249,6 +260,27 @@ export default function App() {
     setUser((prev) => ({ ...prev, name: newName }));
     setAuthUser((prev) => (prev ? { ...prev, name: newName } : null));
     storageService.updateUser({ name: newName });
+  }, []);
+
+  const handleElevateToAdmin = useCallback(async () => {
+    try {
+      const res = await authenticatedFetch('/api/auth/elevate-admin', { method: 'POST' });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.user) {
+          setAuthUser(data.user);
+          storageService.setCurrentUser({
+            id: data.user.userId,
+            email: data.user.email,
+            name: data.user.name || 'Admin',
+            role: 'admin',
+          });
+          setIsAdminPortalOpen(true);
+        }
+      }
+    } catch (e) {
+      console.error('Failed to elevate user to admin', e);
+    }
   }, []);
 
   const handleLogout = useCallback(async () => {
@@ -598,11 +630,33 @@ export default function App() {
     return <LoginPage onLoginSuccess={handleLoginSuccess} />;
   }
 
+  // Master Admin Command Center View
+  if (isAdminPortalOpen && (authUser?.role === 'admin' || (user as any).role === 'admin')) {
+    return (
+      <AdminPortal
+        currentUser={{
+          email: authUser?.email || user.email,
+          userId: authUser?.userId || user.id,
+          name: authUser?.name || user.name,
+          role: authUser?.role || 'admin',
+        }}
+        onBackToStudentView={() => setIsAdminPortalOpen(false)}
+        onRefreshSession={triggerRefresh}
+        theme={theme}
+      />
+    );
+  }
+
   return (
     <div className="min-h-screen bg-stone-100/60 dark:bg-stone-950 text-stone-900 dark:text-stone-100 flex flex-col font-sans antialiased selection:bg-emerald-500/20 selection:text-emerald-300 transition-colors duration-200">
       {/* Top Navigation */}
       <Header
         user={user}
+        authUser={authUser}
+        isAdmin={authUser?.role === 'admin'}
+        onOpenAdminPortal={() => setIsAdminPortalOpen(true)}
+        onElevateToAdmin={handleElevateToAdmin}
+        onOpenSuggestModal={() => setIsSuggestModalOpen(true)}
         currentStreak={stats.currentStreak}
         streakStatus={stats.streakStatus}
         onOpenStreakProtection={() => setIsStreakProtectionOpen(true)}
@@ -623,14 +677,38 @@ export default function App() {
         revisionsDueCount={revisionsDueTodayCount}
         onLogout={handleLogout}
         onOpenAccountSettings={() => setIsAccountSettingsOpen(true)}
-        authUser={authUser}
         userEmail={authUser?.email}
         theme={theme}
         onToggleTheme={toggleTheme}
       />
 
+      {/* Admin Mode Notice Bar (when viewing student workspace) */}
+      {authUser?.role === 'admin' && (
+        <div className="bg-amber-500/10 border-b border-amber-500/20 py-2 px-4 text-xs font-semibold text-amber-800 dark:text-amber-300 flex items-center justify-between shadow-2xs">
+          <div className="flex items-center space-x-2">
+            <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
+            <span>Viewing Student Workspace • Master Administrator Active</span>
+          </div>
+          <button
+            id="launch-admin-center-top-strip-btn"
+            type="button"
+            onClick={() => setIsAdminPortalOpen(true)}
+            className="flex items-center space-x-1.5 px-3 py-1 rounded-lg text-xs font-bold bg-amber-500 hover:bg-amber-400 text-stone-950 transition-all cursor-pointer shadow-xs"
+          >
+            <span>Open Admin Command Center</span>
+            <span>→</span>
+          </button>
+        </div>
+      )}
+
       {/* Main Workspace */}
       <main className="flex-1 max-w-7xl 2xl:max-w-[1536px] w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-8">
+        {/* Real-time System Announcements Broadcasted by Admin */}
+        <AnnouncementBanner
+          isAdmin={authUser?.role === 'admin'}
+          onOpenAdminPortal={() => setIsAdminPortalOpen(true)}
+        />
+
         {/* Statistics & Streaks Overview Banner (shown on schedule & analytics, omitted on clean Today Tasks view) */}
         {activeTab !== 'today' && (
           <StatsBanner
@@ -879,6 +957,13 @@ export default function App() {
         currentStreak={stats.currentStreak}
         totalCompletedCount={stats.completedToday + stats.completedThisWeek}
         activeHabitsCount={habits.filter((h) => h.active).length}
+      />
+
+      {/* Suggest Feature & Feedback Modal */}
+      <SuggestFeatureModal
+        isOpen={isSuggestModalOpen}
+        onClose={() => setIsSuggestModalOpen(false)}
+        currentUser={authUser || user}
       />
     </div>
   );

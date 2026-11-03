@@ -45,6 +45,7 @@ const STORAGE_KEYS = {
   FOCUS_SESSIONS: 'habits_app_focus_sessions',
   ACTIVE_FOCUS_TIMER: 'habits_app_active_focus_timer',
   SPACED_REVISIONS: 'habits_app_spaced_revisions',
+  REVISION_SUBJECTS: 'habits_app_revision_subjects',
   STREAK_PROTECTION: 'habits_app_streak_protection',
   INITIALIZED: 'habits_app_initialized',
   AI_COACH_ANALYSIS: 'habits_app_ai_coach_analysis',
@@ -86,6 +87,7 @@ export function getSuggestedCategoryColor(name: string): string {
 }
 
 export const DEFAULT_REVISION_INTERVALS = [0, 1, 3, 7, 14, 30];
+export const DEFAULT_REVISION_SUBJECTS: string[] = ['GK', 'Quant', 'Reasoning', 'English', 'Technical', 'General Studies'];
 
 // Helper to format Date to YYYY-MM-DD
 export function formatDateKey(date: Date): string {
@@ -3891,6 +3893,63 @@ class StorageService {
     localStorage.removeItem(STORAGE_KEYS.ACTIVE_FOCUS_TIMER);
   }
 
+  // --- REVISION SUBJECTS (USER-SCOPED) ---
+  public getRevisionSubjectsStorageKey(emailOrId?: string): string {
+    const user = this.getUser();
+    const userKey = (emailOrId || user?.email || user?.id || 'default').toLowerCase().trim();
+    return `${STORAGE_KEYS.REVISION_SUBJECTS}_${userKey}`;
+  }
+
+  public getRevisionSubjects(userId?: string): string[] {
+    if (typeof localStorage === 'undefined') return [...DEFAULT_REVISION_SUBJECTS];
+    const key = this.getRevisionSubjectsStorageKey(userId);
+    const data = localStorage.getItem(key);
+    if (data) {
+      try {
+        const parsed = JSON.parse(data);
+        if (Array.isArray(parsed)) {
+          return Array.from(new Set(parsed.map((s) => String(s).trim()).filter(Boolean)));
+        }
+      } catch {}
+    }
+    return [...DEFAULT_REVISION_SUBJECTS];
+  }
+
+  public saveRevisionSubjects(subjects: string[], userId?: string): string[] {
+    const cleaned = Array.from(
+      new Set(
+        (Array.isArray(subjects) ? subjects : [])
+          .map((s) => String(s).trim())
+          .filter(Boolean)
+      )
+    );
+    if (typeof localStorage !== 'undefined') {
+      const key = this.getRevisionSubjectsStorageKey(userId);
+      localStorage.setItem(key, JSON.stringify(cleaned));
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('habits:revision_subjects_updated', { detail: cleaned }));
+      }
+    }
+    return cleaned;
+  }
+
+  public addRevisionSubject(subject: string, userId?: string): string[] {
+    const trimmed = (subject || '').trim();
+    if (!trimmed) return this.getRevisionSubjects(userId);
+    const current = this.getRevisionSubjects(userId);
+    const exists = current.some((s) => s.toLowerCase() === trimmed.toLowerCase());
+    if (exists) return current;
+    const updated = [...current, trimmed];
+    return this.saveRevisionSubjects(updated, userId);
+  }
+
+  public deleteRevisionSubject(subject: string, userId?: string): string[] {
+    const trimmed = (subject || '').trim().toLowerCase();
+    const current = this.getRevisionSubjects(userId);
+    const updated = current.filter((s) => s.trim().toLowerCase() !== trimmed);
+    return this.saveRevisionSubjects(updated, userId);
+  }
+
   // --- SPACED REVISION SYSTEM ---
 
   public getRevisionSchedules(): TopicRevisionSchedule[] {
@@ -4073,7 +4132,9 @@ class StorageService {
     };
 
     schedules.unshift(newSchedule);
-    localStorage.setItem(STORAGE_KEYS.SPACED_REVISIONS, JSON.stringify(schedules));
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(STORAGE_KEYS.SPACED_REVISIONS, JSON.stringify(schedules));
+    }
 
     // If next revision is scheduled, sync tasks
     if (newSchedule.nextRevisionDate) {
@@ -4120,7 +4181,9 @@ class StorageService {
     sched.updatedAt = new Date().toISOString();
 
     schedules[schedIndex] = sched;
-    localStorage.setItem(STORAGE_KEYS.SPACED_REVISIONS, JSON.stringify(schedules));
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(STORAGE_KEYS.SPACED_REVISIONS, JSON.stringify(schedules));
+    }
 
     // Also mark any associated task in `tasks` completed
     const tasks = this.getTasks();
@@ -4134,7 +4197,7 @@ class StorageService {
         }
       }
     });
-    if (tasksUpdated) {
+    if (tasksUpdated && typeof window !== 'undefined') {
       localStorage.setItem(STORAGE_KEYS.TASKS, JSON.stringify(tasks));
     }
 
@@ -4168,7 +4231,9 @@ class StorageService {
     sched.updatedAt = new Date().toISOString();
 
     schedules[schedIndex] = sched;
-    localStorage.setItem(STORAGE_KEYS.SPACED_REVISIONS, JSON.stringify(schedules));
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(STORAGE_KEYS.SPACED_REVISIONS, JSON.stringify(schedules));
+    }
 
     // Unmark task completion in tasks
     const tasks = this.getTasks();
@@ -4182,7 +4247,7 @@ class StorageService {
         }
       }
     });
-    if (tasksUpdated) {
+    if (tasksUpdated && typeof window !== 'undefined') {
       localStorage.setItem(STORAGE_KEYS.TASKS, JSON.stringify(tasks));
     }
 

@@ -7,11 +7,9 @@ export default defineConfig(() => {
   return {
     plugins: [react(), tailwindcss()],
     resolve: {
-      dedupe: ['react', 'react-dom', 'react-dom/client'],
+      dedupe: ['react', 'react-dom'],
       alias: {
         '@': path.resolve(__dirname, '.'),
-        'react': path.resolve(__dirname, 'node_modules/react'),
-        'react-dom': path.resolve(__dirname, 'node_modules/react-dom'),
       },
     },
     optimizeDeps: {
@@ -23,7 +21,6 @@ export default defineConfig(() => {
         'react/jsx-dev-runtime',
         'canvas-confetti',
       ],
-      force: true,
     },
     server: {
       // HMR is disabled in AI Studio via DISABLE_HMR env var.

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Trophy, Award, Sparkles, Check, Lock, Star, Flame, Target, X, RefreshCw } from 'lucide-react';
+import { Trophy, Sparkles, Check, Lock, X } from 'lucide-react';
 import { MilestoneBadge, BadgeCategory } from '../types';
 import { triggerConfetti, playCelebrationFanfare } from '../utils/celebration';
 

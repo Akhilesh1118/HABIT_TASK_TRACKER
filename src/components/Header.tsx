@@ -14,15 +14,14 @@ import {
   Award,
   Sun,
   Moon,
-  Sparkles,
   Trophy,
   ChevronDown,
   Menu,
   X,
-  Compass,
   CheckCircle2,
   Settings,
-  UserCog,
+  ShieldCheck,
+  Lightbulb,
 } from 'lucide-react';
 import { User, StreakStatusInfo } from '../types';
 import { AppLogo } from './AppLogo';
@@ -30,6 +29,10 @@ import { AppLogo } from './AppLogo';
 export interface HeaderProps {
   user: User;
   authUser?: { email: string; userId: string; name?: string; role?: string } | null;
+  isAdmin?: boolean;
+  onOpenAdminPortal?: () => void;
+  onElevateToAdmin?: () => void;
+  onOpenSuggestModal?: () => void;
   currentStreak: number;
   streakStatus?: StreakStatusInfo;
   onOpenStreakProtection?: () => void;
@@ -76,6 +79,10 @@ function getInitials(name?: string, email?: string): string {
 export const Header: React.FC<HeaderProps> = ({
   user,
   authUser,
+  isAdmin = false,
+  onOpenAdminPortal,
+  onElevateToAdmin,
+  onOpenSuggestModal,
   currentStreak,
   streakStatus,
   onOpenStreakProtection,
@@ -417,6 +424,20 @@ export const Header: React.FC<HeaderProps> = ({
                   <span>AI Coach</span>
                 </button>
               )}
+
+              {/* Suggest Feature / Feedback Button */}
+              {onOpenSuggestModal && (
+                <button
+                  id="header-suggest-feature-btn"
+                  type="button"
+                  onClick={onOpenSuggestModal}
+                  className="flex items-center space-x-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/30 dark:hover:bg-amber-900/40 text-amber-900 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800/50 transition-colors cursor-pointer"
+                  title="Suggest a Feature or Share Feedback with Platform Admins"
+                >
+                  <Lightbulb className="w-3.5 h-3.5 text-amber-500" />
+                  <span>Suggest</span>
+                </button>
+              )}
             </div>
 
             {/* Tablet Grouped "Tools" Dropdown (768px – 1023px) */}
@@ -525,6 +546,20 @@ export const Header: React.FC<HeaderProps> = ({
                       <span>Badges & Milestones</span>
                     </button>
                   )}
+
+                  {onOpenSuggestModal && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsToolsMenuOpen(false);
+                        onOpenSuggestModal();
+                      }}
+                      className="w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-amber-800 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/40 flex items-center space-x-2 cursor-pointer"
+                    >
+                      <Lightbulb className="w-4 h-4 text-amber-500" />
+                      <span>Suggest Feature</span>
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -544,6 +579,20 @@ export const Header: React.FC<HeaderProps> = ({
                 ) : (
                   <Moon className="w-4 h-4 text-stone-600 transition-transform duration-200 hover:-rotate-12" />
                 )}
+              </button>
+            )}
+
+            {/* Admin Command Center Quick Button */}
+            {(authUser?.role === 'admin' || isAdmin) && onOpenAdminPortal && (
+              <button
+                id="admin-portal-header-btn"
+                type="button"
+                onClick={onOpenAdminPortal}
+                className="flex items-center space-x-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-extrabold bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-stone-950 shadow-sm shadow-amber-950/20 transition-all cursor-pointer border border-amber-400/40 shrink-0"
+                title="Launch Admin Command Center"
+              >
+                <ShieldCheck className="w-3.5 h-3.5 text-stone-950" />
+                <span className="hidden sm:inline">Admin</span>
               </button>
             )}
 
@@ -601,16 +650,23 @@ export const Header: React.FC<HeaderProps> = ({
                     id="user-profile-popover"
                     role="dialog"
                     aria-label="User Profile Details"
-                    className="absolute right-0 mt-2 w-64 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 shadow-2xl rounded-2xl p-3.5 z-50 animate-in fade-in slide-in-from-top-2 duration-150"
+                    className="absolute right-0 mt-2 w-68 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 shadow-2xl rounded-2xl p-3.5 z-50 animate-in fade-in slide-in-from-top-2 duration-150"
                   >
                     <div className="flex items-center gap-3 pb-3 border-b border-stone-100 dark:border-stone-800">
                       <div className="w-9 h-9 rounded-full bg-stone-900 dark:bg-stone-800 text-white font-bold text-xs flex items-center justify-center shrink-0">
                         {initials}
                       </div>
                       <div className="min-w-0 flex-1">
-                        <h3 className="text-xs font-bold text-stone-900 dark:text-stone-100 truncate" title={displayName}>
-                          {displayName}
-                        </h3>
+                        <div className="flex items-center gap-1.5">
+                          <h3 className="text-xs font-bold text-stone-900 dark:text-stone-100 truncate" title={displayName}>
+                            {displayName}
+                          </h3>
+                          {(authUser?.role === 'admin' || isAdmin) && (
+                            <span className="px-1.5 py-0.2 rounded-full text-[9px] font-mono font-bold bg-amber-500/20 text-amber-500 border border-amber-500/30">
+                              Admin
+                            </span>
+                          )}
+                        </div>
                         <p className="text-[11px] text-stone-500 dark:text-stone-400 truncate" title={displayEmail}>
                           {displayEmail}
                         </p>
@@ -618,6 +674,38 @@ export const Header: React.FC<HeaderProps> = ({
                     </div>
 
                     <div className="pt-2 space-y-1.5">
+                      {/* Admin Portal entry */}
+                      {(authUser?.role === 'admin' || isAdmin) && onOpenAdminPortal && (
+                        <button
+                          id="popover-admin-portal-btn"
+                          type="button"
+                          onClick={() => {
+                            setIsProfileOpen(false);
+                            onOpenAdminPortal();
+                          }}
+                          className="w-full flex items-center justify-center space-x-2 px-3 py-2 rounded-xl text-xs font-bold bg-amber-500/10 hover:bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-500/30 transition-colors cursor-pointer"
+                        >
+                          <ShieldCheck className="w-3.5 h-3.5 text-amber-500" />
+                          <span>Admin Command Center</span>
+                        </button>
+                      )}
+
+                      {/* Elevate to Admin entry (if not admin yet) */}
+                      {!(authUser?.role === 'admin' || isAdmin) && onElevateToAdmin && (
+                        <button
+                          id="popover-elevate-admin-btn"
+                          type="button"
+                          onClick={() => {
+                            setIsProfileOpen(false);
+                            onElevateToAdmin();
+                          }}
+                          className="w-full flex items-center justify-center space-x-2 px-3 py-1.5 rounded-xl text-[11px] font-semibold text-stone-500 hover:text-stone-800 dark:hover:text-stone-200 transition-colors cursor-pointer"
+                        >
+                          <ShieldCheck className="w-3 h-3 text-stone-400" />
+                          <span>Enable Admin Powers</span>
+                        </button>
+                      )}
+
                       {onOpenAccountSettings && (
                         <button
                           id="open-account-settings-btn"
@@ -630,6 +718,21 @@ export const Header: React.FC<HeaderProps> = ({
                         >
                           <Settings className="w-3.5 h-3.5" />
                           <span>Account &amp; Security Settings</span>
+                        </button>
+                      )}
+
+                      {onOpenSuggestModal && (
+                        <button
+                          id="popover-suggest-feature-btn"
+                          type="button"
+                          onClick={() => {
+                            setIsProfileOpen(false);
+                            onOpenSuggestModal();
+                          }}
+                          className="w-full flex items-center justify-center space-x-2 px-3 py-2 rounded-xl text-xs font-semibold bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-amber-800 dark:text-amber-200 border border-amber-200/80 dark:border-amber-800/60 transition-colors cursor-pointer"
+                        >
+                          <Lightbulb className="w-3.5 h-3.5 text-amber-500" />
+                          <span>💡 Suggest Feature / Feedback</span>
                         </button>
                       )}
 
@@ -1043,6 +1146,21 @@ export const Header: React.FC<HeaderProps> = ({
               >
                 <Trophy className="w-3.5 h-3.5 text-amber-500" />
                 <span>Badges</span>
+              </button>
+            )}
+
+            {onOpenSuggestModal && (
+              <button
+                type="button"
+                id="mobile-drawer-suggest-feature-btn"
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  onOpenSuggestModal();
+                }}
+                className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/40 cursor-pointer font-medium"
+              >
+                <Lightbulb className="w-3.5 h-3.5 text-amber-500" />
+                <span>Suggest</span>
               </button>
             )}
 

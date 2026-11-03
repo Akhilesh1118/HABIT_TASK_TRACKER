@@ -24,13 +24,6 @@ taskRouter.get('/', requireAuth, async (req: Request, res: Response) => {
         completed: Boolean(t.completed || t.status === 'completed'),
         completedAt: t.completedAt || (t.completed ? t.updatedAt || t.createdAt : null),
       }));
-
-      console.log('[BACKEND] GET /api/tasks:', {
-        endpoint: 'GET /api/tasks',
-        authenticatedUserId: userId,
-        mongoDatabase: mongoose.connection?.name || 'unknown',
-        mongoTasksReturned: tasks.length,
-      });
     } catch {
       // Fallback to dbService
       tasks = dbService.getTasks(userId).map((t) => ({

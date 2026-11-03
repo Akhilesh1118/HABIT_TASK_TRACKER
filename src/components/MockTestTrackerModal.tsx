@@ -4,17 +4,10 @@ import {
   Plus,
   Trash2,
   X,
-  TrendingUp,
   Target,
-  CheckCircle2,
-  Clock,
-  BookOpen,
-  ChevronDown,
-  ChevronUp,
 } from 'lucide-react';
 import { MockTestRecord } from '../types';
 import { storageService } from '../services/storageService';
-import { formatFriendlyDate } from '../utils/calendarUtils';
 
 interface MockTestTrackerModalProps {
   isOpen: boolean;

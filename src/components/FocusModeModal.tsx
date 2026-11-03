@@ -20,7 +20,6 @@ import {
   Smartphone,
   Headphones,
   ListCheck,
-  Volume1,
 } from 'lucide-react';
 import { ActiveFocusTimerState, DailySummaryItem, FocusPresetMode, FocusSession, TaskCategory } from '../types';
 import { storageService } from '../services/storageService';

@@ -445,33 +445,33 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
           </div>
 
           {/* Exact 3 Cards from Image 2 with Dark Mode Support */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 min-[440px]:grid-cols-3 gap-2 sm:gap-3">
             {/* 1. ACTUAL STUDIED */}
-            <div className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-stone-900 border border-blue-200/80 dark:border-blue-900/50 shadow-2xs transition-colors">
-              <span className="text-[11px] uppercase font-bold text-stone-500 dark:text-stone-400 flex items-center space-x-1.5">
+            <div className="p-3 sm:p-4 rounded-xl sm:rounded-2xl bg-white dark:bg-stone-900 border border-blue-200/80 dark:border-blue-900/50 shadow-2xs transition-colors">
+              <span className="text-[10px] min-[440px]:text-[11px] uppercase font-bold text-stone-500 dark:text-stone-400 flex items-center space-x-1.5">
                 <span>⏱️</span>
                 <span>ACTUAL STUDIED</span>
               </span>
               <div className="flex items-baseline space-x-1 mt-1">
-                <span className="text-2xl sm:text-3xl font-black font-mono text-indigo-600 dark:text-indigo-400 tracking-tight tabular-nums">
+                <span className="text-xl min-[440px]:text-lg sm:text-2xl lg:text-3xl font-black font-mono text-indigo-600 dark:text-indigo-400 tracking-tight tabular-nums">
                   {actualHours}h {actualMins.toString().padStart(2, '0')}m
                 </span>
               </div>
-              <span className="text-xs text-stone-500 dark:text-stone-400 mt-0.5 block">via Focus Mode</span>
+              <span className="text-[11px] sm:text-xs text-stone-500 dark:text-stone-400 mt-0.5 block truncate">via Focus Mode</span>
             </div>
 
             {/* 2. PLANNED TODAY */}
-            <div className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-stone-900 border border-stone-200/90 dark:border-stone-800 shadow-2xs transition-colors">
-              <span className="text-[11px] uppercase font-bold text-stone-500 dark:text-stone-400 flex items-center space-x-1.5">
+            <div className="p-3 sm:p-4 rounded-xl sm:rounded-2xl bg-white dark:bg-stone-900 border border-stone-200/90 dark:border-stone-800 shadow-2xs transition-colors">
+              <span className="text-[10px] min-[440px]:text-[11px] uppercase font-bold text-stone-500 dark:text-stone-400 flex items-center space-x-1.5">
                 <span>📋</span>
                 <span>PLANNED TODAY</span>
               </span>
               <div className="flex items-baseline space-x-1 mt-1">
-                <span className="text-2xl sm:text-3xl font-black font-mono text-stone-900 dark:text-stone-100 tracking-tight tabular-nums">
+                <span className="text-xl min-[440px]:text-lg sm:text-2xl lg:text-3xl font-black font-mono text-stone-900 dark:text-stone-100 tracking-tight tabular-nums">
                   {plannedHours}h {plannedMins.toString().padStart(2, '0')}m
                 </span>
               </div>
-              <span className="text-xs text-stone-500 dark:text-stone-400 mt-0.5 block">
+              <span className="text-[11px] sm:text-xs text-stone-500 dark:text-stone-400 mt-0.5 block truncate">
                 {items.length > 0
                   ? `${items.length} ${items.length === 1 ? 'task' : 'tasks'} (${scheduledHours}h ${scheduledMins.toString().padStart(2, '0')}m scheduled)`
                   : `Target: ${targetHours}h • 0 tasks`}
@@ -480,26 +480,26 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
 
             {/* 3. REMAINING */}
             <div
-              className={`p-3.5 sm:p-4 rounded-2xl border shadow-2xs transition-colors ${
+              className={`p-3 sm:p-4 rounded-xl sm:rounded-2xl border shadow-2xs transition-colors ${
                 isTargetAchieved
                   ? 'bg-emerald-50/70 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800 text-emerald-900 dark:text-emerald-300'
                   : 'bg-white dark:bg-stone-900 border-amber-300 dark:border-amber-700/80 text-amber-900 dark:text-amber-300'
               }`}
             >
-              <span className="text-[11px] uppercase font-bold text-stone-500 dark:text-stone-400 flex items-center space-x-1.5">
+              <span className="text-[10px] min-[440px]:text-[11px] uppercase font-bold text-stone-500 dark:text-stone-400 flex items-center space-x-1.5">
                 <span>⏳</span>
                 <span>REMAINING</span>
               </span>
               <div className="flex items-baseline space-x-1 mt-1">
                 <span
-                  className={`text-2xl sm:text-3xl font-black font-mono tracking-tight tabular-nums ${
+                  className={`text-xl min-[440px]:text-lg sm:text-2xl lg:text-3xl font-black font-mono tracking-tight tabular-nums ${
                     isTargetAchieved ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-800 dark:text-amber-300'
                   }`}
                 >
                   {isTargetAchieved ? '0h 00m' : `${remainingHours}h ${remainingMins.toString().padStart(2, '0')}m`}
                 </span>
               </div>
-              <span className="text-xs text-stone-500 dark:text-stone-400 mt-0.5 block">
+              <span className="text-[11px] sm:text-xs text-stone-500 dark:text-stone-400 mt-0.5 block truncate">
                 {isTargetAchieved ? 'Target Achieved! 🎉' : 'to hit target'}
               </span>
             </div>
@@ -667,40 +667,40 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
         /* ========================================================================= */
         <div className="mt-4 flex-1 flex flex-col space-y-5 overflow-y-auto pr-1">
           {/* Summary Cards: Only Total Tasks and Completed Tasks (plus uncompleted) */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-            <div className="p-3.5 sm:p-4 rounded-xl bg-stone-50 border border-stone-200/90 shadow-2xs">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-stone-500 block mb-1">
+          <div className="grid grid-cols-2 min-[500px]:grid-cols-3 gap-2.5 sm:gap-3">
+            <div className="p-3 sm:p-4 rounded-xl bg-stone-50 border border-stone-200/90 shadow-2xs">
+              <span className="text-[10px] min-[500px]:text-[11px] font-bold uppercase tracking-wider text-stone-500 block mb-1">
                 Total Tasks
               </span>
               <div className="flex items-baseline space-x-1.5">
-                <span className="text-2xl sm:text-3xl font-black text-stone-900 tracking-tight">
+                <span className="text-xl sm:text-2xl lg:text-3xl font-black text-stone-900 tracking-tight">
                   {totalItems}
                 </span>
-                <span className="text-xs text-stone-500 font-medium">scheduled</span>
+                <span className="text-[11px] sm:text-xs text-stone-500 font-medium">scheduled</span>
               </div>
             </div>
 
-            <div className="p-3.5 sm:p-4 rounded-xl bg-emerald-50/80 border border-emerald-200 shadow-2xs">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-800 block mb-1">
+            <div className="p-3 sm:p-4 rounded-xl bg-emerald-50/80 border border-emerald-200 shadow-2xs">
+              <span className="text-[10px] min-[500px]:text-[11px] font-bold uppercase tracking-wider text-emerald-800 block mb-1">
                 Completed
               </span>
               <div className="flex items-baseline space-x-1.5">
-                <span className="text-2xl sm:text-3xl font-black text-emerald-800 tracking-tight">
+                <span className="text-xl sm:text-2xl lg:text-3xl font-black text-emerald-800 tracking-tight">
                   {completedItems}
                 </span>
-                <span className="text-xs text-emerald-600 font-medium">tasks</span>
+                <span className="text-[11px] sm:text-xs text-emerald-600 font-medium">tasks</span>
               </div>
             </div>
 
-            <div className="col-span-2 sm:col-span-1 p-3.5 sm:p-4 rounded-xl bg-stone-50 border border-stone-200/90 shadow-2xs">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-stone-500 block mb-1">
+            <div className="col-span-2 min-[500px]:col-span-1 p-3 sm:p-4 rounded-xl bg-stone-50 border border-stone-200/90 shadow-2xs">
+              <span className="text-[10px] min-[500px]:text-[11px] font-bold uppercase tracking-wider text-stone-500 block mb-1">
                 Uncompleted
               </span>
               <div className="flex items-baseline space-x-1.5">
-                <span className="text-2xl sm:text-3xl font-black text-stone-700 tracking-tight">
+                <span className="text-xl sm:text-2xl lg:text-3xl font-black text-stone-700 tracking-tight">
                   {Math.max(0, totalItems - completedItems)}
                 </span>
-                <span className="text-xs text-stone-500 font-medium">uncompleted</span>
+                <span className="text-[11px] sm:text-xs text-stone-500 font-medium">uncompleted</span>
               </div>
             </div>
           </div>
@@ -759,9 +759,9 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
                           : 'bg-white border-stone-200/90 shadow-2xs'
                       }`}
                     >
-                      <div className="flex items-start sm:items-center justify-between gap-3 flex-wrap sm:flex-nowrap">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                         {/* Left: Completion check indicator & details */}
-                        <div className="flex items-start sm:items-center space-x-3 flex-1 min-w-0">
+                        <div className="flex items-start sm:items-center gap-2.5 sm:gap-3 flex-1 min-w-0">
                           {/* Indicator (Read-only) */}
                           <div
                             className={`w-5 h-5 rounded-md flex items-center justify-center shrink-0 mt-0.5 sm:mt-0 ${
@@ -778,7 +778,7 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
 
                           {/* Task details */}
                           <div className="flex-1 min-w-0">
-                            <div className="flex items-center space-x-2 flex-wrap gap-y-1">
+                            <div className="flex items-center gap-1.5 flex-wrap">
                               <span
                                 className={`text-sm font-bold tracking-tight break-words ${
                                   item.completed
@@ -838,7 +838,7 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
 
                             {/* Study Session Details if present */}
                             {item.isStudySession && item.studyTopic && (
-                              <div className="mt-2 text-xs flex items-center space-x-2 text-stone-600 flex-wrap gap-y-1">
+                              <div className="mt-2 text-xs flex items-center gap-1.5 text-stone-600 flex-wrap">
                                 <span className="font-semibold text-stone-800">
                                   📚 {item.studySubject}: {item.studyTopic}
                                 </span>
@@ -858,7 +858,7 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
                         </div>
 
                         {/* Right: Explicit Status Badge */}
-                        <div className="shrink-0 pl-8 sm:pl-0">
+                        <div className="shrink-0 flex items-center justify-end w-full sm:w-auto pt-2 border-t border-stone-100 sm:border-0 sm:pt-0">
                           {item.completed ? (
                             <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 shadow-2xs">
                               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
@@ -977,8 +977,8 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
           </div>
 
       {/* Category Filter Pills */}
-      <div className="flex items-center space-x-1.5 overflow-x-auto pb-2 mb-4 scrollbar-none text-xs">
-        <div className="flex items-center text-stone-400 dark:text-stone-500 mr-1 shrink-0">
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-2 mb-3.5 sm:mb-4 scrollbar-none text-xs -mx-0.5 px-0.5">
+        <div className="flex items-center text-stone-400 dark:text-stone-500 mr-0.5 shrink-0 select-none">
           <Filter className="w-3.5 h-3.5 mr-1" />
           <span>Filter:</span>
         </div>
@@ -1139,7 +1139,7 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
                     }`}
                   >
                     {/* Left: Star + Rank + Checkbox + Details */}
-                    <div className="flex items-start sm:items-center space-x-3 flex-1 min-w-0">
+                    <div className="flex items-start sm:items-center gap-2 sm:gap-3 flex-1 min-w-0">
                       {/* Priority Star & Rank Badge */}
                       <div className="flex items-center space-x-1.5 shrink-0 mt-0.5 sm:mt-0">
                         <button
@@ -1207,7 +1207,7 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
 
                       {/* Title & Metadata */}
                       <div className="flex-1 min-w-0">
-                        <div className="flex items-center space-x-2 flex-wrap gap-y-1">
+                        <div className="flex items-center gap-1.5 flex-wrap">
                           <span
                             className={`text-sm font-bold tracking-tight break-words ${
                               item.completed ? 'line-through text-stone-400 dark:text-stone-500 font-normal' : 'text-stone-900 dark:text-stone-100'
@@ -1281,8 +1281,8 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
                         {/* Study-Specific Tracking Session Info */}
                         {item.isStudySession && !item.isRevisionTask && (
                           <div className="mt-2.5 p-2.5 rounded-xl bg-gradient-to-r from-indigo-50/80 via-white to-indigo-50/40 dark:from-indigo-950/30 dark:via-stone-900 dark:to-indigo-950/20 border border-indigo-200/80 dark:border-indigo-900/50 space-y-1.5 shadow-2xs">
-                            <div className="flex items-center justify-between flex-wrap gap-2">
-                              <div className="flex items-center space-x-2 flex-wrap gap-y-1">
+                            <div className="flex flex-col min-[520px]:flex-row min-[520px]:items-center justify-between gap-2">
+                              <div className="flex items-center gap-1.5 flex-wrap">
                                 <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md font-bold bg-indigo-600 text-white text-[11px] shadow-2xs">
                                   <GraduationCap className="w-3 h-3 mr-0.5" />
                                   <span>Subject: {item.studySubject || 'Study'}</span>
@@ -1302,7 +1302,7 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
                               </div>
 
                               {(item.questionsAttempted !== undefined || item.accuracy !== undefined) && (
-                                <div className="flex items-center space-x-2.5 text-xs">
+                                <div className="flex items-center gap-2 flex-wrap text-xs">
                                   {item.questionsAttempted !== undefined && (
                                     <span className="text-stone-600 dark:text-stone-300 font-medium">
                                       Questions: <strong className="text-stone-900 dark:text-stone-100">{item.questionsAttempted}</strong>
@@ -1332,8 +1332,8 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
                         {/* Spaced Revision Task Card */}
                         {item.isRevisionTask && (
                           <div className="mt-2.5 p-2.5 rounded-xl bg-gradient-to-r from-purple-50 via-white to-purple-50/60 dark:from-purple-950/30 dark:via-stone-900 dark:to-purple-950/20 border border-purple-200 dark:border-purple-900/50 space-y-1.5 shadow-2xs">
-                            <div className="flex items-center justify-between flex-wrap gap-2">
-                              <div className="flex items-center space-x-2 flex-wrap gap-y-1">
+                            <div className="flex flex-col min-[520px]:flex-row min-[520px]:items-center justify-between gap-2">
+                              <div className="flex items-center gap-1.5 flex-wrap">
                                 <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md font-bold bg-purple-600 text-white text-[11px] shadow-2xs">
                                   <span>🧠</span>
                                   <span>Spaced Revision {item.revisionDayOffset !== undefined ? `• Day ${item.revisionDayOffset}` : ''}</span>
@@ -1360,7 +1360,7 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
                     </div>
 
                     {/* Right: Dedicated Completion Status + Action Buttons */}
-                    <div className="flex items-center justify-between sm:justify-end space-x-2 w-full sm:w-auto pt-2 border-t border-amber-200/60 dark:border-amber-900/40 sm:border-0 sm:pt-0 shrink-0">
+                    <div className="flex items-center justify-between sm:justify-end gap-1.5 sm:gap-2 w-full sm:w-auto pt-2 border-t border-amber-200/60 dark:border-amber-900/40 sm:border-0 sm:pt-0 shrink-0">
                       {/* Focus Mode Button */}
                       {isToday && onStartFocus && !item.completed && (
                         <button
@@ -1486,7 +1486,7 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
                     }`}
                   >
                     {/* Left: Star to Promote + Checkbox + Info */}
-                    <div className="flex items-start sm:items-center space-x-2.5 flex-1 min-w-0">
+                    <div className="flex items-start sm:items-center gap-2 sm:gap-2.5 flex-1 min-w-0">
                       {/* Star Button to promote to Top 3 */}
                       <button
                         id={`star-promote-${item.id}`}
@@ -1545,7 +1545,7 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
                       </button>
 
                       <div className="flex-1 min-w-0">
-                        <div className="flex items-center space-x-2 flex-wrap gap-y-1">
+                        <div className="flex items-center gap-1.5 flex-wrap">
                           <span
                             className={`text-sm font-medium tracking-tight break-words ${
                               item.completed ? 'line-through text-stone-400 dark:text-stone-500 font-normal' : 'text-stone-900 dark:text-stone-100'
@@ -1619,8 +1619,8 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
                         {/* Study-Specific Tracking Session Info */}
                         {item.isStudySession && !item.isRevisionTask && (
                           <div className="mt-2.5 p-2.5 rounded-xl bg-gradient-to-r from-indigo-50/80 via-white to-indigo-50/40 dark:from-indigo-950/30 dark:via-stone-900 dark:to-indigo-950/20 border border-indigo-200/80 dark:border-indigo-900/50 space-y-1.5 shadow-2xs">
-                            <div className="flex items-center justify-between flex-wrap gap-2">
-                              <div className="flex items-center space-x-2 flex-wrap gap-y-1">
+                            <div className="flex flex-col min-[520px]:flex-row min-[520px]:items-center justify-between gap-2">
+                              <div className="flex items-center gap-1.5 flex-wrap">
                                 <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md font-bold bg-indigo-600 text-white text-[11px] shadow-2xs">
                                   <GraduationCap className="w-3 h-3 mr-0.5" />
                                   <span>Subject: {item.studySubject || 'Study'}</span>
@@ -1640,7 +1640,7 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
                               </div>
 
                               {(item.questionsAttempted !== undefined || item.accuracy !== undefined) && (
-                                <div className="flex items-center space-x-2.5 text-xs">
+                                <div className="flex items-center gap-2 flex-wrap text-xs">
                                   {item.questionsAttempted !== undefined && (
                                     <span className="text-stone-600 dark:text-stone-300 font-medium">
                                       Questions: <strong className="text-stone-900 dark:text-stone-100">{item.questionsAttempted}</strong>
@@ -1670,8 +1670,8 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
                         {/* Spaced Revision Task Card */}
                         {item.isRevisionTask && (
                           <div className="mt-2.5 p-2.5 rounded-xl bg-gradient-to-r from-purple-50 via-white to-purple-50/60 dark:from-purple-950/30 dark:via-stone-900 dark:to-purple-950/20 border border-purple-200 dark:border-purple-900/50 space-y-1.5 shadow-2xs">
-                            <div className="flex items-center justify-between flex-wrap gap-2">
-                              <div className="flex items-center space-x-2 flex-wrap gap-y-1">
+                            <div className="flex flex-col min-[520px]:flex-row min-[520px]:items-center justify-between gap-2">
+                              <div className="flex items-center gap-1.5 flex-wrap">
                                 <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md font-bold bg-purple-600 text-white text-[11px] shadow-2xs">
                                   <span>🧠</span>
                                   <span>Spaced Revision {item.revisionDayOffset !== undefined ? `• Day ${item.revisionDayOffset}` : ''}</span>
@@ -1698,7 +1698,7 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
                     </div>
 
                     {/* Right: Dedicated Completion Status + Action Buttons */}
-                    <div className="flex items-center justify-between sm:justify-end space-x-2 w-full sm:w-auto pt-2 border-t border-stone-100/80 dark:border-stone-800 sm:pt-0 sm:border-0 shrink-0">
+                    <div className="flex items-center justify-between sm:justify-end gap-1.5 sm:gap-2 w-full sm:w-auto pt-2 border-t border-stone-100/80 dark:border-stone-800 sm:pt-0 sm:border-0 shrink-0">
                       {/* Focus Mode Button */}
                       {isToday && onStartFocus && !item.completed && (
                         <button
