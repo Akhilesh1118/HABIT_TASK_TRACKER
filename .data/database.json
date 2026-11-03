@@ -4850,6 +4850,111 @@
   ],
   "auditLogs": [
     {
+      "id": "audit_1793714090569_f57ul",
+      "adminEmail": "admin@test.local",
+      "action": "UPDATE_STUDENT_SUGGESTION",
+      "details": "Updated suggestion sug_1793714090550_8tnjs: status=planned",
+      "timestamp": "2026-11-03T13:54:50.569Z"
+    },
+    {
+      "id": "audit_1793714090289_f03k0",
+      "adminEmail": "admin@test.local",
+      "action": "DELETE_ANNOUNCEMENT",
+      "details": "Deleted announcement ID: ann_1793714090271_6obmf",
+      "timestamp": "2026-11-03T13:54:50.289Z"
+    },
+    {
+      "id": "audit_1793714090283_181ky",
+      "adminEmail": "admin@test.local",
+      "action": "UPDATE_ANNOUNCEMENT",
+      "details": "Updated announcement ID: ann_1793714090271_6obmf",
+      "timestamp": "2026-11-03T13:54:50.283Z"
+    },
+    {
+      "id": "audit_1793714090271_tncbq",
+      "adminEmail": "admin@test.local",
+      "action": "CREATE_ANNOUNCEMENT",
+      "details": "Published announcement: \"Exam Alert 2026\"",
+      "timestamp": "2026-11-03T13:54:50.271Z"
+    },
+    {
+      "id": "audit_1793714090257_6k8ci",
+      "adminEmail": "admin@test.local",
+      "action": "UPDATE_FLOW_SETTINGS",
+      "details": "Updated platform flow & feature toggles: {\"featureToggles\":{\"focusMode\":true,\"spacedRevision\":true,\"mockTests\":true,\"aiCoach\":true,\"streakProtection\":true,\"quickNotes\":true,\"publicRegistration\":true,\"maintenanceMode\":false},\"defaultStudyTargetHours\":5,\"activeAcademicCycle\":\"SSC CGL 2026 Tier 1 Drill\"}",
+      "timestamp": "2026-11-03T13:54:50.257Z"
+    },
+    {
+      "id": "audit_1793713879456_mvoh5",
+      "adminEmail": "admin@test.local",
+      "action": "UPDATE_STUDENT_SUGGESTION",
+      "details": "Updated suggestion sug_1793713879364_0x0w0: status=planned",
+      "timestamp": "2026-11-03T13:51:19.456Z"
+    },
+    {
+      "id": "audit_1793713879165_46mom",
+      "adminEmail": "admin@test.local",
+      "action": "DELETE_ANNOUNCEMENT",
+      "details": "Deleted announcement ID: ann_1793713879087_b4959",
+      "timestamp": "2026-11-03T13:51:19.165Z"
+    },
+    {
+      "id": "audit_1793713879154_qrwxs",
+      "adminEmail": "admin@test.local",
+      "action": "UPDATE_ANNOUNCEMENT",
+      "details": "Updated announcement ID: ann_1793713879087_b4959",
+      "timestamp": "2026-11-03T13:51:19.154Z"
+    },
+    {
+      "id": "audit_1793713879087_wd7ag",
+      "adminEmail": "admin@test.local",
+      "action": "CREATE_ANNOUNCEMENT",
+      "details": "Published announcement: \"Exam Alert 2026\"",
+      "timestamp": "2026-11-03T13:51:19.087Z"
+    },
+    {
+      "id": "audit_1793713879069_xk9ww",
+      "adminEmail": "admin@test.local",
+      "action": "UPDATE_FLOW_SETTINGS",
+      "details": "Updated platform flow & feature toggles: {\"featureToggles\":{\"focusMode\":true,\"spacedRevision\":true,\"mockTests\":true,\"aiCoach\":true,\"streakProtection\":true,\"quickNotes\":true,\"publicRegistration\":true,\"maintenanceMode\":false},\"defaultStudyTargetHours\":5,\"activeAcademicCycle\":\"SSC CGL 2026 Tier 1 Drill\"}",
+      "timestamp": "2026-11-03T13:51:19.069Z"
+    },
+    {
+      "id": "audit_1793713783098_tn2vc",
+      "adminEmail": "admin@test.local",
+      "action": "UPDATE_STUDENT_SUGGESTION",
+      "details": "Updated suggestion sug_1793713783074_267kb: status=planned",
+      "timestamp": "2026-11-03T13:49:43.098Z"
+    },
+    {
+      "id": "audit_1793713782943_8mg2a",
+      "adminEmail": "admin@test.local",
+      "action": "DELETE_ANNOUNCEMENT",
+      "details": "Deleted announcement ID: ann_1793713782878_58g5f",
+      "timestamp": "2026-11-03T13:49:42.943Z"
+    },
+    {
+      "id": "audit_1793713782891_r5s2q",
+      "adminEmail": "admin@test.local",
+      "action": "UPDATE_ANNOUNCEMENT",
+      "details": "Updated announcement ID: ann_1793713782878_58g5f",
+      "timestamp": "2026-11-03T13:49:42.891Z"
+    },
+    {
+      "id": "audit_1793713782878_jkx29",
+      "adminEmail": "admin@test.local",
+      "action": "CREATE_ANNOUNCEMENT",
+      "details": "Published announcement: \"Exam Alert 2026\"",
+      "timestamp": "2026-11-03T13:49:42.878Z"
+    },
+    {
+      "id": "audit_1793713782862_w6jeu",
+      "adminEmail": "admin@test.local",
+      "action": "UPDATE_FLOW_SETTINGS",
+      "details": "Updated platform flow & feature toggles: {\"featureToggles\":{\"focusMode\":true,\"spacedRevision\":true,\"mockTests\":true,\"aiCoach\":true,\"streakProtection\":true,\"quickNotes\":true,\"publicRegistration\":true,\"maintenanceMode\":false},\"defaultStudyTargetHours\":5,\"activeAcademicCycle\":\"SSC CGL 2026 Tier 1 Drill\"}",
+      "timestamp": "2026-11-03T13:49:42.862Z"
+    },
+    {
       "id": "audit_1793708709656_z1158",
       "adminEmail": "admin@test.local",
       "action": "UPDATE_STUDENT_SUGGESTION",
@@ -5439,6 +5544,45 @@
     }
   ],
   "studentSuggestions": [
+    {
+      "title": "Dark mode contrast tweak for code blocks",
+      "description": "Make dark mode syntax colors slightly brighter for readability.",
+      "category": "ui_ux",
+      "userName": "Aky Student",
+      "userEmail": "aky@example.com",
+      "id": "sug_1793714090550_8tnjs",
+      "upvotes": 2,
+      "status": "planned",
+      "createdAt": "2026-11-03T13:54:50.550Z",
+      "adminReply": "Good catch! Scheduled for next sprint.",
+      "updatedAt": "2026-11-03T13:54:50.569Z"
+    },
+    {
+      "title": "Dark mode contrast tweak for code blocks",
+      "description": "Make dark mode syntax colors slightly brighter for readability.",
+      "category": "ui_ux",
+      "userName": "Aky Student",
+      "userEmail": "aky@example.com",
+      "id": "sug_1793713879364_0x0w0",
+      "upvotes": 2,
+      "status": "planned",
+      "createdAt": "2026-11-03T13:51:19.364Z",
+      "adminReply": "Good catch! Scheduled for next sprint.",
+      "updatedAt": "2026-11-03T13:51:19.456Z"
+    },
+    {
+      "title": "Dark mode contrast tweak for code blocks",
+      "description": "Make dark mode syntax colors slightly brighter for readability.",
+      "category": "ui_ux",
+      "userName": "Aky Student",
+      "userEmail": "aky@example.com",
+      "id": "sug_1793713783074_267kb",
+      "upvotes": 2,
+      "status": "planned",
+      "createdAt": "2026-11-03T13:49:43.074Z",
+      "adminReply": "Good catch! Scheduled for next sprint.",
+      "updatedAt": "2026-11-03T13:49:43.098Z"
+    },
     {
       "title": "Dark mode contrast tweak for code blocks",
       "description": "Make dark mode syntax colors slightly brighter for readability.",
@@ -6418,6 +6562,30 @@
       "passwordHash": "$2b$12$b3QY753wGe0aAM9agV1ILOYrRRYWVWStB4Gliu4bO9d6hJe2A0zLu",
       "role": "user",
       "createdAt": "2026-11-03T12:25:09.048Z"
+    },
+    {
+      "id": "usr_1793713782393_f19a9s",
+      "email": "reset_test_1793713781150@example.com",
+      "name": "Reset Tester",
+      "passwordHash": "$2b$12$QpSpiGlYK5UKUgub8QZU6eP.65c81G1sLPXaVlOhqBhjk.6x7RvVK",
+      "role": "user",
+      "createdAt": "2026-11-03T13:49:42.393Z"
+    },
+    {
+      "id": "usr_1793713878884_u5ttox",
+      "email": "reset_test_1793713877662@example.com",
+      "name": "Reset Tester",
+      "passwordHash": "$2b$12$F1JaB2w52BijP7hiOcf8Xu5fODPZtJZF/m0gJDR8Qh4LSiWU.VFtu",
+      "role": "user",
+      "createdAt": "2026-11-03T13:51:18.884Z"
+    },
+    {
+      "id": "usr_1793714089749_gn852n",
+      "email": "reset_test_1793714088650@example.com",
+      "name": "Reset Tester",
+      "passwordHash": "$2b$12$.fqHurOvZ.JyzajiLc.IS.59j6fbWmPJ1bW1g6RcT31pm03sLfCpS",
+      "role": "user",
+      "createdAt": "2026-11-03T13:54:49.749Z"
     }
   ],
   "categories": [
@@ -11004,6 +11172,150 @@
       "color": "#78716c",
       "isDefault": true,
       "userId": "usr_1793708709048_7cl36h"
+    },
+    {
+      "id": "cat_ssc_cgl",
+      "name": "SSC CGL",
+      "icon": "🎯",
+      "color": "#f59e0b",
+      "isDefault": true,
+      "userId": "usr_1793713782393_f19a9s"
+    },
+    {
+      "id": "cat_technical",
+      "name": "Technical",
+      "icon": "💻",
+      "color": "#3b82f6",
+      "isDefault": true,
+      "userId": "usr_1793713782393_f19a9s"
+    },
+    {
+      "id": "cat_english",
+      "name": "English",
+      "icon": "🗣️",
+      "color": "#8b5cf6",
+      "isDefault": true,
+      "userId": "usr_1793713782393_f19a9s"
+    },
+    {
+      "id": "cat_health_fitness",
+      "name": "Health/Fitness",
+      "icon": "💪",
+      "color": "#10b981",
+      "isDefault": true,
+      "userId": "usr_1793713782393_f19a9s"
+    },
+    {
+      "id": "cat_personal_learning",
+      "name": "Personal Learning",
+      "icon": "📖",
+      "color": "#7c3aed",
+      "isDefault": true,
+      "userId": "usr_1793713782393_f19a9s"
+    },
+    {
+      "id": "cat_other",
+      "name": "Other",
+      "icon": "📌",
+      "color": "#78716c",
+      "isDefault": true,
+      "userId": "usr_1793713782393_f19a9s"
+    },
+    {
+      "id": "cat_ssc_cgl",
+      "name": "SSC CGL",
+      "icon": "🎯",
+      "color": "#f59e0b",
+      "isDefault": true,
+      "userId": "usr_1793713878884_u5ttox"
+    },
+    {
+      "id": "cat_technical",
+      "name": "Technical",
+      "icon": "💻",
+      "color": "#3b82f6",
+      "isDefault": true,
+      "userId": "usr_1793713878884_u5ttox"
+    },
+    {
+      "id": "cat_english",
+      "name": "English",
+      "icon": "🗣️",
+      "color": "#8b5cf6",
+      "isDefault": true,
+      "userId": "usr_1793713878884_u5ttox"
+    },
+    {
+      "id": "cat_health_fitness",
+      "name": "Health/Fitness",
+      "icon": "💪",
+      "color": "#10b981",
+      "isDefault": true,
+      "userId": "usr_1793713878884_u5ttox"
+    },
+    {
+      "id": "cat_personal_learning",
+      "name": "Personal Learning",
+      "icon": "📖",
+      "color": "#7c3aed",
+      "isDefault": true,
+      "userId": "usr_1793713878884_u5ttox"
+    },
+    {
+      "id": "cat_other",
+      "name": "Other",
+      "icon": "📌",
+      "color": "#78716c",
+      "isDefault": true,
+      "userId": "usr_1793713878884_u5ttox"
+    },
+    {
+      "id": "cat_ssc_cgl",
+      "name": "SSC CGL",
+      "icon": "🎯",
+      "color": "#f59e0b",
+      "isDefault": true,
+      "userId": "usr_1793714089749_gn852n"
+    },
+    {
+      "id": "cat_technical",
+      "name": "Technical",
+      "icon": "💻",
+      "color": "#3b82f6",
+      "isDefault": true,
+      "userId": "usr_1793714089749_gn852n"
+    },
+    {
+      "id": "cat_english",
+      "name": "English",
+      "icon": "🗣️",
+      "color": "#8b5cf6",
+      "isDefault": true,
+      "userId": "usr_1793714089749_gn852n"
+    },
+    {
+      "id": "cat_health_fitness",
+      "name": "Health/Fitness",
+      "icon": "💪",
+      "color": "#10b981",
+      "isDefault": true,
+      "userId": "usr_1793714089749_gn852n"
+    },
+    {
+      "id": "cat_personal_learning",
+      "name": "Personal Learning",
+      "icon": "📖",
+      "color": "#7c3aed",
+      "isDefault": true,
+      "userId": "usr_1793714089749_gn852n"
+    },
+    {
+      "id": "cat_other",
+      "name": "Other",
+      "icon": "📌",
+      "color": "#78716c",
+      "isDefault": true,
+      "userId": "usr_1793714089749_gn852n"
     }
   ],
   "dailyPrioritiesByUser": {

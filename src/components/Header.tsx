@@ -191,42 +191,42 @@ export const Header: React.FC<HeaderProps> = ({
         isScrolled
           ? 'bg-white/95 dark:bg-stone-950/95 backdrop-blur-md shadow-md border-stone-250/90 dark:border-stone-800'
           : 'bg-white/98 dark:bg-stone-950/98 backdrop-blur-sm shadow-2xs border-stone-200/80 dark:border-stone-850'
-      }`}
+      } pt-[env(safe-area-inset-top,0px)]`}
     >
-      <div className="max-w-7xl 2xl:max-w-[1536px] mx-auto px-3 sm:px-6 lg:px-8">
+      <div className="max-w-7xl 2xl:max-w-[1536px] mx-auto px-2.5 sm:px-6 lg:px-8">
         <div
-          className={`flex items-center justify-between gap-2 sm:gap-4 transition-all duration-300 ease-in-out ${
-            isScrolled ? 'h-16 sm:h-[72px]' : 'h-18 sm:h-20 lg:h-[84px]'
+          className={`flex items-center justify-between gap-1.5 sm:gap-4 transition-all duration-300 ease-in-out ${
+            isScrolled ? 'h-14 sm:h-[72px]' : 'h-15 sm:h-20 lg:h-[84px]'
           }`}
         >
           {/* ================================================================= */}
           {/* Left Zone: Clickable Brand Logo & Desktop Segmented Navigation     */}
           {/* ================================================================= */}
-          <div className="flex items-center space-x-2.5 sm:space-x-4 min-w-0 shrink-0">
+          <div className="flex items-center space-x-2 sm:space-x-4 min-w-0 shrink-0">
             {/* Clickable Brand Wordmark - Home Navigation */}
             <button
               id="brand-home-link"
               type="button"
               onClick={handleBrandClick}
-              className="flex items-center space-x-2.5 sm:space-x-3.5 text-left group cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-stone-950 rounded-xl p-1 -ml-1 transition-all hover:opacity-95 active:scale-[0.98] select-none shrink-0"
+              className="flex items-center space-x-2 sm:space-x-3.5 text-left group cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-stone-950 rounded-xl p-1 -ml-1 transition-all hover:opacity-95 active:scale-[0.98] select-none shrink-0"
               title="Habit & Task Tracker — Return to Home Dashboard"
               aria-label="TaskTracker — Return to Home Dashboard"
               data-brand="TaskTracker"
             >
               <div className="relative flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105">
-                <AppLogo size={42} className="w-9 h-9 sm:w-11 sm:h-11" />
+                <AppLogo size={38} className="w-8 h-8 sm:w-11 sm:h-11" />
               </div>
 
               <div className="flex flex-col text-left leading-none min-w-0 select-none">
                 <div className="flex flex-col">
-                  <span className="text-[15px] sm:text-[17px] font-black tracking-tight text-stone-950 dark:text-stone-50 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors whitespace-nowrap leading-[1.08]">
+                  <span className="text-[13.5px] sm:text-[17px] font-black tracking-tight text-stone-950 dark:text-stone-50 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors whitespace-nowrap leading-[1.08]">
                     Habit &amp;
                   </span>
-                  <span className="text-[15px] sm:text-[17px] font-black tracking-tight text-stone-950 dark:text-stone-50 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors whitespace-nowrap leading-[1.08]">
+                  <span className="text-[13.5px] sm:text-[17px] font-black tracking-tight text-stone-950 dark:text-stone-50 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors whitespace-nowrap leading-[1.08]">
                     Task Tracker
                   </span>
                 </div>
-                <span className="text-[8px] sm:text-[9.5px] font-bold tracking-[0.22em] text-stone-400 dark:text-stone-500 uppercase mt-1 leading-none select-none">
+                <span className="text-[7.5px] sm:text-[9.5px] font-bold tracking-[0.16em] sm:tracking-[0.22em] text-stone-400 dark:text-stone-500 uppercase mt-0.5 sm:mt-1 leading-none select-none">
                   PLAN • FOCUS • GROW
                 </span>
                 <span className="sr-only">TaskTracker</span>
@@ -296,7 +296,7 @@ export const Header: React.FC<HeaderProps> = ({
               id="streak-badge"
               type="button"
               onClick={onOpenStreakProtection}
-              className={`flex items-center space-x-1 px-2 sm:px-2.5 py-1.5 rounded-xl text-xs font-bold shadow-2xs border transition-all cursor-pointer shrink-0 ${
+              className={`flex items-center space-x-1 px-1.5 sm:px-2.5 py-1.5 rounded-xl text-xs font-bold shadow-2xs border transition-all cursor-pointer shrink-0 ${
                 streakStatus?.isAtRisk
                   ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-950 dark:text-amber-200 border-amber-300 dark:border-amber-700 ring-2 ring-amber-400/30 animate-pulse'
                   : streakStatus?.isTodayFrozen
@@ -306,16 +306,16 @@ export const Header: React.FC<HeaderProps> = ({
               title="Streak Protection & Recovery — Click to inspect and manage"
             >
               {streakStatus?.isAtRisk ? (
-                <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
               ) : streakStatus?.isTodayFrozen ? (
-                <Snowflake className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+                <Snowflake className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
               ) : (
-                <Flame className="w-3.5 h-3.5 text-orange-500 fill-orange-500" />
+                <Flame className="w-3.5 h-3.5 text-orange-500 fill-orange-500 shrink-0" />
               )}
               <span className="font-mono text-xs">{currentStreak}d</span>
             </button>
 
-            {/* Jump to Today Button */}
+            {/* Jump to Today Button (hidden on mobile < 640px, where Today is the primary first tab in the dedicated mobile navigation bar) */}
             <button
               id="jump-today-btn"
               type="button"
@@ -323,7 +323,7 @@ export const Header: React.FC<HeaderProps> = ({
                 if (onSelectTab) onSelectTab('today');
                 onGoToToday();
               }}
-              className={`flex items-center space-x-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer shrink-0 ${
+              className={`hidden sm:flex items-center space-x-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer shrink-0 ${
                 activeTab === 'today'
                   ? 'bg-emerald-600 text-white shadow-xs font-bold border border-emerald-500 ring-2 ring-emerald-400/30'
                   : 'text-stone-700 dark:text-stone-300 bg-stone-100 hover:bg-stone-200 dark:bg-stone-900 dark:hover:bg-stone-800 border border-stone-200/70 dark:border-stone-800'
@@ -340,7 +340,7 @@ export const Header: React.FC<HeaderProps> = ({
               id="focus-mode-nav-btn"
               type="button"
               onClick={handleLaunchFocus}
-              className={`flex items-center space-x-1 sm:space-x-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm font-bold transition-all shadow-xs cursor-pointer shrink-0 ${
+              className={`flex items-center space-x-1 sm:space-x-1.5 px-2 sm:px-3 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm font-bold transition-all shadow-xs cursor-pointer shrink-0 ${
                 isFocusActive
                   ? 'bg-emerald-600 hover:bg-emerald-500 text-stone-950 ring-2 ring-emerald-400/40'
                   : 'bg-stone-900 hover:bg-stone-800 dark:bg-stone-100 dark:hover:bg-white text-white dark:text-stone-950'
@@ -354,6 +354,7 @@ export const Header: React.FC<HeaderProps> = ({
                   focusTimeRemaining
                 ) : (
                   <>
+                    <span className="sr-only">Zen Focus</span>
                     <span className="hidden sm:inline">Focus</span>
                     <span className="sm:hidden">Focus</span>
                   </>
@@ -760,136 +761,160 @@ export const Header: React.FC<HeaderProps> = ({
       </div>
 
       {/* ===================================================================== */}
-      {/* Mobile Sub-Navigation Action Strip (Organized horizontal touch strip)   */}
+      {/* Mobile Sub-Navigation Action Strip (Single row, horizontally scrollable) */}
       {/* ===================================================================== */}
-      <nav
-        aria-label="Mobile Navigation Strip"
-        className="md:hidden border-t border-stone-200/60 dark:border-stone-850 bg-stone-50/95 dark:bg-stone-900/95 px-2.5 py-1.5 overflow-x-auto scrollbar-none flex items-center gap-1.5 text-xs font-semibold select-none touch-pan-x overscroll-x-contain"
-      >
-        {onSelectTab && (
-          <>
-            <button
-              id="mobile-nav-today"
-              type="button"
-              onClick={() => {
-                onSelectTab('today');
-                onGoToToday();
-              }}
-              className={`px-2.5 py-1 rounded-lg shrink-0 transition-colors flex items-center space-x-1 cursor-pointer ${
-                activeTab === 'today'
-                  ? 'bg-emerald-600 text-white font-bold shadow-xs'
-                  : 'bg-white dark:bg-stone-800/80 text-stone-700 dark:text-stone-300 border border-stone-200/70 dark:border-stone-750'
-              }`}
-            >
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>Today</span>
-            </button>
-            <button
-              id="mobile-nav-schedule"
-              type="button"
-              onClick={() => onSelectTab('schedule')}
-              className={`px-2.5 py-1 rounded-lg shrink-0 transition-colors flex items-center space-x-1 cursor-pointer ${
-                activeTab === 'schedule'
-                  ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-950 font-bold shadow-xs'
-                  : 'bg-white dark:bg-stone-800/80 text-stone-700 dark:text-stone-300 border border-stone-200/70 dark:border-stone-750'
-              }`}
-            >
-              <ListTodo className="w-3.5 h-3.5" />
-              <span>Schedule</span>
-            </button>
-            <button
-              id="mobile-nav-analytics"
-              type="button"
-              onClick={() => onSelectTab('analytics')}
-              className={`px-2.5 py-1 rounded-lg shrink-0 transition-colors flex items-center space-x-1 cursor-pointer ${
-                activeTab === 'analytics'
-                  ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-950 font-bold shadow-xs'
-                  : 'bg-white dark:bg-stone-800/80 text-stone-700 dark:text-stone-300 border border-stone-200/70 dark:border-stone-750'
-              }`}
-            >
-              <BarChart3 className="w-3.5 h-3.5 text-emerald-500" />
-              <span>Analytics</span>
-              <span className="font-mono text-[10px] text-emerald-600 dark:text-emerald-400 font-bold">
-                {productivityScore}%
-              </span>
-            </button>
-          </>
-        )}
-
-        {onOpenRevisionModal && (
-          <button
-            id="mobile-nav-revisions"
-            type="button"
-            onClick={onOpenRevisionModal}
-            className="px-2.5 py-1 rounded-lg shrink-0 bg-purple-50 dark:bg-purple-950/40 text-purple-900 dark:text-purple-300 border border-purple-200/80 dark:border-purple-800/70 flex items-center space-x-1 cursor-pointer"
-          >
-            <span>🧠 Revisions</span>
-            {revisionsDueCount !== undefined && revisionsDueCount > 0 && (
-              <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-purple-200 dark:bg-purple-900 text-purple-900 dark:text-purple-200 font-bold">
-                {revisionsDueCount}
-              </span>
-            )}
-          </button>
-        )}
-
-        {onOpenMockTests && (
-          <button
-            id="mobile-nav-mocks"
-            type="button"
-            onClick={onOpenMockTests}
-            className="px-2.5 py-1 rounded-lg shrink-0 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800/70 flex items-center space-x-1 cursor-pointer"
-          >
-            <Award className="w-3.5 h-3.5 text-amber-500" />
-            <span>Mocks</span>
-          </button>
-        )}
-
-        <button
-          id="mobile-nav-habits"
-          type="button"
-          onClick={onOpenHabitManager}
-          className="px-2.5 py-1 rounded-lg shrink-0 bg-white dark:bg-stone-800/80 text-stone-800 dark:text-stone-200 border border-stone-200/70 dark:border-stone-750 flex items-center space-x-1 cursor-pointer"
+      <div className="md:hidden border-t border-stone-200/80 dark:border-stone-850 bg-stone-50/98 dark:bg-stone-900/98 shadow-xs">
+        <nav
+          id="mobile-navigation-strip"
+          aria-label="Mobile Navigation Strip"
+          className="flex items-center gap-2 px-3 py-2 overflow-x-auto whitespace-nowrap scrollbar-none select-none touch-pan-x overscroll-x-contain motion-safe:scroll-smooth text-xs font-semibold [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
-          <ListPlus className="w-3.5 h-3.5 text-emerald-500" />
-          <span>Habits</span>
-        </button>
+          {onSelectTab && (
+            <>
+              {/* 1. Today Tab */}
+              <button
+                id="mobile-nav-today"
+                type="button"
+                onClick={() => {
+                  onSelectTab('today');
+                  onGoToToday();
+                }}
+                className={`min-h-[40px] px-3.5 py-2 rounded-xl shrink-0 transition-all duration-150 flex items-center space-x-1.5 cursor-pointer text-xs font-bold active:scale-[0.98] ${
+                  activeTab === 'today'
+                    ? 'bg-emerald-600 text-white shadow-xs border border-emerald-500 ring-2 ring-emerald-500/20'
+                    : 'bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-300 border border-stone-200/80 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-750'
+                }`}
+                title="Today's Focused Execution View"
+              >
+                <CheckCircle2 className={`w-4 h-4 shrink-0 ${activeTab === 'today' ? 'text-white' : 'text-emerald-500'}`} />
+                <span>Today</span>
+              </button>
 
-        {onOpenAICoach && (
-          <button
-            id="mobile-nav-ai-coach"
-            type="button"
-            onClick={onOpenAICoach}
-            className="px-2.5 py-1 rounded-lg shrink-0 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-900 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800/70 flex items-center space-x-1 cursor-pointer"
-          >
-            <Brain className="w-3.5 h-3.5 text-indigo-500" />
-            <span>AI Coach</span>
-          </button>
-        )}
+              {/* 2. Schedule Tab */}
+              <button
+                id="mobile-nav-schedule"
+                type="button"
+                onClick={() => onSelectTab('schedule')}
+                className={`min-h-[40px] px-3.5 py-2 rounded-xl shrink-0 transition-all duration-150 flex items-center space-x-1.5 cursor-pointer text-xs font-bold active:scale-[0.98] ${
+                  activeTab === 'schedule'
+                    ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-950 shadow-xs ring-2 ring-stone-900/20 dark:ring-stone-100/20'
+                    : 'bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-300 border border-stone-200/80 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-750'
+                }`}
+                title="Full Calendar & Schedule"
+              >
+                <ListTodo className="w-4 h-4 shrink-0" />
+                <span>Schedule</span>
+              </button>
 
-        {onOpenWeeklyReview && (
-          <button
-            id="mobile-nav-weekly-review"
-            type="button"
-            onClick={onOpenWeeklyReview}
-            className="px-2.5 py-1 rounded-lg shrink-0 bg-white dark:bg-stone-800/80 text-stone-700 dark:text-stone-300 border border-stone-200/70 dark:border-stone-750 flex items-center space-x-1 cursor-pointer"
-          >
-            <CalendarDays className="w-3.5 h-3.5 text-stone-500" />
-            <span>Review</span>
-          </button>
-        )}
+              {/* 3. Analytics Tab */}
+              <button
+                id="mobile-nav-analytics"
+                type="button"
+                onClick={() => onSelectTab('analytics')}
+                className={`min-h-[40px] px-3.5 py-2 rounded-xl shrink-0 transition-all duration-150 flex items-center space-x-1.5 cursor-pointer text-xs font-bold active:scale-[0.98] ${
+                  activeTab === 'analytics'
+                    ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-950 shadow-xs ring-2 ring-stone-900/20 dark:ring-stone-100/20'
+                    : 'bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-300 border border-stone-200/80 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-750'
+                }`}
+                title="Analytics & Productivity Score"
+              >
+                <BarChart3 className="w-4 h-4 text-emerald-500 shrink-0" />
+                <span>Analytics</span>
+                <span className={`font-mono text-[10.5px] px-1.5 py-0.5 rounded-md font-bold ${
+                  activeTab === 'analytics'
+                    ? 'bg-emerald-500/20 text-emerald-300 dark:text-emerald-700'
+                    : 'bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300'
+                }`}>
+                  {productivityScore}%
+                </span>
+              </button>
+            </>
+          )}
 
-        {onOpenMilestones && (
+          {/* 4. Revision Tab */}
+          {onOpenRevisionModal && (
+            <button
+              id="mobile-nav-revisions"
+              type="button"
+              onClick={onOpenRevisionModal}
+              className="min-h-[40px] px-3.5 py-2 rounded-xl shrink-0 bg-purple-50 dark:bg-purple-950/40 text-purple-900 dark:text-purple-200 border border-purple-200/90 dark:border-purple-800/80 hover:bg-purple-100 dark:hover:bg-purple-900/60 flex items-center space-x-1.5 cursor-pointer text-xs font-bold transition-all duration-150 active:scale-[0.98]"
+              title="Spaced Revision System"
+            >
+              <span className="text-sm leading-none">🧠</span>
+              <span>Revision</span>
+              {revisionsDueCount !== undefined && revisionsDueCount > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-purple-200 dark:bg-purple-900 text-purple-900 dark:text-purple-200 font-extrabold">
+                  {revisionsDueCount}
+                </span>
+              )}
+            </button>
+          )}
+
+          {/* Secondary Quick Access Chips */}
+          {onOpenMockTests && (
+            <button
+              id="mobile-nav-mocks"
+              type="button"
+              onClick={onOpenMockTests}
+              className="min-h-[40px] px-3 py-2 rounded-xl shrink-0 bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-300 border border-stone-200/80 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-750 flex items-center space-x-1.5 cursor-pointer text-xs font-medium transition-all duration-150 active:scale-[0.98]"
+              title="Mock Tests Tracker"
+            >
+              <Award className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+              <span>Mocks</span>
+            </button>
+          )}
+
           <button
-            id="mobile-nav-milestones"
+            id="mobile-nav-habits"
             type="button"
-            onClick={onOpenMilestones}
-            className="px-2.5 py-1 rounded-lg shrink-0 bg-white dark:bg-stone-800/80 text-stone-700 dark:text-stone-300 border border-stone-200/70 dark:border-stone-750 flex items-center space-x-1 cursor-pointer"
+            onClick={onOpenHabitManager}
+            className="min-h-[40px] px-3 py-2 rounded-xl shrink-0 bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-300 border border-stone-200/80 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-750 flex items-center space-x-1.5 cursor-pointer text-xs font-medium transition-all duration-150 active:scale-[0.98]"
+            title="Manage Habits"
           >
-            <Trophy className="w-3.5 h-3.5 text-amber-500" />
-            <span>Badges</span>
+            <ListPlus className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+            <span>Habits</span>
           </button>
-        )}
-      </nav>
+
+          {onOpenAICoach && (
+            <button
+              id="mobile-nav-ai-coach"
+              type="button"
+              onClick={onOpenAICoach}
+              className="min-h-[40px] px-3 py-2 rounded-xl shrink-0 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-900 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800/70 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 flex items-center space-x-1.5 cursor-pointer text-xs font-medium transition-all duration-150 active:scale-[0.98]"
+              title="AI Coach"
+            >
+              <Brain className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+              <span>AI Coach</span>
+            </button>
+          )}
+
+          {onOpenWeeklyReview && (
+            <button
+              id="mobile-nav-weekly-review"
+              type="button"
+              onClick={onOpenWeeklyReview}
+              className="min-h-[40px] px-3 py-2 rounded-xl shrink-0 bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-300 border border-stone-200/80 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-750 flex items-center space-x-1.5 cursor-pointer text-xs font-medium transition-all duration-150 active:scale-[0.98]"
+              title="Weekly Review"
+            >
+              <CalendarDays className="w-3.5 h-3.5 text-stone-500 shrink-0" />
+              <span>Review</span>
+            </button>
+          )}
+
+          {onOpenMilestones && (
+            <button
+              id="mobile-nav-milestones"
+              type="button"
+              onClick={onOpenMilestones}
+              className="min-h-[40px] px-3 py-2 rounded-xl shrink-0 bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-300 border border-stone-200/80 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-750 flex items-center space-x-1.5 cursor-pointer text-xs font-medium transition-all duration-150 active:scale-[0.98]"
+              title="Badges & Milestones"
+            >
+              <Trophy className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+              <span>Badges</span>
+            </button>
+          )}
+        </nav>
+      </div>
 
       {/* ===================================================================== */}
       {/* Mobile Slide-Down Menu Drawer (Accessible comprehensive sheet)        */}
