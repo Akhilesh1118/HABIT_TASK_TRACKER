@@ -185,16 +185,6 @@
       "startDate": "2026-10-14",
       "target": "20 minutes",
       "updatedAt": "2026-11-03T18:45:05.390Z"
-    },
-    {
-      "id": "habit_survivor_1",
-      "userId": "student_survivor_02",
-      "name": "Survivor Habit 1",
-      "category": "Personal Learning",
-      "frequency": "daily",
-      "startDate": "2026-11-01",
-      "active": true,
-      "createdAt": "2026-11-04T11:29:26.812Z"
     }
   ],
   "tasks": [
@@ -1871,16 +1861,6 @@
       "targetOccurrenceDate": "2026-10-28",
       "title": "GK LECTURE",
       "updatedAt": "Tue Nov 03 2026 18:45:05 GMT+0000 (Coordinated Universal Time)"
-    },
-    {
-      "id": "task_survivor_1",
-      "userId": "student_survivor_02",
-      "title": "Survivor Task 1",
-      "category": "SSC CGL",
-      "date": "2026-11-03",
-      "completed": true,
-      "createdAt": "2026-11-04T11:29:26.812Z",
-      "updatedAt": "2026-11-04T11:29:26.812Z"
     }
   ],
   "habitCompletions": [
@@ -2070,13 +2050,6 @@
       "createdAt": "2026-11-03T17:45:31.704Z",
       "id": "hc_habit_1791970823939_2mt1g_2026-11-03",
       "updatedAt": "2026-11-03T18:45:14.271Z"
-    },
-    {
-      "id": "comp_survivor_1",
-      "habitId": "habit_survivor_1",
-      "userId": "student_survivor_02",
-      "date": "2026-11-03",
-      "completed": true
     }
   ],
   "taskCompletions": [
@@ -11842,6 +11815,9 @@
     },
     "6aabce1ecd2288ecb9b570ea": {
       "2026-11-03": "",
+      "2026-11-04": ""
+    },
+    "6aeb1a4ae733068f3f5782ff": {
       "2026-11-04": ""
     }
   },
