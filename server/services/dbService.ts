@@ -18,6 +18,7 @@ import type {
   AdminDailyTrendPoint,
   AdminSubjectDistributionPoint,
   AdminAnalyticsReport,
+  SyllabusPlan,
 } from '../../src/types.ts';
 import { isMongoConnected } from './mongoService.ts';
 import { mergeDailyPriorities } from '../utils/dailyPriorities.ts';
@@ -28,6 +29,7 @@ import {
   HabitCompletionModel,
   TaskCompletionModel,
 } from '../models/HabitData.ts';
+import { SyllabusPlanModel } from '../models/Syllabus.ts';
 
 export interface DbUserAuth {
   id: string;
@@ -65,6 +67,7 @@ interface DatabaseSchema {
   auditLogs?: SystemAuditLog[];
   studentSuggestions?: PlatformSuggestionItem[];
   dismissedSmartSuggestionIds?: string[];
+  syllabusPlans?: SyllabusPlan[];
 }
 
 // In Vercel serverless functions, process.cwd() is read-only (/var/task).
@@ -1007,40 +1010,116 @@ export class DbService {
   }
 
   /**
-   * Multi-user: permanently delete user and associated user records
+   * Centralized cascade prune of all user data across all in-memory/JSON store collections
    */
-  public deleteUserById(id: string): boolean {
+  public cascadePruneUserData(userIds: string[]): {
+    deletedUsers: number;
+    deletedTasks: number;
+    deletedHabits: number;
+    deletedHabitCompletions: number;
+    deletedTaskCompletions: number;
+    deletedFocusSessions: number;
+    deletedCategories: number;
+    deletedDailyPriorities: number;
+    deletedDailyNotes: number;
+  } {
     this.reloadIfDiskExists();
-    if (!this.data.users) return false;
-    const prevCount = this.data.users.length;
-    this.data.users = this.data.users.filter((u) => u.id !== id);
-    if (this.data.users.length === prevCount) return false;
+    const idSet = new Set(userIds.filter(Boolean));
+    const result = {
+      deletedUsers: 0,
+      deletedTasks: 0,
+      deletedHabits: 0,
+      deletedHabitCompletions: 0,
+      deletedTaskCompletions: 0,
+      deletedFocusSessions: 0,
+      deletedCategories: 0,
+      deletedDailyPriorities: 0,
+      deletedDailyNotes: 0,
+    };
 
-    // Prune all user-owned data
+    if (this.data.users) {
+      const prev = this.data.users.length;
+      this.data.users = this.data.users.filter((u) => !idSet.has(u.id) && !idSet.has(u.email));
+      result.deletedUsers = prev - this.data.users.length;
+    }
+
+    if (this.data.userAuth && (idSet.has(this.data.userAuth.id) || idSet.has(this.data.userAuth.email))) {
+      delete this.data.userAuth;
+      result.deletedUsers = Math.max(result.deletedUsers, 1);
+    }
+
     if (this.data.tasks) {
-      this.data.tasks = this.data.tasks.filter((t) => t.userId !== id);
+      const prev = this.data.tasks.length;
+      this.data.tasks = this.data.tasks.filter((t) => !idSet.has(t.userId));
+      result.deletedTasks = prev - this.data.tasks.length;
     }
+
     if (this.data.habits) {
-      this.data.habits = this.data.habits.filter((h) => h.userId !== id);
+      const prev = this.data.habits.length;
+      this.data.habits = this.data.habits.filter((h) => !idSet.has(h.userId));
+      result.deletedHabits = prev - this.data.habits.length;
     }
+
     if (this.data.habitCompletions) {
-      this.data.habitCompletions = this.data.habitCompletions.filter((c) => c.userId !== id);
+      const prev = this.data.habitCompletions.length;
+      this.data.habitCompletions = this.data.habitCompletions.filter((c) => !idSet.has(c.userId));
+      result.deletedHabitCompletions = prev - this.data.habitCompletions.length;
     }
+
     if (this.data.taskCompletions) {
-      this.data.taskCompletions = this.data.taskCompletions.filter((c) => c.userId !== id);
+      const prev = this.data.taskCompletions.length;
+      this.data.taskCompletions = this.data.taskCompletions.filter((c) => !idSet.has(c.userId));
+      result.deletedTaskCompletions = prev - this.data.taskCompletions.length;
     }
+
+    if (this.data.focusSessions) {
+      const prev = this.data.focusSessions.length;
+      this.data.focusSessions = this.data.focusSessions.filter((f) => !idSet.has(f.userId || ''));
+      result.deletedFocusSessions = prev - this.data.focusSessions.length;
+    }
+
     if (this.data.categories) {
-      this.data.categories = this.data.categories.filter((c) => c.userId !== id);
+      const prev = this.data.categories.length;
+      this.data.categories = this.data.categories.filter((c) => !idSet.has(c.userId));
+      result.deletedCategories = prev - this.data.categories.length;
     }
+
     if (this.data.dailyPrioritiesByUser) {
-      delete this.data.dailyPrioritiesByUser[id];
+      for (const id of idSet) {
+        if (this.data.dailyPrioritiesByUser[id]) {
+          delete this.data.dailyPrioritiesByUser[id];
+          result.deletedDailyPriorities++;
+        }
+      }
     }
+
     if (this.data.dailyNotesByUser) {
-      delete this.data.dailyNotesByUser[id];
+      for (const id of idSet) {
+        if (this.data.dailyNotesByUser[id]) {
+          delete this.data.dailyNotesByUser[id];
+          result.deletedDailyNotes++;
+        }
+      }
+    }
+
+    if (this.data.passwordResetCodes) {
+      for (const [codeKey, record] of Object.entries(this.data.passwordResetCodes)) {
+        if (idSet.has(record.userId)) {
+          delete this.data.passwordResetCodes[codeKey];
+        }
+      }
     }
 
     this.persistData();
-    return true;
+    return result;
+  }
+
+  /**
+   * Multi-user: permanently delete user and associated user records
+   */
+  public deleteUserById(id: string): boolean {
+    const res = this.cascadePruneUserData([id]);
+    return res.deletedUsers > 0;
   }
 
   /**
@@ -1281,21 +1360,38 @@ export class DbService {
     return (this.data.auditLogs || []).slice(0, 100);
   }
 
-  public logAudit(adminEmail: string, action: string, details: string, ip?: string): void {
+  public logAudit(
+    adminEmail: string,
+    action: string,
+    details: string,
+    ip?: string,
+    extras?: {
+      adminId?: string;
+      targetUserId?: string;
+      targetUserEmail?: string;
+      status?: 'SUCCESS' | 'FAILED';
+      metadata?: Record<string, any>;
+    }
+  ): void {
     if (!this.data.auditLogs) {
       this.data.auditLogs = [];
     }
     const logItem: SystemAuditLog = {
       id: `audit_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`,
       adminEmail: adminEmail || 'admin',
+      adminId: extras?.adminId,
       action,
+      targetUserId: extras?.targetUserId,
+      targetUserEmail: extras?.targetUserEmail,
       details,
+      status: extras?.status || 'SUCCESS',
       timestamp: new Date().toISOString(),
       ip,
+      metadata: extras?.metadata,
     };
     this.data.auditLogs.unshift(logItem);
-    if (this.data.auditLogs.length > 250) {
-      this.data.auditLogs = this.data.auditLogs.slice(0, 250);
+    if (this.data.auditLogs.length > 300) {
+      this.data.auditLogs = this.data.auditLogs.slice(0, 300);
     }
     this.persistData();
   }
@@ -1308,10 +1404,11 @@ export class DbService {
     const allFocus = this.data.focusSessions || [];
 
     return users.map((u) => {
-      const userTasks = allTasks.filter((t) => t.userId === u.id);
-      const userHabits = allHabits.filter((h) => h.userId === u.id);
-      const userFocus = allFocus.filter((f) => f.userId === u.id);
+      const userTasks = allTasks.filter((t) => t.userId === u.id || t.userId === u.email);
+      const userHabits = allHabits.filter((h) => h.userId === u.id || h.userId === u.email);
+      const userFocus = allFocus.filter((f) => f.userId === u.id || f.userId === u.email);
       const totalFocusSecs = userFocus.reduce((acc, f) => acc + (f.actualSecondsSpent || (f as any).durationSeconds || 0), 0);
+      const mockTestsCount = userTasks.filter((t) => t.isStudySession && t.questionsAttempted).length;
 
       // Derive last active from recent task or focus
       let lastActive = u.createdAt;
@@ -1330,9 +1427,11 @@ export class DbService {
         role: u.role || 'user',
         createdAt: u.createdAt,
         isDeactivated: Boolean(u.isDeactivated),
+        deactivatedAt: u.deactivatedAt,
         tasksCount: userTasks.length,
         habitsCount: userHabits.length,
         focusMinutesTotal: Math.round(totalFocusSecs / 60),
+        mockTestsCount,
         lastActive,
       };
     });
@@ -1756,6 +1855,76 @@ export class DbService {
         topSubject,
       },
     };
+  }
+
+  // ==========================================
+  // SYLLABUS MANAGEMENT (PHASES 1 - 8)
+  // ==========================================
+  public getSyllabusPlans(userId: string): SyllabusPlan[] {
+    this.reloadIfDiskExists();
+    if (!this.data.syllabusPlans) {
+      this.data.syllabusPlans = [];
+    }
+    return this.data.syllabusPlans.filter((p) => p.userId === userId);
+  }
+
+  public saveSyllabusPlan(userId: string, plan: SyllabusPlan): SyllabusPlan {
+    this.reloadIfDiskExists();
+    if (!this.data.syllabusPlans) {
+      this.data.syllabusPlans = [];
+    }
+    const idx = this.data.syllabusPlans.findIndex((p) => p.id === plan.id && p.userId === userId);
+    const updatedPlan: SyllabusPlan = {
+      ...plan,
+      userId,
+      updatedAt: new Date().toISOString(),
+    };
+    if (idx !== -1) {
+      this.data.syllabusPlans[idx] = updatedPlan;
+    } else {
+      this.data.syllabusPlans.push(updatedPlan);
+    }
+    this.persistData();
+    return updatedPlan;
+  }
+
+  public deleteSyllabusPlan(userId: string, planId: string): boolean {
+    this.reloadIfDiskExists();
+    if (!this.data.syllabusPlans) return false;
+    const initialLen = this.data.syllabusPlans.length;
+    this.data.syllabusPlans = this.data.syllabusPlans.filter((p) => !(p.id === planId && p.userId === userId));
+    const deleted = this.data.syllabusPlans.length < initialLen;
+    if (deleted) {
+      this.persistData();
+    }
+    return deleted;
+  }
+
+  public addStudyTimeToTopic(userId: string, topicId: string, additionalMinutes: number): boolean {
+    this.reloadIfDiskExists();
+    if (!this.data.syllabusPlans) return false;
+    let found = false;
+    for (const plan of this.data.syllabusPlans) {
+      if (plan.userId !== userId) continue;
+      for (const subject of plan.subjects || []) {
+        for (const chapter of subject.chapters || []) {
+          for (const topic of chapter.topics || []) {
+            if (topic.id === topicId) {
+              topic.studyTimeMinutes = (topic.studyTimeMinutes || 0) + additionalMinutes;
+              if (topic.status === 'not_started') {
+                topic.status = 'in_progress';
+              }
+              topic.updatedAt = new Date().toISOString();
+              found = true;
+            }
+          }
+        }
+      }
+    }
+    if (found) {
+      this.persistData();
+    }
+    return found;
   }
 }
 

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   ShieldCheck,
   Users,
@@ -34,6 +34,26 @@ import {
   MessageSquare,
   ChevronRight,
   Filter,
+  Eye,
+  Shield,
+  TrendingUp,
+  Cpu,
+  Clock,
+  ArrowUpRight,
+  UserMinus,
+  AlertOctagon,
+  X,
+  Info,
+  Calendar,
+  Award,
+  ChevronLeft,
+  ChevronsLeft,
+  ChevronsRight,
+  HelpCircle,
+  FileText,
+  ListTodo,
+  Sun,
+  Moon,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -48,6 +68,9 @@ import {
   Tooltip,
   Legend,
   CartesianGrid,
+  PieChart,
+  Pie,
+  Cell,
 } from 'recharts';
 import {
   SystemMetrics,
@@ -61,23 +84,80 @@ import {
   AdminAnalyticsReport,
 } from '../types';
 import { authenticatedFetch } from '../utils/authClient';
+import { useTheme } from '../hooks/useTheme';
 
 interface AdminPortalProps {
   currentUser: { email: string; userId: string; name?: string; role?: string };
   onBackToStudentView: () => void;
   onRefreshSession?: () => void;
   theme?: 'light' | 'dark';
+  onToggleTheme?: () => void;
+}
+
+type AdminTab =
+  | 'overview'
+  | 'flow'
+  | 'analytics'
+  | 'users'
+  | 'announcements'
+  | 'curriculum'
+  | 'settings'
+  | 'audit'
+  | 'suggestions';
+
+interface UserDetailData {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  createdAt: string;
+  lastLoginAt?: string | null;
+  isDeactivated: boolean;
+  deactivatedAt?: string | null;
+  stats: {
+    totalTasks: number;
+    completedTasks: number;
+    pendingTasks: number;
+    completionRate: number;
+    totalHabits: number;
+    activeHabits: number;
+    habitCompletionsTotal: number;
+    focusSessionsCount: number;
+    focusMinutesTotal: number;
+    mockTestsCount: number;
+  };
+  mockTestsHistory: Array<{
+    id: string;
+    title: string;
+    date: string;
+    subject: string;
+    topic?: string;
+    questionsAttempted: number;
+    questionsCorrect: number;
+    accuracy: number;
+  }>;
+  recentActivity: Array<{
+    type: string;
+    title: string;
+    category?: string;
+    status?: string;
+    durationMinutes?: number;
+    date: string;
+  }>;
 }
 
 export const AdminPortal: React.FC<AdminPortalProps> = ({
   currentUser,
   onBackToStudentView,
   onRefreshSession,
-  theme = 'light',
+  theme: propTheme,
+  onToggleTheme: propToggleTheme,
 }) => {
-  const [activeTab, setActiveTab] = useState<
-    'flow' | 'charts' | 'suggestions' | 'users' | 'announcements' | 'templates' | 'audit'
-  >('flow');
+  const themeHook = useTheme();
+  const currentTheme = propTheme || themeHook.theme;
+  const handleToggleTheme = propToggleTheme || themeHook.toggleTheme;
+
+  const [activeTab, setActiveTab] = useState<AdminTab>('overview');
 
   // Core Data States
   const [metrics, setMetrics] = useState<SystemMetrics | null>(null);
@@ -93,41 +173,61 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   // Timeframe selector for charts
   const [analyticsDays, setAnalyticsDays] = useState<7 | 14 | 30>(7);
 
-  // Loading & Action states
+  // Loading & Notification states
   const [isLoading, setIsLoading] = useState(true);
-  const [statusMessage, setStatusMessage] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
+  const [statusMessage, setStatusMessage] = useState<{ text: string; type: 'success' | 'error' | 'info' } | null>(null);
+  const [deletionSuccessSummary, setDeletionSuccessSummary] = useState<any | null>(null);
+
+  // User Directory Filters & Pagination
   const [userSearchQuery, setUserSearchQuery] = useState('');
   const [userRoleFilter, setUserRoleFilter] = useState<'all' | 'admin' | 'user'>('all');
-  const [suggestionStatusFilter, setSuggestionStatusFilter] = useState<string>('all');
+  const [userStatusFilter, setUserStatusFilter] = useState<'all' | 'active' | 'suspended'>('all');
+  const [userSortBy, setUserSortBy] = useState<'date' | 'name' | 'email' | 'tasks' | 'studyTime'>('date');
+  const [userSortOrder, setUserSortOrder] = useState<'asc' | 'desc'>('desc');
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 12;
+
+  // Modals & Drawers
+  const [selectedUserDetail, setSelectedUserDetail] = useState<UserDetailData | null>(null);
+  const [isLoadingUserDetail, setIsLoadingUserDetail] = useState(false);
+  const [deleteModalUser, setDeleteModalUser] = useState<AdminUserListItem | null>(null);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deleteConfirmCheckbox, setDeleteConfirmCheckbox] = useState(false);
+  const [isDeletingUser, setIsDeletingUser] = useState(false);
+  const [deleteErrorMessage, setDeleteErrorMessage] = useState<string | null>(null);
 
   // Password reset modal state
   const [resetPasswordModalUser, setResetPasswordModalUser] = useState<AdminUserListItem | null>(null);
   const [newPasswordInput, setNewPasswordInput] = useState('');
   const [isResettingPassword, setIsResettingPassword] = useState(false);
 
-  // New Announcement form state
+  // Announcements form state
   const [newAnnTitle, setNewAnnTitle] = useState('');
   const [newAnnMessage, setNewAnnMessage] = useState('');
   const [newAnnType, setNewAnnType] = useState<'info' | 'warning' | 'alert' | 'success'>('info');
   const [newAnnPinned, setNewAnnPinned] = useState(false);
 
-  // New Template form state
+  // Curriculum Template form state
   const [isAddingTemplate, setIsAddingTemplate] = useState(false);
   const [newTplTitle, setNewTplTitle] = useState('');
   const [newTplDescription, setNewTplDescription] = useState('');
   const [newTplHours, setNewTplHours] = useState(4);
-  const [newTplTags, setNewTplTags] = useState('SSC CGL, Daily Study');
+  const [newTplTags, setNewTplTags] = useState('SSC CGL, High Intensity');
+
+  // Audit Logs filter
+  const [auditSearchQuery, setAuditSearchQuery] = useState('');
+  const [auditActionFilter, setAuditActionFilter] = useState('all');
 
   // Student suggestion response state
   const [respondingSugId, setRespondingSugId] = useState<string | null>(null);
   const [responseText, setResponseText] = useState('');
 
-  const showNotification = (text: string, type: 'success' | 'error' = 'success') => {
+  const showNotification = (text: string, type: 'success' | 'error' | 'info' = 'success') => {
     setStatusMessage({ text, type });
-    setTimeout(() => setStatusMessage(null), 4000);
+    setTimeout(() => setStatusMessage(null), 5000);
   };
 
-  // Fetch all admin data
+  // Fetch all administrative telemetry & records
   const fetchAllData = useCallback(async () => {
     setIsLoading(true);
     try {
@@ -159,7 +259,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       }
       if (usersRes.ok) {
         const d = await usersRes.json();
-        if (d.success) setUsers(d.users);
+        if (d.success) setUsers(d.allUsers || d.users || []);
       }
       if (flowRes.ok) {
         const d = await flowRes.json();
@@ -190,7 +290,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         if (d.success) setStudentSuggestions(d.suggestions);
       }
     } catch (err: any) {
-      showNotification('Failed to synchronize admin data: ' + err.message, 'error');
+      showNotification('Failed to sync administration data: ' + err.message, 'error');
     } finally {
       setIsLoading(false);
     }
@@ -199,6 +299,25 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   useEffect(() => {
     fetchAllData();
   }, [fetchAllData]);
+
+  // Load Individual User Details Modal
+  const handleOpenUserDetails = async (user: AdminUserListItem) => {
+    setIsLoadingUserDetail(true);
+    setSelectedUserDetail(null);
+    try {
+      const res = await authenticatedFetch(`/api/admin/users/${user.id}/details`);
+      const data = await res.json();
+      if (res.ok && data.success && data.user) {
+        setSelectedUserDetail(data.user);
+      } else {
+        showNotification(data.error || 'Failed to load user profile details', 'error');
+      }
+    } catch (err: any) {
+      showNotification(err.message, 'error');
+    } finally {
+      setIsLoadingUserDetail(false);
+    }
+  };
 
   // Toggle Feature Switch
   const handleToggleFeature = async (featureKey: keyof SystemFlowSettings['featureToggles']) => {
@@ -245,82 +364,32 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         }),
       });
       if (!res.ok) throw new Error('Save failed');
-      showNotification('Project flow parameters updated successfully!');
+      showNotification('Project flow parameters saved successfully!');
       fetchAllData();
     } catch {
       showNotification('Failed to update flow parameters', 'error');
     }
   };
 
-  // Apply Action on Smart Suggestion
-  const handleApplySmartSuggestion = async (sug: AdminSmartSuggestion) => {
-    if (sug.actionType === 'broadcast' && sug.actionPayload?.announcementTitle) {
-      // Pre-fill and switch to announcements tab
-      setNewAnnTitle(sug.actionPayload.announcementTitle);
-      setNewAnnMessage(sug.actionPayload.announcementMessage || '');
-      setNewAnnType('warning');
-      setNewAnnPinned(true);
-      setActiveTab('announcements');
-      showNotification('Announcement pre-filled from AI Suggestion. Review & publish!');
-    } else if (sug.actionType === 'adjust_target' && flowSettings) {
-      const target = sug.actionPayload?.suggestedTargetHours || 3.5;
-      await authenticatedFetch('/api/admin/flow-settings', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ defaultStudyTargetHours: target }),
-      });
-      showNotification(`Default study target adjusted to ${target} hours`);
-      fetchAllData();
-    } else if (sug.actionType === 'curriculum_push') {
-      setActiveTab('templates');
-      showNotification('Review pre-built curriculums to broadcast or pin');
-    }
-  };
-
-  const handleDismissSmartSuggestion = async (id: string) => {
-    try {
-      await authenticatedFetch(`/api/admin/smart-suggestions/${id}/dismiss`, { method: 'POST' });
-      setSmartSuggestions((prev) => prev.filter((s) => s.id !== id));
-      showNotification('Suggestion dismissed');
-    } catch {
-      // Ignore
-    }
-  };
-
-  // Update Student Suggestion Status
-  const handleUpdateStudentSuggestionStatus = async (
-    id: string,
-    status: PlatformSuggestionItem['status'],
-    adminResponse?: string
-  ) => {
-    try {
-      const res = await authenticatedFetch(`/api/admin/student-suggestions/${id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status, adminResponse }),
-      });
-      if (!res.ok) throw new Error('Update failed');
-      showNotification(`Suggestion marked as ${status.toUpperCase()}`);
-      setRespondingSugId(null);
-      setResponseText('');
-      fetchAllData();
-    } catch (err: any) {
-      showNotification(err.message, 'error');
-    }
-  };
-
   // Change User Role (Admin / Student)
-  const handleChangeUserRole = async (targetUserId: string, newRole: 'user' | 'admin') => {
+  const handleChangeUserRole = async (targetUser: AdminUserListItem, newRole: 'user' | 'admin') => {
+    if (targetUser.id === currentUser.userId && newRole === 'user') {
+      showNotification('Security guard: You cannot demote your own administrator account.', 'error');
+      return;
+    }
     try {
-      const res = await authenticatedFetch(`/api/admin/users/${targetUserId}/role`, {
+      const res = await authenticatedFetch(`/api/admin/users/${targetUser.id}/role`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ role: newRole }),
       });
-      if (!res.ok) throw new Error('Role update failed');
-      showNotification(`User role transitioned to ${newRole.toUpperCase()}`);
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Role update failed');
+      }
+      showNotification(`User role updated to ${newRole.toUpperCase()}`);
       fetchAllData();
-      if (onRefreshSession && targetUserId === currentUser.userId) {
+      if (onRefreshSession && targetUser.id === currentUser.userId) {
         onRefreshSession();
       }
     } catch (err: any) {
@@ -329,15 +398,22 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   };
 
   // Toggle User Suspension
-  const handleToggleUserSuspension = async (targetUserId: string, currentDeactivated: boolean) => {
+  const handleToggleUserSuspension = async (targetUser: AdminUserListItem) => {
+    if (targetUser.id === currentUser.userId) {
+      showNotification('Security guard: You cannot suspend your own administrator account.', 'error');
+      return;
+    }
     try {
-      const res = await authenticatedFetch(`/api/admin/users/${targetUserId}/status`, {
+      const res = await authenticatedFetch(`/api/admin/users/${targetUser.id}/status`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ isDeactivated: !currentDeactivated }),
+        body: JSON.stringify({ isDeactivated: !targetUser.isDeactivated }),
       });
-      if (!res.ok) throw new Error('Status update failed');
-      showNotification(`User account ${!currentDeactivated ? 'SUSPENDED' : 'REACTIVATED'}`);
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Status update failed');
+      }
+      showNotification(`User account ${!targetUser.isDeactivated ? 'SUSPENDED' : 'REACTIVATED'}`);
       fetchAllData();
     } catch (err: any) {
       showNotification(err.message, 'error');
@@ -368,20 +444,51 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     }
   };
 
-  // Delete User
-  const handleDeleteUser = async (targetUser: AdminUserListItem) => {
-    if (!confirm(`Are you sure you want to permanently delete account ${targetUser.email}? This will erase all their tasks, habits, and focus logs.`)) {
-      return;
-    }
+  // Open Permanent Delete Confirmation Modal
+  const handleOpenDeleteModal = (targetUser: AdminUserListItem) => {
+    setDeleteModalUser(targetUser);
+    setDeleteConfirmText('');
+    setDeleteConfirmCheckbox(false);
+    setDeleteErrorMessage(null);
+  };
+
+  // Execute Complete Cascade User Deletion (Highest Priority Requirement)
+  const handleConfirmPermanentDelete = async () => {
+    if (!deleteModalUser) return;
+    setIsDeletingUser(true);
+    setDeleteErrorMessage(null);
+
     try {
-      const res = await authenticatedFetch(`/api/admin/users/${targetUser.id}`, {
+      const res = await authenticatedFetch(`/api/admin/users/${deleteModalUser.id}`, {
         method: 'DELETE',
       });
-      if (!res.ok) throw new Error('Deletion failed');
-      showNotification(`Account ${targetUser.email} removed from platform.`);
-      fetchAllData();
+      const data = await res.json();
+
+      if (!res.ok || !data.success) {
+        const errMsg = data.error || 'User deletion failed on the backend.';
+        setDeleteErrorMessage(errMsg);
+        showNotification(errMsg, 'error');
+        setIsDeletingUser(false);
+        return;
+      }
+
+      // Success: Close modal and display rich confirmation summary
+      const summary = data.deletionSummary || {
+        targetUserEmail: deleteModalUser.email,
+        deletedCounts: { user: 1 },
+      };
+      setDeletionSuccessSummary(summary);
+      setDeleteModalUser(null);
+      showNotification(`Account ${deleteModalUser.email} and all associated records permanently purged.`, 'success');
+
+      // Refresh directory and dashboard metrics
+      await fetchAllData();
     } catch (err: any) {
-      showNotification(err.message, 'error');
+      const msg = err.message || 'Network error during user cascade deletion';
+      setDeleteErrorMessage(msg);
+      showNotification(msg, 'error');
+    } finally {
+      setIsDeletingUser(false);
     }
   };
 
@@ -402,18 +509,27 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
           active: true,
         }),
       });
-      if (!res.ok) throw new Error('Creation failed');
-      showNotification('Announcement broadcasted to all users!');
+      if (!res.ok) throw new Error('Create failed');
+      showNotification('Broadcast announcement published!');
       setNewAnnTitle('');
       setNewAnnMessage('');
-      setNewAnnPinned(false);
       fetchAllData();
     } catch (err: any) {
       showNotification(err.message, 'error');
     }
   };
 
-  // Toggle Announcement Pin / Active
+  const handleDeleteAnnouncement = async (id: string) => {
+    try {
+      const res = await authenticatedFetch(`/api/admin/announcements/${id}`, { method: 'DELETE' });
+      if (!res.ok) throw new Error('Delete failed');
+      showNotification('Announcement removed');
+      fetchAllData();
+    } catch (err: any) {
+      showNotification(err.message, 'error');
+    }
+  };
+
   const handleToggleAnnouncementPin = async (ann: AdminAnnouncement) => {
     try {
       const res = await authenticatedFetch(`/api/admin/announcements/${ann.id}`, {
@@ -428,961 +544,817 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     }
   };
 
-  const handleDeleteAnnouncement = async (id: string) => {
+  // Create Curriculum Template
+  const handleCreateTemplate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newTplTitle.trim() || !newTplDescription.trim()) return;
+
     try {
-      const res = await authenticatedFetch(`/api/admin/announcements/${id}`, {
-        method: 'DELETE',
+      const res = await authenticatedFetch('/api/admin/templates', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: newTplTitle.trim(),
+          description: newTplDescription.trim(),
+          targetDailyHours: newTplHours,
+          tags: newTplTags.split(',').map((t) => t.trim()).filter(Boolean),
+          isActive: true,
+        }),
       });
-      if (!res.ok) throw new Error('Delete failed');
-      showNotification('Announcement deleted.');
+      if (!res.ok) throw new Error('Create failed');
+      showNotification('Curriculum blueprint saved!');
+      setIsAddingTemplate(false);
+      setNewTplTitle('');
+      setNewTplDescription('');
       fetchAllData();
     } catch (err: any) {
       showNotification(err.message, 'error');
     }
   };
 
-  // Filtered Users List
-  const filteredUsers = users.filter((u) => {
-    const matchesSearch =
-      u.email.toLowerCase().includes(userSearchQuery.toLowerCase()) ||
-      (u.name && u.name.toLowerCase().includes(userSearchQuery.toLowerCase())) ||
-      u.id.includes(userSearchQuery);
-    const matchesRole =
-      userRoleFilter === 'all'
-        ? true
-        : userRoleFilter === 'admin'
-        ? u.role === 'admin'
-        : u.role !== 'admin';
-    return matchesSearch && matchesRole;
-  });
+  const handleDeleteTemplate = async (id: string) => {
+    try {
+      const res = await authenticatedFetch(`/api/admin/templates/${id}`, { method: 'DELETE' });
+      if (!res.ok) throw new Error('Delete failed');
+      showNotification('Curriculum template removed');
+      fetchAllData();
+    } catch (err: any) {
+      showNotification(err.message, 'error');
+    }
+  };
 
-  // Filtered Student Suggestions
-  const filteredStudentSuggestions = studentSuggestions.filter((s) => {
-    if (suggestionStatusFilter === 'all') return true;
-    return s.status === suggestionStatusFilter;
-  });
+  // Filtered & Paginated Users Computation
+  const filteredUsers = useMemo(() => {
+    let list = [...users];
+
+    if (userSearchQuery.trim()) {
+      const q = userSearchQuery.trim().toLowerCase();
+      list = list.filter(
+        (u) =>
+          u.email.toLowerCase().includes(q) ||
+          (u.name && u.name.toLowerCase().includes(q)) ||
+          u.id.toLowerCase().includes(q)
+      );
+    }
+
+    if (userRoleFilter !== 'all') {
+      list = list.filter((u) => u.role === userRoleFilter);
+    }
+
+    if (userStatusFilter === 'active') {
+      list = list.filter((u) => !u.isDeactivated);
+    } else if (userStatusFilter === 'suspended') {
+      list = list.filter((u) => u.isDeactivated);
+    }
+
+    const isAsc = userSortOrder === 'asc';
+    if (userSortBy === 'name') {
+      list.sort((a, b) => (isAsc ? (a.name || '').localeCompare(b.name || '') : (b.name || '').localeCompare(a.name || '')));
+    } else if (userSortBy === 'email') {
+      list.sort((a, b) => (isAsc ? a.email.localeCompare(b.email) : b.email.localeCompare(a.email)));
+    } else if (userSortBy === 'tasks') {
+      list.sort((a, b) => (isAsc ? (a.tasksCount || 0) - (b.tasksCount || 0) : (b.tasksCount || 0) - (a.tasksCount || 0)));
+    } else if (userSortBy === 'studyTime') {
+      list.sort((a, b) => (isAsc ? (a.focusMinutesTotal || 0) - (b.focusMinutesTotal || 0) : (b.focusMinutesTotal || 0) - (a.focusMinutesTotal || 0)));
+    } else {
+      list.sort((a, b) => (isAsc ? a.createdAt.localeCompare(b.createdAt) : b.createdAt.localeCompare(a.createdAt)));
+    }
+
+    return list;
+  }, [users, userSearchQuery, userRoleFilter, userStatusFilter, userSortBy, userSortOrder]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredUsers.length / pageSize));
+  const paginatedUsers = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return filteredUsers.slice(start, start + pageSize);
+  }, [filteredUsers, currentPage, pageSize]);
+
+  // Filtered Audit Logs
+  const filteredAuditLogs = useMemo(() => {
+    let logs = [...auditLogs];
+    if (auditActionFilter !== 'all') {
+      logs = logs.filter((l) => l.action === auditActionFilter);
+    }
+    if (auditSearchQuery.trim()) {
+      const q = auditSearchQuery.trim().toLowerCase();
+      logs = logs.filter(
+        (l) =>
+          l.adminEmail.toLowerCase().includes(q) ||
+          l.action.toLowerCase().includes(q) ||
+          l.details.toLowerCase().includes(q) ||
+          (l.targetUserEmail && l.targetUserEmail.toLowerCase().includes(q))
+      );
+    }
+    return logs;
+  }, [auditLogs, auditActionFilter, auditSearchQuery]);
+
+  // Unique Audit Action Types for filter dropdown
+  const uniqueAuditActions = useMemo(() => {
+    const set = new Set<string>();
+    auditLogs.forEach((l) => {
+      if (l.action) set.add(l.action);
+    });
+    return Array.from(set);
+  }, [auditLogs]);
 
   return (
-    <div className="w-full min-h-screen bg-stone-900 text-stone-100 flex flex-col font-sans pb-16 selection:bg-emerald-500/30 selection:text-emerald-200">
-      {/* Top Admin Command Header Bar */}
-      <header className="bg-stone-950 border-b border-stone-800 sticky top-0 z-40 shadow-xl">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center space-x-3.5">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-amber-500 via-emerald-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-emerald-900/30 text-white font-extrabold shrink-0">
-              <ShieldCheck className="w-6 h-6" />
+    <div className="min-h-screen bg-stone-50 dark:bg-stone-950 text-stone-900 dark:text-stone-100 font-sans selection:bg-emerald-500 selection:text-white flex flex-col transition-colors duration-200">
+      {/* 1. TOP HEADER - ENTERPRISE COMMAND CENTER BAR */}
+      <header className="border-b border-stone-200 dark:border-stone-800 bg-white/95 dark:bg-stone-900/90 backdrop-blur-md sticky top-0 z-30 px-4 md:px-8 py-3.5">
+        <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="flex items-center gap-3.5">
+            <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shadow-sm shadow-emerald-950/20 dark:shadow-emerald-950/40">
+              <ShieldCheck className="w-5 h-5" />
             </div>
             <div>
-              <div className="flex items-center space-x-2">
-                <span className="text-base sm:text-lg font-bold tracking-tight text-white flex items-center gap-1.5">
+              <div className="flex items-center gap-2.5">
+                <h1 className="text-lg md:text-xl font-bold tracking-tight text-stone-900 dark:text-white flex items-center gap-2">
                   Platform Admin Command Center
-                </span>
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                  <Sparkles className="w-3 h-3 text-amber-400" />
+                </h1>
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/15 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400 animate-pulse" />
                   MASTER CONTROL
                 </span>
               </div>
-              <p className="text-xs text-stone-400">
-                Logged in as <strong className="text-stone-200">{currentUser.email}</strong> • Full Flow &amp; Governance Powers
+              <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5 flex items-center gap-2">
+                <span>Enterprise SaaS Administration</span>
+                <span className="text-stone-400 dark:text-stone-600">•</span>
+                <span className="text-stone-600 dark:text-stone-400 font-mono text-[11px]">{metrics?.serverTimeIST || 'Asia/Kolkata'}</span>
               </p>
             </div>
           </div>
 
-          {/* Quick Action Buttons & Primary Mode Switcher */}
-          <div className="flex items-center space-x-2.5">
+          <div className="flex items-center gap-2.5 self-end md:self-auto">
+            {/* MongoDB Connection Status Pill */}
+            <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-stone-100 dark:bg-stone-900 border border-stone-200 dark:border-stone-800 text-xs">
+              <Database className={`w-3.5 h-3.5 ${metrics?.databaseStatus?.connected !== false ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-500 dark:text-amber-400'}`} />
+              <span className="text-stone-700 dark:text-stone-300">
+                {metrics?.databaseStatus?.connected !== false ? 'MongoDB Atlas' : 'Local Fallback'}
+              </span>
+              <span className={`w-2 h-2 rounded-full ${metrics?.databaseStatus?.connected !== false ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+            </div>
+
+            {/* Refresh Telemetry */}
             <button
-              type="button"
+              id="admin-refresh-telemetry-btn"
               onClick={fetchAllData}
               disabled={isLoading}
-              className="flex items-center space-x-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-stone-800 hover:bg-stone-700 text-stone-300 border border-stone-700 transition-colors cursor-pointer"
-              title="Refresh telemetry & records"
+              className="p-2 rounded-lg bg-stone-100 dark:bg-stone-900 hover:bg-stone-200 dark:hover:bg-stone-800 text-stone-700 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white border border-stone-200 dark:border-stone-800 transition-colors disabled:opacity-50 cursor-pointer"
+              title="Refresh Platform Telemetry"
+              aria-label="Refresh Platform Telemetry"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
-              <span className="hidden sm:inline">Sync</span>
+              <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin text-emerald-600 dark:text-emerald-400' : ''}`} />
             </button>
 
-            {/* UNMISTAKABLE BUTTON: SWITCH TO USER INTERFACE */}
+            {/* Dark / Light Theme Toggle Button */}
             <button
-              id="admin-switch-to-user-interface-btn"
+              id="admin-theme-toggle-btn"
               type="button"
-              onClick={onBackToStudentView}
-              className="flex items-center space-x-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold bg-gradient-to-r from-emerald-500 via-teal-500 to-emerald-600 hover:from-emerald-400 hover:to-teal-400 text-stone-950 shadow-lg shadow-emerald-950/60 border border-emerald-300/50 transition-all cursor-pointer transform hover:scale-[1.02] active:scale-[0.98]"
-              title="Switch to User Interface (Student Workspace)"
+              onClick={handleToggleTheme}
+              aria-label={`Switch to ${currentTheme === 'dark' ? 'light' : 'dark'} mode`}
+              title={`Switch to ${currentTheme === 'dark' ? 'light' : 'dark'} mode`}
+              className="p-2 rounded-lg bg-stone-100 dark:bg-stone-900 hover:bg-stone-200 dark:hover:bg-stone-800 text-stone-700 dark:text-amber-400 border border-stone-200 dark:border-stone-800 transition-all cursor-pointer flex items-center justify-center shrink-0"
             >
-              <ArrowLeft className="w-4 h-4 text-stone-950" />
+              {currentTheme === 'dark' ? (
+                <Sun className="w-4 h-4 text-amber-400 transition-transform duration-200 hover:rotate-45" />
+              ) : (
+                <Moon className="w-4 h-4 text-stone-600 transition-transform duration-200 hover:-rotate-12" />
+              )}
+            </button>
+
+            {/* Switch to User Interface Button */}
+            <button
+              onClick={onBackToStudentView}
+              className="admin-switch-to-user-interface-btn inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold shadow-sm shadow-emerald-950/50 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
               <span>Switch to User Interface</span>
             </button>
           </div>
         </div>
-
-        {/* Global Toast Notification */}
-        {statusMessage && (
-          <div
-            className={`px-4 py-2 text-xs font-medium text-center border-t transition-all ${
-              statusMessage.type === 'success'
-                ? 'bg-emerald-950/80 text-emerald-200 border-emerald-800'
-                : 'bg-rose-950/80 text-rose-200 border-rose-800'
-            }`}
-          >
-            {statusMessage.text}
-          </div>
-        )}
       </header>
 
-      {/* Main Container */}
-      <main className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
-        {/* Executive Telemetry Grid */}
-        <section aria-label="System Metrics" className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
-          {/* Card 1: Users */}
-          <div className="bg-stone-950/80 border border-stone-800 rounded-2xl p-4 shadow-sm relative overflow-hidden">
-            <div className="flex items-center justify-between text-stone-400 mb-2">
-              <span className="text-xs font-medium uppercase tracking-wider">Registered Users</span>
-              <Users className="w-4 h-4 text-emerald-400" />
-            </div>
-            <div className="text-2xl font-black text-white font-mono">
-              {metrics ? metrics.totalUsers : users.length}
-            </div>
-            <div className="text-[11px] text-stone-400 mt-1 flex items-center justify-between">
-              <span>{metrics ? metrics.adminUsers : 1} Admins</span>
-              <span className="text-emerald-400 font-semibold">
-                ● {metrics ? metrics.activeUsersToday : 1} Active Today
-              </span>
-            </div>
+      {/* 2. NAVIGATION BAR - 8 CLEAN ACCESSIBLE SECTIONS */}
+      <nav className="border-b border-stone-200 dark:border-stone-800/80 bg-stone-100/80 dark:bg-stone-900/60 sticky top-[69px] z-20 backdrop-blur-sm">
+        <div className="max-w-7xl mx-auto px-4 md:px-8">
+          <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none py-2">
+            {[
+              { id: 'overview', label: 'Overview', icon: Activity },
+              { id: 'flow', label: 'Project Flow & Switches', icon: Sliders },
+              { id: 'analytics', label: 'Analytics & Charts', icon: BarChart3 },
+              { id: 'users', label: 'User Directory & RBAC', icon: Users, badge: users.length },
+              { id: 'announcements', label: 'Global Announcements', icon: Bell, badge: announcements.filter((a) => a.active).length },
+              { id: 'curriculum', label: 'Curriculum Management', icon: BookOpen },
+              { id: 'settings', label: 'System Settings', icon: Settings },
+              { id: 'audit', label: 'Audit Logs', icon: History },
+              { id: 'suggestions', label: 'Smart Suggestions & Feedback', icon: Sparkles, badge: studentSuggestions.length },
+            ].map((tab) => {
+              const Icon = tab.icon;
+              const isActive = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  onClick={() => {
+                    setActiveTab(tab.id as AdminTab);
+                    setDeletionSuccessSummary(null);
+                  }}
+                  className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium whitespace-nowrap transition-all ${
+                    isActive
+                      ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 shadow-sm'
+                      : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200 hover:bg-stone-200/70 dark:hover:bg-stone-850 border border-transparent'
+                  }`}
+                >
+                  <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-emerald-600 dark:text-emerald-400' : 'text-stone-400'}`} />
+                  <span>{tab.label}</span>
+                  {tab.badge !== undefined && tab.badge > 0 && (
+                    <span
+                      className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono ${
+                        isActive
+                          ? 'bg-emerald-500/30 text-emerald-800 dark:text-emerald-200'
+                          : 'bg-stone-200 dark:bg-stone-800 text-stone-600 dark:text-stone-400'
+                      }`}
+                    >
+                      {tab.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </div>
-
-          {/* Card 2: Deep Work */}
-          <div className="bg-stone-950/80 border border-stone-800 rounded-2xl p-4 shadow-sm relative overflow-hidden">
-            <div className="flex items-center justify-between text-stone-400 mb-2">
-              <span className="text-xs font-medium uppercase tracking-wider">Platform Study Time</span>
-              <Timer className="w-4 h-4 text-amber-400" />
-            </div>
-            <div className="text-2xl font-black text-amber-300 font-mono">
-              {metrics ? `${metrics.totalFocusHoursLogged}h` : '0h'}
-            </div>
-            <div className="text-[11px] text-stone-400 mt-1">
-              Logged across all students in Zen Focus
-            </div>
-          </div>
-
-          {/* Card 3: Items Tracked */}
-          <div className="bg-stone-950/80 border border-stone-800 rounded-2xl p-4 shadow-sm relative overflow-hidden">
-            <div className="flex items-center justify-between text-stone-400 mb-2">
-              <span className="text-xs font-medium uppercase tracking-wider">Tasks &amp; Mocks</span>
-              <Layers className="w-4 h-4 text-indigo-400" />
-            </div>
-            <div className="text-2xl font-black text-indigo-300 font-mono">
-              {metrics ? metrics.totalTasksTracked : 0}
-            </div>
-            <div className="text-[11px] text-stone-400 mt-1 flex items-center gap-2">
-              <span>{metrics?.totalHabitsActive || 0} Habits</span>
-              <span>•</span>
-              <span>{metrics?.totalMockTestsCompleted || 0} Mocks</span>
-            </div>
-          </div>
-
-          {/* Card 4: Platform Status */}
-          <div className="bg-stone-950/80 border border-stone-800 rounded-2xl p-4 shadow-sm relative overflow-hidden">
-            <div className="flex items-center justify-between text-stone-400 mb-2">
-              <span className="text-xs font-medium uppercase tracking-wider">Engine &amp; Flow</span>
-              <Database className="w-4 h-4 text-teal-400" />
-            </div>
-            <div className="text-sm font-bold text-teal-300 flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span>
-                {flowSettings?.featureToggles.maintenanceMode ? 'Maintenance Mode' : 'System Live'}
-              </span>
-            </div>
-            <div className="text-[11px] text-stone-400 mt-1 truncate" title={metrics?.storageMode}>
-              {metrics?.storageMode || 'Atomic Data Storage'}
-            </div>
-          </div>
-        </section>
-
-        {/* Navigation Tabs */}
-        <div className="border-b border-stone-800 flex items-center space-x-2 overflow-x-auto pb-1 scrollbar-none">
-          <button
-            type="button"
-            onClick={() => setActiveTab('flow')}
-            className={`flex items-center space-x-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer ${
-              activeTab === 'flow'
-                ? 'bg-emerald-600 text-white shadow-md shadow-emerald-950'
-                : 'text-stone-400 hover:text-stone-200 hover:bg-stone-800/60'
-            }`}
-          >
-            <Sliders className="w-4 h-4" />
-            <span>Project Flow &amp; Switches</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('charts')}
-            className={`flex items-center space-x-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer ${
-              activeTab === 'charts'
-                ? 'bg-emerald-600 text-white shadow-md shadow-emerald-950'
-                : 'text-stone-400 hover:text-stone-200 hover:bg-stone-800/60'
-            }`}
-          >
-            <BarChart3 className="w-4 h-4" />
-            <span>Analytics &amp; Charts</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('suggestions')}
-            className={`flex items-center space-x-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer ${
-              activeTab === 'suggestions'
-                ? 'bg-emerald-600 text-white shadow-md shadow-emerald-950'
-                : 'text-stone-400 hover:text-stone-200 hover:bg-stone-800/60'
-            }`}
-          >
-            <Lightbulb className="w-4 h-4 text-amber-400" />
-            <span>Smart Suggestions &amp; Feedback</span>
-            {smartSuggestions.length > 0 && (
-              <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-amber-500 text-stone-950 font-bold">
-                {smartSuggestions.length}
-              </span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('users')}
-            className={`flex items-center space-x-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer ${
-              activeTab === 'users'
-                ? 'bg-emerald-600 text-white shadow-md shadow-emerald-950'
-                : 'text-stone-400 hover:text-stone-200 hover:bg-stone-800/60'
-            }`}
-          >
-            <Users className="w-4 h-4" />
-            <span>User Directory &amp; RBAC</span>
-            <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-stone-800 text-stone-300">
-              {users.length}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('announcements')}
-            className={`flex items-center space-x-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer ${
-              activeTab === 'announcements'
-                ? 'bg-emerald-600 text-white shadow-md shadow-emerald-950'
-                : 'text-stone-400 hover:text-stone-200 hover:bg-stone-800/60'
-            }`}
-          >
-            <Bell className="w-4 h-4" />
-            <span>Global Broadcasts</span>
-            {announcements.filter((a) => a.active).length > 0 && (
-              <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-amber-500 text-stone-950 font-bold">
-                {announcements.filter((a) => a.active).length}
-              </span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('templates')}
-            className={`flex items-center space-x-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer ${
-              activeTab === 'templates'
-                ? 'bg-emerald-600 text-white shadow-md shadow-emerald-950'
-                : 'text-stone-400 hover:text-stone-200 hover:bg-stone-800/60'
-            }`}
-          >
-            <BookOpen className="w-4 h-4" />
-            <span>Curated Curriculum Plans</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('audit')}
-            className={`flex items-center space-x-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer ${
-              activeTab === 'audit'
-                ? 'bg-emerald-600 text-white shadow-md shadow-emerald-950'
-                : 'text-stone-400 hover:text-stone-200 hover:bg-stone-800/60'
-            }`}
-          >
-            <History className="w-4 h-4" />
-            <span>System Audit Trail</span>
-          </button>
         </div>
+      </nav>
 
-        {/* TAB: CHARTS & ANALYTICS */}
-        {activeTab === 'charts' && (
-          <div className="space-y-6 animate-in fade-in duration-200">
-            {/* Filter bar */}
-            <div className="flex items-center justify-between bg-stone-950 border border-stone-800 rounded-2xl p-4">
-              <div>
-                <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                  <BarChart3 className="w-4 h-4 text-emerald-400" />
-                  Platform Study &amp; Engagement Analytics
-                </h3>
-                <p className="text-xs text-stone-400">
-                  Aggregated time-series data of study hours, task execution, and subject distribution.
-                </p>
-              </div>
-
-              <div className="flex items-center space-x-1.5 bg-stone-900 border border-stone-800 p-1 rounded-xl">
-                {([7, 14, 30] as const).map((days) => (
-                  <button
-                    key={days}
-                    type="button"
-                    onClick={() => setAnalyticsDays(days)}
-                    className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                      analyticsDays === days
-                        ? 'bg-emerald-600 text-white shadow-xs'
-                        : 'text-stone-400 hover:text-stone-200'
-                    }`}
-                  >
-                    {days} Days
-                  </button>
-                ))}
-              </div>
+      {/* STATUS & FEEDBACK NOTIFICATION BANNER */}
+      {statusMessage && (
+        <div className="max-w-7xl mx-auto px-4 md:px-8 mt-4 w-full">
+          <div
+            className={`flex items-center justify-between gap-3 px-4 py-2.5 rounded-lg border text-xs font-medium ${
+              statusMessage.type === 'error'
+                ? 'bg-rose-500/10 border-rose-500/30 text-rose-300'
+                : statusMessage.type === 'info'
+                ? 'bg-blue-500/10 border-blue-500/30 text-blue-300'
+                : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+            }`}
+          >
+            <div className="flex items-center gap-2.5">
+              {statusMessage.type === 'error' ? (
+                <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+              ) : (
+                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+              )}
+              <span>{statusMessage.text}</span>
             </div>
+            <button
+              onClick={() => setStatusMessage(null)}
+              className="text-stone-400 hover:text-white"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
 
-            {/* KPI Summary strip */}
-            {analytics?.summary && (
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
-                <div className="bg-stone-950/80 border border-stone-800 p-3.5 rounded-xl">
-                  <div className="text-[11px] text-stone-400">Avg Daily Study Hours</div>
-                  <div className="text-xl font-black text-amber-300 font-mono mt-1">
-                    {analytics.summary.avgDailyFocusHours}h
-                  </div>
+      {/* CASCADE DELETION CONFIRMATION REPORT CARD */}
+      {deletionSuccessSummary && (
+        <div className="max-w-7xl mx-auto px-4 md:px-8 mt-4 w-full">
+          <div className="p-4 rounded-xl bg-white dark:bg-stone-900/90 border border-emerald-500/40 shadow-lg text-stone-900 dark:text-stone-100">
+            <div className="flex items-start justify-between gap-4">
+              <div className="flex items-start gap-3">
+                <div className="w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                  <Check className="w-4 h-4" />
                 </div>
-                <div className="bg-stone-950/80 border border-stone-800 p-3.5 rounded-xl">
-                  <div className="text-[11px] text-stone-400">Avg Completion Rate</div>
-                  <div className="text-xl font-black text-emerald-300 font-mono mt-1">
-                    {analytics.summary.completionRate}%
-                  </div>
-                </div>
-                <div className="bg-stone-950/80 border border-stone-800 p-3.5 rounded-xl">
-                  <div className="text-[11px] text-stone-400">Active Students (Peak)</div>
-                  <div className="text-xl font-black text-indigo-300 font-mono mt-1">
-                    {analytics.summary.activeUsersTrailing7}
-                  </div>
-                </div>
-                <div className="bg-stone-950/80 border border-stone-800 p-3.5 rounded-xl">
-                  <div className="text-[11px] text-stone-400">Top Focus Subject</div>
-                  <div className="text-sm font-bold text-teal-300 truncate mt-1">
-                    {analytics.summary.topSubject}
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Main Charts Grid */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-              {/* Chart 1: Focus Hours & Sessions */}
-              <div className="bg-stone-950 border border-stone-800 rounded-2xl p-5 shadow-sm space-y-3">
-                <div className="flex items-center justify-between">
-                  <h4 className="text-xs font-bold text-stone-200 flex items-center gap-2">
-                    <Timer className="w-4 h-4 text-amber-400" />
-                    Deep Work Hours &amp; Sessions Volume
+                <div>
+                  <h4 className="text-sm font-semibold text-stone-900 dark:text-white flex items-center gap-2">
+                    Verified Permanent Cascade Deletion Completed
+                    <span className="text-[11px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 font-mono">
+                      {deletionSuccessSummary.storageMode || 'MongoDB Atlas'}
+                    </span>
                   </h4>
-                  <span className="text-[11px] text-stone-500 font-mono">Focus Mode</span>
-                </div>
+                  <p className="text-xs text-stone-600 dark:text-stone-300 mt-1">
+                    User <span className="font-mono text-emerald-600 dark:text-emerald-300">{deletionSuccessSummary.targetUserEmail}</span> and all associated data records were permanently deleted.
+                  </p>
 
-                <div className="h-64 w-full">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <ComposedChart data={analytics?.trend || []}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#292524" vertical={false} />
-                      <XAxis dataKey="dayLabel" stroke="#78716c" fontSize={11} tickLine={false} />
-                      <YAxis yAxisId="left" stroke="#78716c" fontSize={11} tickLine={false} unit="h" />
-                      <YAxis yAxisId="right" orientation="right" stroke="#78716c" fontSize={11} tickLine={false} />
-                      <Tooltip
-                        contentStyle={{
-                          backgroundColor: '#1c1917',
-                          border: '1px solid #44403c',
-                          borderRadius: '0.75rem',
-                          fontSize: '12px',
-                          color: '#f5f5f4',
-                        }}
-                      />
-                      <Legend wrapperStyle={{ fontSize: '11px' }} />
-                      <Bar yAxisId="left" dataKey="focusHours" name="Study Hours" fill="#f59e0b" radius={[4, 4, 0, 0]} />
-                      <Line yAxisId="right" type="monotone" dataKey="focusSessions" name="Sessions Count" stroke="#10b981" strokeWidth={2} dot={{ r: 3 }} />
-                    </ComposedChart>
-                  </ResponsiveContainer>
+                  {/* Record deletion counts breakdown */}
+                  {deletionSuccessSummary.deletedCounts && (
+                    <div className="flex flex-wrap items-center gap-2.5 mt-3 pt-3 border-t border-stone-200 dark:border-stone-800 text-[11px] text-stone-600 dark:text-stone-300 font-mono">
+                      <span className="px-2 py-0.5 rounded bg-stone-100 dark:bg-stone-800">Users: {deletionSuccessSummary.deletedCounts.user ?? 1}</span>
+                      <span className="px-2 py-0.5 rounded bg-stone-100 dark:bg-stone-800">Tasks: {deletionSuccessSummary.deletedCounts.tasks ?? 0}</span>
+                      <span className="px-2 py-0.5 rounded bg-stone-100 dark:bg-stone-800">Habits: {deletionSuccessSummary.deletedCounts.habits ?? 0}</span>
+                      <span className="px-2 py-0.5 rounded bg-stone-100 dark:bg-stone-800">Focus Sessions: {deletionSuccessSummary.deletedCounts.focusSessions ?? 0}</span>
+                      <span className="px-2 py-0.5 rounded bg-stone-100 dark:bg-stone-800">Habit Logs: {deletionSuccessSummary.deletedCounts.habitCompletions ?? 0}</span>
+                      <span className="px-2 py-0.5 rounded bg-stone-100 dark:bg-stone-800">Task Logs: {deletionSuccessSummary.deletedCounts.taskCompletions ?? 0}</span>
+                      <span className="px-2 py-0.5 rounded bg-stone-100 dark:bg-stone-800">Categories: {deletionSuccessSummary.deletedCounts.categories ?? 0}</span>
+                    </div>
+                  )}
                 </div>
               </div>
-
-              {/* Chart 2: Student Execution (Tasks vs Habits) */}
-              <div className="bg-stone-950 border border-stone-800 rounded-2xl p-5 shadow-sm space-y-3">
-                <div className="flex items-center justify-between">
-                  <h4 className="text-xs font-bold text-stone-200 flex items-center gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                    Daily Execution (Tasks vs Habits Checked)
-                  </h4>
-                  <span className="text-[11px] text-stone-500 font-mono">Completions</span>
-                </div>
-
-                <div className="h-64 w-full">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={analytics?.trend || []}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#292524" vertical={false} />
-                      <XAxis dataKey="dayLabel" stroke="#78716c" fontSize={11} tickLine={false} />
-                      <YAxis stroke="#78716c" fontSize={11} tickLine={false} />
-                      <Tooltip
-                        contentStyle={{
-                          backgroundColor: '#1c1917',
-                          border: '1px solid #44403c',
-                          borderRadius: '0.75rem',
-                          fontSize: '12px',
-                          color: '#f5f5f4',
-                        }}
-                      />
-                      <Legend wrapperStyle={{ fontSize: '11px' }} />
-                      <Bar dataKey="tasksCompleted" name="Tasks Done" fill="#3b82f6" stackId="a" radius={[0, 0, 0, 0]} />
-                      <Bar dataKey="habitsCompleted" name="Habits Checked" fill="#10b981" stackId="a" radius={[4, 4, 0, 0]} />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
-              </div>
-
-              {/* Chart 3: Subject & Category Breakdown */}
-              <div className="bg-stone-950 border border-stone-800 rounded-2xl p-5 shadow-sm space-y-3">
-                <div className="flex items-center justify-between">
-                  <h4 className="text-xs font-bold text-stone-200 flex items-center gap-2">
-                    <BookOpen className="w-4 h-4 text-purple-400" />
-                    Subject Engagement Breakdown (Hours)
-                  </h4>
-                  <span className="text-[11px] text-stone-500 font-mono">Curriculum</span>
-                </div>
-
-                <div className="h-64 w-full">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart layout="vertical" data={analytics?.subjectDistribution || []} margin={{ left: 20 }}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#292524" horizontal={false} />
-                      <XAxis type="number" stroke="#78716c" fontSize={11} tickLine={false} unit="h" />
-                      <YAxis type="category" dataKey="subject" stroke="#a8a29e" fontSize={10} tickLine={false} width={120} />
-                      <Tooltip
-                        contentStyle={{
-                          backgroundColor: '#1c1917',
-                          border: '1px solid #44403c',
-                          borderRadius: '0.75rem',
-                          fontSize: '12px',
-                          color: '#f5f5f4',
-                        }}
-                      />
-                      <Bar dataKey="hours" name="Study Hours" fill="#8b5cf6" radius={[0, 4, 4, 0]} />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
-              </div>
-
-              {/* Chart 4: Daily Active Users (DAU) */}
-              <div className="bg-stone-950 border border-stone-800 rounded-2xl p-5 shadow-sm space-y-3">
-                <div className="flex items-center justify-between">
-                  <h4 className="text-xs font-bold text-stone-200 flex items-center gap-2">
-                    <Users className="w-4 h-4 text-teal-400" />
-                    Daily Active Students (DAU Trend)
-                  </h4>
-                  <span className="text-[11px] text-stone-500 font-mono">Engagement</span>
-                </div>
-
-                <div className="h-64 w-full">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart data={analytics?.trend || []}>
-                      <defs>
-                        <linearGradient id="dauGradient" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor="#06b6d4" stopOpacity={0.6} />
-                          <stop offset="95%" stopColor="#06b6d4" stopOpacity={0} />
-                        </linearGradient>
-                      </defs>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#292524" vertical={false} />
-                      <XAxis dataKey="dayLabel" stroke="#78716c" fontSize={11} tickLine={false} />
-                      <YAxis stroke="#78716c" fontSize={11} tickLine={false} allowDecimals={false} />
-                      <Tooltip
-                        contentStyle={{
-                          backgroundColor: '#1c1917',
-                          border: '1px solid #44403c',
-                          borderRadius: '0.75rem',
-                          fontSize: '12px',
-                          color: '#f5f5f4',
-                        }}
-                      />
-                      <Area type="monotone" dataKey="activeUsers" name="Active Students" stroke="#06b6d4" strokeWidth={2} fillOpacity={1} fill="url(#dauGradient)" />
-                    </AreaChart>
-                  </ResponsiveContainer>
-                </div>
-              </div>
+              <button
+                onClick={() => setDeletionSuccessSummary(null)}
+                className="text-stone-400 hover:text-stone-600 dark:hover:text-white p-1"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
           </div>
-        )}
+        </div>
+      )}
 
-        {/* TAB: SMART SUGGESTIONS & STUDENT FEEDBACK */}
-        {activeTab === 'suggestions' && (
-          <div className="space-y-6 animate-in fade-in duration-200">
-            {/* 1. Smart Heuristic Suggestions for Admin */}
-            <div className="bg-stone-950 border border-stone-800 rounded-2xl p-5 shadow-sm space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                    <Sparkles className="w-4 h-4 text-amber-400" />
-                    Intelligent Platform Flow Suggestions
-                  </h3>
-                  <p className="text-xs text-stone-400 mt-0.5">
-                    Proactive recommendations computed from student study behavior, mock test accuracy, and target achievement rates.
-                  </p>
+      {/* 3. MAIN DASHBOARD CONTENT AREA */}
+      <main className="max-w-7xl mx-auto px-4 md:px-8 py-6 flex-1 w-full">
+        {/* ========================================================
+            TAB 1: DASHBOARD OVERVIEW
+           ======================================================== */}
+        {activeTab === 'overview' && (
+          <div className="space-y-6">
+            {/* KPI METRIC SUMMARY CARDS */}
+            <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 md:gap-4">
+              {/* Card 1: Total Users */}
+              <div className="p-4 rounded-xl bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 hover:border-stone-300 dark:hover:border-stone-700 shadow-xs transition-all">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-medium text-stone-500 dark:text-stone-400">Total Users</span>
+                  <div className="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                    <Users className="w-4 h-4" />
+                  </div>
+                </div>
+                <div className="mt-2.5 flex items-baseline gap-2">
+                  <span className="text-2xl font-bold text-stone-900 dark:text-white tracking-tight font-mono">
+                    {metrics?.totalUsers ?? users.length}
+                  </span>
+                  <span className="text-xs text-emerald-600 dark:text-emerald-400 font-medium flex items-center">
+                    <TrendingUp className="w-3 h-3 mr-0.5" />
+                    Active
+                  </span>
+                </div>
+                <div className="mt-2 flex items-center justify-between text-[11px] text-stone-500 dark:text-stone-400 border-t border-stone-100 dark:border-stone-800/80 pt-2">
+                  <span>Admins: {metrics?.adminUsers ?? users.filter((u) => u.role === 'admin').length}</span>
+                  <span>Students: {metrics?.studentUsers ?? users.filter((u) => u.role !== 'admin').length}</span>
                 </div>
               </div>
 
-              {smartSuggestions.length === 0 ? (
-                <div className="p-6 text-center text-xs text-stone-500 bg-stone-900/40 rounded-xl">
-                  All automated platform flow suggestions reviewed. Everything is running optimally.
+              {/* Card 2: Active Today */}
+              <div className="p-4 rounded-xl bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 hover:border-stone-300 dark:hover:border-stone-700 shadow-xs transition-all">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-medium text-stone-500 dark:text-stone-400">Active Users Today</span>
+                  <div className="w-8 h-8 rounded-lg bg-teal-500/10 text-teal-600 dark:text-teal-400 flex items-center justify-center">
+                    <Activity className="w-4 h-4" />
+                  </div>
                 </div>
-              ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {smartSuggestions.map((sug) => (
-                    <div
-                      key={sug.id}
-                      className="bg-stone-900/70 border border-stone-800 rounded-xl p-4 flex flex-col justify-between space-y-3"
-                    >
-                      <div className="space-y-1.5">
-                        <div className="flex items-center justify-between">
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
-                              sug.priority === 'high'
-                                ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30'
-                                : sug.priority === 'medium'
-                                ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
-                                : 'bg-blue-500/20 text-blue-300 border border-blue-500/30'
-                            }`}
-                          >
-                            {sug.priority} Priority
-                          </span>
-                          {sug.metricHighlight && (
-                            <span className="text-[10px] font-mono text-stone-400 bg-stone-800 px-2 py-0.5 rounded">
-                              {sug.metricHighlight}
-                            </span>
-                          )}
-                        </div>
-
-                        <h4 className="text-xs font-bold text-stone-100">{sug.title}</h4>
-                        <p className="text-xs text-stone-300">{sug.insight}</p>
-                        <p className="text-[11px] text-emerald-400 font-medium">
-                          💡 <strong>Action:</strong> {sug.recommendation}
-                        </p>
-                      </div>
-
-                      <div className="border-t border-stone-800/80 pt-2 flex items-center justify-between">
-                        <button
-                          type="button"
-                          onClick={() => handleDismissSmartSuggestion(sug.id)}
-                          className="text-[11px] text-stone-500 hover:text-stone-300 cursor-pointer"
-                        >
-                          Dismiss
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => handleApplySmartSuggestion(sug)}
-                          className="flex items-center space-x-1 px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-500 hover:bg-amber-400 text-stone-950 transition-colors cursor-pointer"
-                        >
-                          <span>Apply Recommendation</span>
-                          <ChevronRight className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
+                <div className="mt-2.5 flex items-baseline gap-2">
+                  <span className="text-2xl font-bold text-stone-900 dark:text-white tracking-tight font-mono">
+                    {metrics?.activeUsersToday ?? 1}
+                  </span>
+                  <span className="text-xs text-teal-600 dark:text-teal-400 font-medium">Today in IST</span>
                 </div>
-              )}
-            </div>
-
-            {/* 2. Student Suggestions & Feedback Inbox */}
-            <div className="bg-stone-950 border border-stone-800 rounded-2xl p-5 shadow-sm space-y-4">
-              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-                <div>
-                  <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                    <MessageSquare className="w-4 h-4 text-emerald-400" />
-                    Student Suggestions &amp; Feedback Hub
-                  </h3>
-                  <p className="text-xs text-stone-400 mt-0.5">
-                    Ideas, curriculum requests, and UI/UX feedback submitted directly by students.
-                  </p>
-                </div>
-
-                <div className="flex items-center space-x-2">
-                  <Filter className="w-3.5 h-3.5 text-stone-500" />
-                  <select
-                    value={suggestionStatusFilter}
-                    onChange={(e) => setSuggestionStatusFilter(e.target.value)}
-                    className="px-2.5 py-1.5 rounded-xl bg-stone-900 border border-stone-800 text-xs text-stone-300 focus:outline-none"
-                  >
-                    <option value="all">All Feedback</option>
-                    <option value="pending">Pending</option>
-                    <option value="reviewing">Reviewing</option>
-                    <option value="planned">Planned</option>
-                    <option value="implemented">Implemented</option>
-                  </select>
+                <div className="mt-2 text-[11px] text-stone-500 dark:text-stone-400 border-t border-stone-100 dark:border-stone-800/80 pt-2 truncate">
+                  Platform engagement today
                 </div>
               </div>
 
-              {filteredStudentSuggestions.length === 0 ? (
-                <div className="p-8 text-center text-xs text-stone-500">
-                  No student suggestions found for this filter.
+              {/* Card 3: Tasks & Habits */}
+              <div className="p-4 rounded-xl bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 hover:border-stone-300 dark:hover:border-stone-700 shadow-xs transition-all">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-medium text-stone-500 dark:text-stone-400">Tasks &amp; Habits Tracked</span>
+                  <div className="w-8 h-8 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+                    <ListTodo className="w-4 h-4" />
+                  </div>
                 </div>
-              ) : (
-                <div className="space-y-3">
-                  {filteredStudentSuggestions.map((sug) => (
-                    <div
-                      key={sug.id}
-                      className="bg-stone-900/60 border border-stone-800 rounded-xl p-4 space-y-3"
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div>
-                          <div className="flex items-center space-x-2">
-                            <span className="text-xs font-bold text-stone-100">{sug.title}</span>
-                            <span
-                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                                sug.status === 'implemented'
-                                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
-                                  : sug.status === 'planned'
-                                  ? 'bg-blue-500/20 text-blue-300 border border-blue-500/30'
-                                  : sug.status === 'reviewing'
-                                  ? 'bg-purple-500/20 text-purple-300 border border-purple-500/30'
-                                  : 'bg-stone-800 text-stone-400'
-                              }`}
-                            >
-                              {sug.status}
-                            </span>
-                          </div>
-                          <p className="text-xs text-stone-300 mt-1">{sug.description}</p>
-                          <div className="text-[10px] text-stone-500 mt-1">
-                            Submitted by <strong>{sug.userName || 'Student'}</strong> ({sug.userEmail || 'anonymous'}) •{' '}
-                            {new Date(sug.createdAt).toLocaleDateString()} • {sug.upvotes} upvotes
-                          </div>
-                        </div>
-
-                        {/* Status dropdown */}
-                        <div className="flex items-center space-x-2 shrink-0">
-                          <select
-                            value={sug.status}
-                            onChange={(e: any) =>
-                              handleUpdateStudentSuggestionStatus(sug.id, e.target.value, sug.adminResponse)
-                            }
-                            className="px-2 py-1 rounded-lg bg-stone-950 border border-stone-800 text-[11px] text-stone-300 focus:outline-none"
-                          >
-                            <option value="pending">Pending</option>
-                            <option value="reviewing">Reviewing</option>
-                            <option value="planned">Planned</option>
-                            <option value="implemented">Implemented</option>
-                            <option value="rejected">Rejected</option>
-                          </select>
-                        </div>
-                      </div>
-
-                      {/* Admin Response Section */}
-                      {sug.adminResponse && (
-                        <div className="p-2.5 rounded-lg bg-emerald-950/20 border border-emerald-800/40 text-xs text-emerald-200">
-                          <strong className="text-emerald-400">Admin Response:</strong> {sug.adminResponse}
-                        </div>
-                      )}
-
-                      {/* Action buttons */}
-                      <div className="flex items-center justify-end space-x-2 pt-1 border-t border-stone-800/60">
-                        {respondingSugId === sug.id ? (
-                          <div className="w-full flex items-center gap-2">
-                            <input
-                              type="text"
-                              placeholder="Write admin reply visible to student..."
-                              value={responseText}
-                              onChange={(e) => setResponseText(e.target.value)}
-                              className="flex-1 px-3 py-1.5 rounded-lg bg-stone-950 border border-stone-800 text-xs text-stone-100"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => {
-                                handleUpdateStudentSuggestionStatus(sug.id, sug.status, responseText);
-                              }}
-                              className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold"
-                            >
-                              Post Reply
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setRespondingSugId(null)}
-                              className="px-2 py-1.5 text-xs text-stone-500"
-                            >
-                              Cancel
-                            </button>
-                          </div>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setRespondingSugId(sug.id);
-                              setResponseText(sug.adminResponse || '');
-                            }}
-                            className="text-[11px] text-stone-400 hover:text-stone-200 flex items-center gap-1 cursor-pointer"
-                          >
-                            <MessageSquare className="w-3.5 h-3.5" />
-                            <span>{sug.adminResponse ? 'Edit Reply' : 'Reply to Student'}</span>
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  ))}
+                <div className="mt-2.5 flex items-baseline gap-2">
+                  <span className="text-2xl font-bold text-stone-900 dark:text-white tracking-tight font-mono">
+                    {metrics?.totalTasksTracked ?? 0}
+                  </span>
+                  <span className="text-xs text-indigo-600 dark:text-indigo-400 font-medium">Tasks</span>
                 </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* TAB 1: PROJECT FLOW & FEATURE SWITCHES */}
-        {activeTab === 'flow' && (
-          <div className="space-y-6 animate-in fade-in duration-200">
-            {/* Feature Toggles Grid */}
-            <div className="bg-stone-950 border border-stone-800 rounded-2xl p-5 shadow-sm">
-              <div className="flex items-center justify-between mb-4">
-                <div>
-                  <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                    <Sliders className="w-4 h-4 text-emerald-400" />
-                    Project Flow Switches (Live Feature Control)
-                  </h3>
-                  <p className="text-xs text-stone-400 mt-0.5">
-                    Toggle system modules on and off instantly for all students and users across the application.
-                  </p>
+                <div className="mt-2 flex items-center justify-between text-[11px] text-stone-500 dark:text-stone-400 border-t border-stone-100 dark:border-stone-800/80 pt-2">
+                  <span>Habits: {metrics?.totalHabitsActive ?? 0}</span>
+                  <span>Revisions: {metrics?.totalSpacedRevisions ?? 0}</span>
                 </div>
               </div>
 
-              {flowSettings && (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3.5">
-                  {/* Focus Mode */}
-                  <div className="bg-stone-900/90 border border-stone-800 p-3.5 rounded-xl flex items-center justify-between">
-                    <div>
-                      <div className="text-xs font-bold text-stone-200 flex items-center gap-1.5">
-                        <Timer className="w-3.5 h-3.5 text-emerald-400" />
-                        Zen Focus Mode
-                      </div>
-                      <p className="text-[11px] text-stone-400">Deep work timer &amp; audio</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleToggleFeature('focusMode')}
-                      className={`text-2xl transition-colors cursor-pointer ${
-                        flowSettings.featureToggles.focusMode ? 'text-emerald-400' : 'text-stone-600'
-                      }`}
-                      title="Toggle Focus Mode"
-                    >
-                      {flowSettings.featureToggles.focusMode ? (
-                        <ToggleRight className="w-8 h-8" />
-                      ) : (
-                        <ToggleLeft className="w-8 h-8" />
-                      )}
-                    </button>
-                  </div>
-
-                  {/* Spaced Revision */}
-                  <div className="bg-stone-900/90 border border-stone-800 p-3.5 rounded-xl flex items-center justify-between">
-                    <div>
-                      <div className="text-xs font-bold text-stone-200 flex items-center gap-1.5">
-                        <Brain className="w-3.5 h-3.5 text-purple-400" />
-                        Spaced Revision
-                      </div>
-                      <p className="text-[11px] text-stone-400">Ebbinghaus retention system</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleToggleFeature('spacedRevision')}
-                      className={`text-2xl transition-colors cursor-pointer ${
-                        flowSettings.featureToggles.spacedRevision ? 'text-emerald-400' : 'text-stone-600'
-                      }`}
-                    >
-                      {flowSettings.featureToggles.spacedRevision ? (
-                        <ToggleRight className="w-8 h-8" />
-                      ) : (
-                        <ToggleLeft className="w-8 h-8" />
-                      )}
-                    </button>
-                  </div>
-
-                  {/* Mock Tests */}
-                  <div className="bg-stone-900/90 border border-stone-800 p-3.5 rounded-xl flex items-center justify-between">
-                    <div>
-                      <div className="text-xs font-bold text-stone-200 flex items-center gap-1.5">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-amber-400" />
-                        Mock Test Tracker
-                      </div>
-                      <p className="text-[11px] text-stone-400">Scores, accuracy &amp; percentiles</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleToggleFeature('mockTests')}
-                      className={`text-2xl transition-colors cursor-pointer ${
-                        flowSettings.featureToggles.mockTests ? 'text-emerald-400' : 'text-stone-600'
-                      }`}
-                    >
-                      {flowSettings.featureToggles.mockTests ? (
-                        <ToggleRight className="w-8 h-8" />
-                      ) : (
-                        <ToggleLeft className="w-8 h-8" />
-                      )}
-                    </button>
-                  </div>
-
-                  {/* AI Coach */}
-                  <div className="bg-stone-900/90 border border-stone-800 p-3.5 rounded-xl flex items-center justify-between">
-                    <div>
-                      <div className="text-xs font-bold text-stone-200 flex items-center gap-1.5">
-                        <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
-                        AI Productivity Coach
-                      </div>
-                      <p className="text-[11px] text-stone-400">Weekly insight generation</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleToggleFeature('aiCoach')}
-                      className={`text-2xl transition-colors cursor-pointer ${
-                        flowSettings.featureToggles.aiCoach ? 'text-emerald-400' : 'text-stone-600'
-                      }`}
-                    >
-                      {flowSettings.featureToggles.aiCoach ? (
-                        <ToggleRight className="w-8 h-8" />
-                      ) : (
-                        <ToggleLeft className="w-8 h-8" />
-                      )}
-                    </button>
-                  </div>
-
-                  {/* Streak Protection */}
-                  <div className="bg-stone-900/90 border border-stone-800 p-3.5 rounded-xl flex items-center justify-between">
-                    <div>
-                      <div className="text-xs font-bold text-stone-200 flex items-center gap-1.5">
-                        <Flame className="w-3.5 h-3.5 text-orange-400" />
-                        Streak Freezes
-                      </div>
-                      <p className="text-[11px] text-stone-400">Consistency shield preservation</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleToggleFeature('streakProtection')}
-                      className={`text-2xl transition-colors cursor-pointer ${
-                        flowSettings.featureToggles.streakProtection ? 'text-emerald-400' : 'text-stone-600'
-                      }`}
-                    >
-                      {flowSettings.featureToggles.streakProtection ? (
-                        <ToggleRight className="w-8 h-8" />
-                      ) : (
-                        <ToggleLeft className="w-8 h-8" />
-                      )}
-                    </button>
-                  </div>
-
-                  {/* Quick Notes */}
-                  <div className="bg-stone-900/90 border border-stone-800 p-3.5 rounded-xl flex items-center justify-between">
-                    <div>
-                      <div className="text-xs font-bold text-stone-200 flex items-center gap-1.5">
-                        <Layers className="w-3.5 h-3.5 text-teal-400" />
-                        Quick Notes Board
-                      </div>
-                      <p className="text-[11px] text-stone-400">Daily scratchpad &amp; takeaways</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleToggleFeature('quickNotes')}
-                      className={`text-2xl transition-colors cursor-pointer ${
-                        flowSettings.featureToggles.quickNotes ? 'text-emerald-400' : 'text-stone-600'
-                      }`}
-                    >
-                      {flowSettings.featureToggles.quickNotes ? (
-                        <ToggleRight className="w-8 h-8" />
-                      ) : (
-                        <ToggleLeft className="w-8 h-8" />
-                      )}
-                    </button>
-                  </div>
-
-                  {/* Public Registration */}
-                  <div className="bg-stone-900/90 border border-stone-800 p-3.5 rounded-xl flex items-center justify-between">
-                    <div>
-                      <div className="text-xs font-bold text-stone-200 flex items-center gap-1.5">
-                        <Users className="w-3.5 h-3.5 text-blue-400" />
-                        Public Registration
-                      </div>
-                      <p className="text-[11px] text-stone-400">Allow new students to sign up</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleToggleFeature('publicRegistration')}
-                      className={`text-2xl transition-colors cursor-pointer ${
-                        flowSettings.featureToggles.publicRegistration ? 'text-emerald-400' : 'text-stone-600'
-                      }`}
-                    >
-                      {flowSettings.featureToggles.publicRegistration ? (
-                        <ToggleRight className="w-8 h-8" />
-                      ) : (
-                        <ToggleLeft className="w-8 h-8" />
-                      )}
-                    </button>
-                  </div>
-
-                  {/* Maintenance Mode */}
-                  <div className="bg-stone-900/90 border border-rose-900/40 p-3.5 rounded-xl flex items-center justify-between">
-                    <div>
-                      <div className="text-xs font-bold text-rose-300 flex items-center gap-1.5">
-                        <AlertTriangle className="w-3.5 h-3.5 text-rose-400" />
-                        Maintenance Mode
-                      </div>
-                      <p className="text-[11px] text-stone-400">Limit platform access to Admins</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleToggleFeature('maintenanceMode')}
-                      className={`text-2xl transition-colors cursor-pointer ${
-                        flowSettings.featureToggles.maintenanceMode ? 'text-rose-400' : 'text-stone-600'
-                      }`}
-                    >
-                      {flowSettings.featureToggles.maintenanceMode ? (
-                        <ToggleRight className="w-8 h-8" />
-                      ) : (
-                        <ToggleLeft className="w-8 h-8" />
-                      )}
-                    </button>
+              {/* Card 4: Study Time & Mock Tests */}
+              <div className="p-4 rounded-xl bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 hover:border-stone-300 dark:hover:border-stone-700 shadow-xs transition-all">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-medium text-stone-500 dark:text-stone-400">Total Study Time</span>
+                  <div className="w-8 h-8 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+                    <Timer className="w-4 h-4" />
                   </div>
                 </div>
-              )}
+                <div className="mt-2.5 flex items-baseline gap-2">
+                  <span className="text-2xl font-bold text-stone-900 dark:text-white tracking-tight font-mono">
+                    {metrics?.totalFocusHoursLogged ?? 0}h
+                  </span>
+                  <span className="text-xs text-amber-600 dark:text-amber-400 font-medium">Focus Logged</span>
+                </div>
+                <div className="mt-2 flex items-center justify-between text-[11px] text-stone-500 dark:text-stone-400 border-t border-stone-100 dark:border-stone-800/80 pt-2">
+                  <span>Mock Tests: {metrics?.totalMockTestsCompleted ?? 0}</span>
+                  <span className="text-emerald-600 dark:text-emerald-400 font-medium">Real Data</span>
+                </div>
+              </div>
             </div>
 
-            {/* Academic Flow Parameters & Defaults */}
-            {flowSettings && (
-              <form onSubmit={handleSaveFlowParameters} className="bg-stone-950 border border-stone-800 rounded-2xl p-5 shadow-sm space-y-4">
-                <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                  <Settings className="w-4 h-4 text-emerald-400" />
-                  Academic Standards &amp; Defaults
-                </h3>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {/* Default Daily Study Target */}
+            {/* OVERVIEW CHARTS ROW */}
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              {/* Daily Activity & Focus Hours Trend Chart */}
+              <div className="lg:col-span-2 p-5 rounded-xl bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 shadow-xs">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
                   <div>
-                    <label className="block text-xs font-semibold text-stone-300 mb-1.5">
-                      Default Daily Study Target (Hours)
-                    </label>
-                    <div className="flex items-center space-x-3">
-                      <input
-                        type="range"
-                        min="1"
-                        max="12"
-                        step="0.5"
-                        value={flowSettings.defaultStudyTargetHours}
-                        onChange={(e) =>
-                          setFlowSettings({
-                            ...flowSettings,
-                            defaultStudyTargetHours: Number(e.target.value),
-                          })
-                        }
-                        className="flex-1 accent-emerald-500"
-                      />
-                      <span className="w-16 px-2 py-1 rounded-lg bg-stone-900 border border-stone-800 text-center font-mono text-xs font-bold text-emerald-400">
-                        {flowSettings.defaultStudyTargetHours}h / day
+                    <h3 className="text-sm font-semibold text-stone-900 dark:text-white">Platform Activity &amp; Focus Time Trend</h3>
+                    <p className="text-xs text-stone-500 dark:text-stone-400">Daily focus hours and completed task throughput</p>
+                  </div>
+                  <div className="flex items-center gap-1.5 bg-stone-100 dark:bg-stone-950 p-1 rounded-lg border border-stone-200 dark:border-stone-800">
+                    {([7, 14, 30] as const).map((days) => (
+                      <button
+                        key={days}
+                        onClick={() => setAnalyticsDays(days)}
+                        className={`px-2.5 py-1 rounded text-xs font-medium transition-colors ${
+                          analyticsDays === days
+                            ? 'bg-emerald-500 text-white'
+                            : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200'
+                        }`}
+                      >
+                        {days}D
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="h-64 w-full">
+                  {analytics?.trend && analytics.trend.length > 0 ? (
+                    <ResponsiveContainer width="100%" height="100%">
+                      <ComposedChart data={analytics.trend}>
+                        <CartesianGrid strokeDasharray="3 3" stroke={currentTheme === 'dark' ? '#292524' : '#e7e5e4'} vertical={false} />
+                        <XAxis dataKey="dayLabel" stroke={currentTheme === 'dark' ? '#78716c' : '#a8a29e'} fontSize={11} tickLine={false} />
+                        <YAxis yAxisId="left" stroke={currentTheme === 'dark' ? '#78716c' : '#a8a29e'} fontSize={11} tickLine={false} />
+                        <YAxis yAxisId="right" orientation="right" stroke={currentTheme === 'dark' ? '#78716c' : '#a8a29e'} fontSize={11} tickLine={false} />
+                        <Tooltip
+                          contentStyle={{
+                            backgroundColor: currentTheme === 'dark' ? '#1c1917' : '#ffffff',
+                            borderColor: currentTheme === 'dark' ? '#292524' : '#e7e5e4',
+                            color: currentTheme === 'dark' ? '#f5f5f4' : '#1c1917',
+                            borderRadius: '8px',
+                            fontSize: '12px',
+                            boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)',
+                          }}
+                        />
+                        <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '8px' }} />
+                        <Bar
+                          yAxisId="left"
+                          dataKey="tasksCompleted"
+                          name="Completed Tasks"
+                          fill="#10b981"
+                          radius={[4, 4, 0, 0]}
+                        />
+                        <Line
+                          yAxisId="right"
+                          type="monotone"
+                          dataKey="focusHours"
+                          name="Focus Hours"
+                          stroke="#38bdf8"
+                          strokeWidth={2}
+                          dot={{ r: 3 }}
+                        />
+                      </ComposedChart>
+                    </ResponsiveContainer>
+                  ) : (
+                    <div className="h-full flex items-center justify-center text-xs text-stone-500">
+                      No activity logged yet for this period.
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Subject Distribution */}
+              <div className="p-5 rounded-xl bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 shadow-xs flex flex-col">
+                <h3 className="text-sm font-semibold text-stone-900 dark:text-white">Subject Study Distribution</h3>
+                <p className="text-xs text-stone-500 dark:text-stone-400 mb-4">Focus time allocated across syllabus areas</p>
+
+                <div className="h-44 w-full flex-1">
+                  {analytics?.subjectDistribution && analytics.subjectDistribution.length > 0 ? (
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie
+                          data={analytics.subjectDistribution}
+                          dataKey="hours"
+                          nameKey="subject"
+                          cx="50%"
+                          cy="50%"
+                          outerRadius={65}
+                          innerRadius={42}
+                          paddingAngle={3}
+                        >
+                          {analytics.subjectDistribution.map((entry, idx) => (
+                            <Cell key={`cell-${idx}`} fill={entry.color || '#10b981'} />
+                          ))}
+                        </Pie>
+                        <Tooltip
+                          contentStyle={{
+                            backgroundColor: currentTheme === 'dark' ? '#1c1917' : '#ffffff',
+                            borderColor: currentTheme === 'dark' ? '#292524' : '#e7e5e4',
+                            color: currentTheme === 'dark' ? '#f5f5f4' : '#1c1917',
+                            borderRadius: '8px',
+                            fontSize: '12px',
+                            boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)',
+                          }}
+                          formatter={(value: any) => [`${value} hrs`, 'Study Time']}
+                        />
+                      </PieChart>
+                    </ResponsiveContainer>
+                  ) : (
+                    <div className="h-full flex items-center justify-center text-xs text-stone-500">
+                      No study sessions logged yet.
+                    </div>
+                  )}
+                </div>
+
+                <div className="mt-3 pt-3 border-t border-stone-100 dark:border-stone-800/80 space-y-1.5">
+                  {analytics?.subjectDistribution?.slice(0, 4).map((s, idx) => (
+                    <div key={idx} className="flex items-center justify-between text-xs">
+                      <div className="flex items-center gap-2">
+                        <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: s.color }} />
+                        <span className="text-stone-700 dark:text-stone-300 font-medium">{s.subject}</span>
+                      </div>
+                      <span className="font-mono text-stone-500 dark:text-stone-400">{s.hours}h</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* QUICK ACTIONS & RECENT PLATFORM ACTIVITY */}
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              {/* Quick Navigation Cards */}
+              <div className="p-5 rounded-xl bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 shadow-xs">
+                <h3 className="text-sm font-semibold text-stone-900 dark:text-white mb-3">Administrative Control Shortcuts</h3>
+                <div className="space-y-2">
+                  <button
+                    onClick={() => setActiveTab('users')}
+                    className="w-full flex items-center justify-between p-3 rounded-lg bg-stone-50 hover:bg-stone-100 dark:bg-stone-850 dark:hover:bg-stone-800 border border-stone-200 dark:border-stone-800 text-left transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                        <Users className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <div className="text-xs font-semibold text-stone-900 dark:text-white">Manage User Directory</div>
+                        <div className="text-[11px] text-stone-500 dark:text-stone-400">Search, promote, reset passwords or delete users</div>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-stone-400 dark:text-stone-500" />
+                  </button>
+
+                  <button
+                    onClick={() => setActiveTab('flow')}
+                    className="w-full flex items-center justify-between p-3 rounded-lg bg-stone-50 hover:bg-stone-100 dark:bg-stone-850 dark:hover:bg-stone-800 border border-stone-200 dark:border-stone-800 text-left transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="w-8 h-8 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+                        <Sliders className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <div className="text-xs font-semibold text-stone-900 dark:text-white">Feature Flow Switches</div>
+                        <div className="text-[11px] text-stone-500 dark:text-stone-400">Toggle student features &amp; maintenance mode</div>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-stone-400 dark:text-stone-500" />
+                  </button>
+
+                  <button
+                    onClick={() => setActiveTab('announcements')}
+                    className="w-full flex items-center justify-between p-3 rounded-lg bg-stone-50 hover:bg-stone-100 dark:bg-stone-850 dark:hover:bg-stone-800 border border-stone-200 dark:border-stone-800 text-left transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="w-8 h-8 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+                        <Bell className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <div className="text-xs font-semibold text-stone-900 dark:text-white">Broadcast Announcement</div>
+                        <div className="text-[11px] text-stone-500 dark:text-stone-400">Post banner alerts across student dashboards</div>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-stone-400 dark:text-stone-500" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Recent Audit Logs Feed */}
+              <div className="lg:col-span-2 p-5 rounded-xl bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 shadow-xs">
+                <div className="flex items-center justify-between mb-3">
+                  <div>
+                    <h3 className="text-sm font-semibold text-stone-900 dark:text-white">Recent Administrative Operations</h3>
+                    <p className="text-xs text-stone-500 dark:text-stone-400">Chronological security and governance trail</p>
+                  </div>
+                  <button
+                    onClick={() => setActiveTab('audit')}
+                    className="text-xs text-emerald-600 dark:text-emerald-400 hover:text-emerald-500 dark:hover:text-emerald-300 font-medium flex items-center gap-1 cursor-pointer"
+                  >
+                    <span>View All Logs</span>
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                <div className="space-y-2 mt-2">
+                  {auditLogs.slice(0, 5).map((log) => (
+                    <div
+                      key={log.id}
+                      className="p-3 rounded-lg bg-stone-50 dark:bg-stone-850 border border-stone-200 dark:border-stone-800/80 flex items-start justify-between gap-3 text-xs"
+                    >
+                      <div className="flex items-start gap-2.5">
+                        <span
+                          className={`px-2 py-0.5 rounded text-[10px] font-mono font-semibold uppercase mt-0.5 ${
+                            log.action.includes('DELETE')
+                              ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30'
+                              : log.action.includes('ROLE')
+                              ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30'
+                              : log.action.includes('PASSWORD')
+                              ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30'
+                              : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30'
+                          }`}
+                        >
+                          {log.action}
+                        </span>
+                        <div>
+                          <p className="text-stone-800 dark:text-stone-200">{log.details}</p>
+                          <div className="flex items-center gap-2 mt-1 text-[11px] text-stone-500 dark:text-stone-400">
+                            <span>Admin: {log.adminEmail}</span>
+                            <span>•</span>
+                            <span className="font-mono">{new Date(log.timestamp).toLocaleTimeString()}</span>
+                          </div>
+                        </div>
+                      </div>
+                      <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-mono bg-emerald-500/10 px-2 py-0.5 rounded">
+                        {log.status || 'SUCCESS'}
                       </span>
                     </div>
-                    <p className="text-[11px] text-stone-500 mt-1">
-                      Applied to new students as their daily baseline goal.
-                    </p>
+                  ))}
+
+                  {auditLogs.length === 0 && (
+                    <div className="p-6 text-center text-xs text-stone-500">
+                      No administrative operations logged yet.
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ========================================================
+            TAB 2: PROJECT FLOW & FEATURE CONTROLS
+           ======================================================== */}
+        {activeTab === 'flow' && (
+          <div className="space-y-6">
+            <div className="p-5 rounded-xl bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 shadow-xs">
+              <div className="flex items-center gap-3 mb-1">
+                <Sliders className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+                <h3 className="text-base font-semibold text-stone-900 dark:text-white">Project Flow &amp; Feature Controls (Switches)</h3>
+              </div>
+              <p className="text-xs text-stone-500 dark:text-stone-400">
+                Toggle core student functional modules in real-time. Changes propagate instantly to active student dashboards.
+              </p>
+
+              {flowSettings && (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mt-5">
+                  {[
+                    {
+                      key: 'focusMode' as const,
+                      title: 'Focus Mode & Binaural Beats',
+                      desc: 'Deep study timer with ambient audio sounds and wake lock.',
+                      icon: Timer,
+                    },
+                    {
+                      key: 'spacedRevision' as const,
+                      title: 'Spaced Revision (SM-2 / Leitner)',
+                      desc: 'Automated Day 0, 1, 3, 7, 14, 30 memory intervals and review queue.',
+                      icon: Brain,
+                    },
+                    {
+                      key: 'mockTests' as const,
+                      title: 'Mock Test Score Tracker',
+                      desc: 'Exam tracking with sectional score distribution and target benchmarks.',
+                      icon: Award,
+                    },
+                    {
+                      key: 'aiCoach' as const,
+                      title: 'AI Productivity Coach',
+                      desc: 'Weekly performance synthesis powered by Gemini / built-in coach engine.',
+                      icon: Sparkles,
+                    },
+                    {
+                      key: 'streakProtection' as const,
+                      title: 'Streak Freeze & Protection',
+                      desc: 'Grace periods, banked freezes, and recovery drills.',
+                      icon: Flame,
+                    },
+                    {
+                      key: 'quickNotes' as const,
+                      title: 'Daily Quick Notes',
+                      desc: 'Scratchpad and persistent per-date study annotations.',
+                      icon: FileText,
+                    },
+                    {
+                      key: 'publicRegistration' as const,
+                      title: 'Student Self-Registration',
+                      desc: 'Allow new students to register accounts through the login portal.',
+                      icon: UserCheck,
+                    },
+                    {
+                      key: 'maintenanceMode' as const,
+                      title: 'Maintenance Mode Banner',
+                      desc: 'Display active maintenance banner and lock mutations.',
+                      icon: AlertTriangle,
+                      danger: true,
+                    },
+                  ].map((feat) => {
+                    const isEnabled = flowSettings.featureToggles[feat.key];
+                    const Icon = feat.icon;
+                    return (
+                      <div
+                        key={feat.key}
+                        className={`p-4 rounded-xl border transition-all ${
+                          isEnabled
+                            ? feat.danger
+                              ? 'bg-amber-500/10 dark:bg-amber-950/20 border-amber-500/40'
+                              : 'bg-emerald-500/10 dark:bg-emerald-950/15 border-emerald-500/30'
+                            : 'bg-stone-50 dark:bg-stone-850/60 border-stone-200 dark:border-stone-800'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="flex items-center gap-2.5">
+                            <div
+                              className={`w-8 h-8 rounded-lg flex items-center justify-center ${
+                                isEnabled
+                                  ? feat.danger
+                                    ? 'bg-amber-500/20 text-amber-600 dark:text-amber-400'
+                                    : 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400'
+                                  : 'bg-stone-200 dark:bg-stone-800 text-stone-500 dark:text-stone-400'
+                              }`}
+                            >
+                              <Icon className="w-4 h-4" />
+                            </div>
+                            <span className="text-xs font-semibold text-stone-900 dark:text-white">{feat.title}</span>
+                          </div>
+                          <button
+                            onClick={() => handleToggleFeature(feat.key)}
+                            className="text-stone-400 hover:text-stone-700 dark:text-stone-300 dark:hover:text-white transition-colors cursor-pointer"
+                          >
+                            {isEnabled ? (
+                              <ToggleRight
+                                className={`w-7 h-7 ${feat.danger ? 'text-amber-500 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'}`}
+                              />
+                            ) : (
+                              <ToggleLeft className="w-7 h-7 text-stone-400 dark:text-stone-600" />
+                            )}
+                          </button>
+                        </div>
+                        <p className="text-[11px] text-stone-500 dark:text-stone-400 mt-2.5 leading-relaxed">{feat.desc}</p>
+                        <div className="mt-3 pt-2.5 border-t border-stone-200 dark:border-stone-800/80 flex items-center justify-between text-[11px]">
+                          <span className="text-stone-500 dark:text-stone-400">Status:</span>
+                          <span
+                            className={`font-semibold font-mono ${
+                              isEnabled
+                                ? feat.danger
+                                  ? 'text-amber-600 dark:text-amber-400'
+                                  : 'text-emerald-600 dark:text-emerald-400'
+                                : 'text-stone-400 dark:text-stone-500'
+                            }`}
+                          >
+                            {isEnabled ? 'ENABLED' : 'DISABLED'}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* FLOW CONFIGURATION PARAMETERS */}
+            {flowSettings && (
+              <form onSubmit={handleSaveFlowParameters} className="p-5 rounded-xl bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 shadow-xs space-y-4">
+                <h3 className="text-sm font-semibold text-stone-900 dark:text-white">Platform Curriculum &amp; Target Parameters</h3>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1.5">
+                      Default Daily Study Target (Hours)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      min="1"
+                      max="16"
+                      value={flowSettings.defaultStudyTargetHours}
+                      onChange={(e) =>
+                        setFlowSettings({
+                          ...flowSettings,
+                          defaultStudyTargetHours: parseFloat(e.target.value) || 4,
+                        })
+                      }
+                      className="w-full px-3 py-2 rounded-lg bg-stone-50 dark:bg-stone-950 border border-stone-300 dark:border-stone-800 text-stone-900 dark:text-white text-xs focus:outline-none focus:border-emerald-500 font-mono"
+                    />
                   </div>
 
-                  {/* Active Academic Cycle */}
                   <div>
-                    <label className="block text-xs font-semibold text-stone-300 mb-1.5">
-                      Active Academic Season / Focus Track
+                    <label className="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1.5">
+                      Active Academic Sprint / Cycle
                     </label>
                     <input
                       type="text"
@@ -1393,41 +1365,36 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                           activeAcademicCycle: e.target.value,
                         })
                       }
-                      placeholder="e.g. SSC CGL 2026 Tier 1 Prep"
-                      className="w-full px-3 py-2 rounded-xl bg-stone-900 border border-stone-800 text-xs text-stone-100 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                      placeholder="e.g. SSC CGL 2026 Tier 1 Drill"
+                      className="w-full px-3 py-2 rounded-lg bg-stone-50 dark:bg-stone-950 border border-stone-300 dark:border-stone-800 text-stone-900 dark:text-white text-xs focus:outline-none focus:border-emerald-500"
                     />
-                    <p className="text-[11px] text-stone-500 mt-1">
-                      Displayed on student onboarding and default plans.
-                    </p>
                   </div>
-                </div>
 
-                {/* Maintenance Notice Message */}
-                <div>
-                  <label className="block text-xs font-semibold text-stone-300 mb-1.5">
-                    Maintenance Banner Message
-                  </label>
-                  <input
-                    type="text"
-                    value={flowSettings.maintenanceNotice || ''}
-                    onChange={(e) =>
-                      setFlowSettings({
-                        ...flowSettings,
-                        maintenanceNotice: e.target.value,
-                      })
-                    }
-                    placeholder="Message shown to normal students when maintenance mode is active"
-                    className="w-full px-3 py-2 rounded-xl bg-stone-900 border border-stone-800 text-xs text-stone-100 focus:outline-none focus:ring-1 focus:ring-emerald-500"
-                  />
+                  <div className="md:col-span-2">
+                    <label className="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1.5">
+                      Maintenance Notice Text (Displayed when Maintenance Mode is ON)
+                    </label>
+                    <input
+                      type="text"
+                      value={flowSettings.maintenanceNotice || ''}
+                      onChange={(e) =>
+                        setFlowSettings({
+                          ...flowSettings,
+                          maintenanceNotice: e.target.value,
+                        })
+                      }
+                      placeholder="Platform is undergoing scheduled maintenance..."
+                      className="w-full px-3 py-2 rounded-lg bg-stone-50 dark:bg-stone-950 border border-stone-300 dark:border-stone-800 text-stone-900 dark:text-white text-xs focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
                 </div>
 
                 <div className="flex justify-end pt-2">
                   <button
                     type="submit"
-                    className="flex items-center space-x-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-md shadow-emerald-950 transition-colors cursor-pointer"
+                    className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold shadow-sm transition-all cursor-pointer"
                   >
-                    <Check className="w-4 h-4" />
-                    <span>Save Flow Parameters</span>
+                    Save Project Parameters
                   </button>
                 </div>
               </form>
@@ -1435,182 +1402,930 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
           </div>
         )}
 
-        {/* TAB 2: USER DIRECTORY & ACCESS CONTROL */}
+        {/* ========================================================
+            TAB 3: ANALYTICS & REPORTS (CHARTS)
+           ======================================================== */}
+        {activeTab === 'analytics' && (
+          <div className="space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 className="text-base font-semibold text-stone-900 dark:text-white flex items-center gap-2">
+                  <BarChart3 className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+                  Analytics &amp; Reports (Charts)
+                </h3>
+                <p className="text-xs text-stone-500 dark:text-stone-400">Deep telemetry and behavioral analytics across student cohorts</p>
+              </div>
+              <div className="flex items-center gap-1.5 bg-stone-100 dark:bg-stone-900 p-1 rounded-lg border border-stone-200 dark:border-stone-800">
+                {([7, 14, 30] as const).map((days) => (
+                  <button
+                    key={days}
+                    onClick={() => setAnalyticsDays(days)}
+                    className={`px-3 py-1.5 rounded text-xs font-medium transition-colors ${
+                      analyticsDays === days
+                        ? 'bg-emerald-500 text-white shadow-sm'
+                        : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-white'
+                    }`}
+                  >
+                    {days} Days
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Metric Highlights */}
+            {analytics?.summary && (
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                <div className="p-4 rounded-xl bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 shadow-xs">
+                  <span className="text-xs text-stone-500 dark:text-stone-400">Avg Daily Focus</span>
+                  <div className="text-2xl font-bold font-mono text-emerald-600 dark:text-emerald-400 mt-1">
+                    {analytics.summary.avgDailyFocusHours}h
+                  </div>
+                </div>
+                <div className="p-4 rounded-xl bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 shadow-xs">
+                  <span className="text-xs text-stone-500 dark:text-stone-400">Task Completion Rate</span>
+                  <div className="text-2xl font-bold font-mono text-teal-600 dark:text-teal-400 mt-1">
+                    {analytics.summary.completionRate}%
+                  </div>
+                </div>
+                <div className="p-4 rounded-xl bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 shadow-xs">
+                  <span className="text-xs text-stone-500 dark:text-stone-400">Trailing Active Users</span>
+                  <div className="text-2xl font-bold font-mono text-sky-600 dark:text-sky-400 mt-1">
+                    {analytics.summary.activeUsersTrailing7}
+                  </div>
+                </div>
+                <div className="p-4 rounded-xl bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 shadow-xs">
+                  <span className="text-xs text-stone-500 dark:text-stone-400">Top Focus Subject</span>
+                  <div className="text-lg font-bold text-amber-600 dark:text-amber-400 mt-1 truncate">
+                    {analytics.summary.topSubject || 'General'}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Time-Series Charts */}
+            <div className="p-5 rounded-xl bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 shadow-xs">
+              <h4 className="text-sm font-semibold text-stone-900 dark:text-white mb-1">Focus Sessions vs Habits Completed</h4>
+              <p className="text-xs text-stone-500 dark:text-stone-400 mb-4">Daily consistency trend</p>
+              <div className="h-72 w-full">
+                {analytics?.trend && analytics.trend.length > 0 ? (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <AreaChart data={analytics.trend}>
+                      <defs>
+                        <linearGradient id="focusHoursGrad" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%" stopColor="#10b981" stopOpacity={0.4} />
+                          <stop offset="95%" stopColor="#10b981" stopOpacity={0.0} />
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid strokeDasharray="3 3" stroke={currentTheme === 'dark' ? '#292524' : '#e7e5e4'} vertical={false} />
+                      <XAxis dataKey="dayLabel" stroke={currentTheme === 'dark' ? '#78716c' : '#a8a29e'} fontSize={11} tickLine={false} />
+                      <YAxis stroke={currentTheme === 'dark' ? '#78716c' : '#a8a29e'} fontSize={11} tickLine={false} />
+                      <Tooltip
+                        contentStyle={{
+                          backgroundColor: currentTheme === 'dark' ? '#1c1917' : '#ffffff',
+                          borderColor: currentTheme === 'dark' ? '#292524' : '#e7e5e4',
+                          color: currentTheme === 'dark' ? '#f5f5f4' : '#1c1917',
+                          borderRadius: '8px',
+                          fontSize: '12px',
+                          boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)',
+                        }}
+                      />
+                      <Area
+                        type="monotone"
+                        dataKey="focusHours"
+                        name="Focus Hours"
+                        stroke="#10b981"
+                        strokeWidth={2}
+                        fillOpacity={1}
+                        fill="url(#focusHoursGrad)"
+                      />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                ) : (
+                  <div className="h-full flex items-center justify-center text-xs text-stone-500">
+                    No analytics data available.
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ========================================================
+            TAB 4: USER DIRECTORY & RBAC (WITH COMPLETE PERMANENT DELETE)
+           ======================================================== */}
         {activeTab === 'users' && (
-          <div className="space-y-4 animate-in fade-in duration-200">
-            <div className="bg-stone-950 border border-stone-800 rounded-2xl p-5 shadow-sm space-y-4">
-              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-                <div>
-                  <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                    <Users className="w-4 h-4 text-emerald-400" />
-                    User Directory &amp; RBAC Control
-                  </h3>
-                  <p className="text-xs text-stone-400 mt-0.5">
-                    Promote or demote users, directly reset passwords, or suspend problematic accounts.
-                  </p>
+          <div className="space-y-5">
+            {/* SEARCH & FILTERS BAR */}
+            <div className="p-4 rounded-xl bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 shadow-xs space-y-3">
+              <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
+                {/* Search input */}
+                <div className="relative flex-1">
+                  <Search className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={userSearchQuery}
+                    onChange={(e) => {
+                      setUserSearchQuery(e.target.value);
+                      setCurrentPage(1);
+                    }}
+                    placeholder="Search users by name, email, or user ID..."
+                    className="w-full pl-9 pr-4 py-2 rounded-lg bg-stone-50 dark:bg-stone-950 border border-stone-300 dark:border-stone-800 text-xs text-stone-900 dark:text-white placeholder-stone-400 focus:outline-none focus:border-emerald-500"
+                  />
+                  {userSearchQuery && (
+                    <button
+                      onClick={() => setUserSearchQuery('')}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 dark:hover:text-stone-300 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
 
-                {/* Filters */}
-                <div className="flex items-center space-x-2 w-full sm:w-auto">
-                  <div className="relative flex-1 sm:w-60">
-                    <Search className="w-3.5 h-3.5 text-stone-500 absolute left-3 top-2.5" />
+                {/* Role and Status Filter Pills */}
+                <div className="flex items-center gap-2 overflow-x-auto">
+                  {/* Role filter */}
+                  <div className="flex items-center bg-stone-100 dark:bg-stone-950 p-1 rounded-lg border border-stone-200 dark:border-stone-800 text-xs">
+                    {(['all', 'admin', 'user'] as const).map((r) => (
+                      <button
+                        key={r}
+                        onClick={() => {
+                          setUserRoleFilter(r);
+                          setCurrentPage(1);
+                        }}
+                        className={`px-2.5 py-1 rounded capitalize font-medium transition-colors cursor-pointer ${
+                          userRoleFilter === r
+                            ? 'bg-emerald-600 text-white shadow-xs'
+                            : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200'
+                        }`}
+                      >
+                        {r === 'all' ? 'All Roles' : r === 'admin' ? 'Admins' : 'Students'}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Status filter */}
+                  <div className="flex items-center bg-stone-100 dark:bg-stone-950 p-1 rounded-lg border border-stone-200 dark:border-stone-800 text-xs">
+                    {(['all', 'active', 'suspended'] as const).map((s) => (
+                      <button
+                        key={s}
+                        onClick={() => {
+                          setUserStatusFilter(s);
+                          setCurrentPage(1);
+                        }}
+                        className={`px-2.5 py-1 rounded capitalize font-medium transition-colors cursor-pointer ${
+                          userStatusFilter === s
+                            ? 'bg-emerald-600 text-white shadow-xs'
+                            : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200'
+                        }`}
+                      >
+                        {s === 'all' ? 'All Status' : s}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Counter banner */}
+              <div className="flex items-center justify-between text-xs text-stone-500 dark:text-stone-400 border-t border-stone-200 dark:border-stone-800/80 pt-2.5">
+                <span>
+                  Showing <strong className="text-stone-900 dark:text-white font-mono">{filteredUsers.length}</strong> matching user accounts
+                </span>
+                <div className="flex items-center gap-3">
+                  <span className="text-[11px]">
+                    Sort by:
+                  </span>
+                  <select
+                    value={userSortBy}
+                    onChange={(e: any) => setUserSortBy(e.target.value)}
+                    className="bg-stone-50 dark:bg-stone-950 border border-stone-300 dark:border-stone-800 text-stone-700 dark:text-stone-300 text-xs rounded px-2 py-1 focus:outline-none"
+                  >
+                    <option value="date">Registration Date</option>
+                    <option value="name">Name</option>
+                    <option value="email">Email</option>
+                    <option value="tasks">Tasks Count</option>
+                    <option value="studyTime">Study Time</option>
+                  </select>
+                  <button
+                    onClick={() => setUserSortOrder((prev) => (prev === 'asc' ? 'desc' : 'asc'))}
+                    className="px-2 py-1 rounded bg-stone-100 dark:bg-stone-950 border border-stone-200 dark:border-stone-800 text-xs text-stone-700 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white cursor-pointer"
+                  >
+                    {userSortOrder === 'asc' ? 'Asc ↑' : 'Desc ↓'}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* USERS DATA TABLE */}
+            <div className="rounded-xl bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 overflow-hidden shadow-xs">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead>
+                    <tr className="bg-stone-50 dark:bg-stone-950/70 border-b border-stone-200 dark:border-stone-800 text-stone-500 dark:text-stone-400 font-medium uppercase text-[10px] tracking-wider">
+                      <th className="py-3 px-4">User</th>
+                      <th className="py-3 px-3">Role</th>
+                      <th className="py-3 px-3">Status</th>
+                      <th className="py-3 px-3">Tasks &amp; Habits</th>
+                      <th className="py-3 px-3">Study Time</th>
+                      <th className="py-3 px-3">Joined</th>
+                      <th className="py-3 px-4 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-stone-100 dark:divide-stone-800/80">
+                    {paginatedUsers.map((u) => {
+                      const isSelf = u.id === currentUser.userId || u.email.toLowerCase() === currentUser.email.toLowerCase();
+                      const focusHours = Math.floor((u.focusMinutesTotal || 0) / 60);
+                      const focusMins = (u.focusMinutesTotal || 0) % 60;
+                      const formattedTime = focusHours > 0 ? `${focusHours}h ${focusMins}m` : `${focusMins}m`;
+
+                      return (
+                        <tr key={u.id} className="hover:bg-stone-50/80 dark:hover:bg-stone-850/50 transition-colors">
+                          {/* User Name & Email */}
+                          <td className="py-3.5 px-4">
+                            <div className="flex items-center gap-3">
+                              <div className="w-8 h-8 rounded-full bg-stone-100 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 flex items-center justify-center font-bold text-xs text-stone-700 dark:text-stone-300 uppercase">
+                                {(u.name || u.email || 'U')[0]}
+                              </div>
+                              <div>
+                                <div className="font-semibold text-stone-900 dark:text-white flex items-center gap-1.5">
+                                  <span>{u.name || 'Student'}</span>
+                                  {isSelf && (
+                                    <span className="text-[10px] px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 font-medium">
+                                      YOU
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="text-stone-500 dark:text-stone-400 font-mono text-[11px] truncate max-w-[200px]">
+                                  {u.email}
+                                </div>
+                              </div>
+                            </div>
+                          </td>
+
+                          {/* Role */}
+                          <td className="py-3.5 px-3">
+                            <span
+                              className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider ${
+                                u.role === 'admin'
+                                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30'
+                                  : 'bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300 border border-stone-200 dark:border-stone-700'
+                              }`}
+                            >
+                              {u.role === 'admin' ? 'Administrator' : 'Student'}
+                            </span>
+                          </td>
+
+                          {/* Status */}
+                          <td className="py-3.5 px-3">
+                            <span
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium ${
+                                u.isDeactivated
+                                  ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30'
+                                  : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30'
+                              }`}
+                            >
+                              <span
+                                className={`w-1.5 h-1.5 rounded-full ${
+                                  u.isDeactivated ? 'bg-rose-500' : 'bg-emerald-500'
+                                }`}
+                              />
+                              {u.isDeactivated ? 'Suspended' : 'Active'}
+                            </span>
+                          </td>
+
+                          {/* Tasks & Habits */}
+                          <td className="py-3.5 px-3 font-mono text-stone-700 dark:text-stone-300">
+                            <div>{u.tasksCount ?? 0} tasks</div>
+                            <div className="text-[11px] text-stone-400 dark:text-stone-500">{u.habitsCount ?? 0} habits</div>
+                          </td>
+
+                          {/* Study Time */}
+                          <td className="py-3.5 px-3 font-mono text-emerald-600 dark:text-emerald-400">
+                            <div>{formattedTime}</div>
+                            {u.mockTestsCount !== undefined && u.mockTestsCount > 0 && (
+                              <div className="text-[10px] text-stone-400 dark:text-stone-500">{u.mockTestsCount} tests</div>
+                            )}
+                          </td>
+
+                          {/* Joined Date */}
+                          <td className="py-3.5 px-3 text-stone-500 dark:text-stone-400 text-[11px] font-mono">
+                            {new Date(u.createdAt).toLocaleDateString()}
+                          </td>
+
+                          {/* Action Buttons */}
+                          <td className="py-3.5 px-4 text-right">
+                            <div className="flex items-center justify-end gap-1.5">
+                              {/* 1. View Details Button */}
+                              <button
+                                onClick={() => handleOpenUserDetails(u)}
+                                className="p-1.5 rounded-md hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-400 hover:text-stone-900 dark:hover:text-white transition-colors cursor-pointer"
+                                title="View User Details"
+                              >
+                                <Eye className="w-4 h-4 text-sky-500 dark:text-sky-400" />
+                              </button>
+
+                              {/* 2. Promote / Demote Role Button */}
+                              <button
+                                onClick={() =>
+                                  handleChangeUserRole(u, u.role === 'admin' ? 'user' : 'admin')
+                                }
+                                disabled={isSelf && u.role === 'admin'}
+                                className={`p-1.5 rounded-md hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-400 hover:text-stone-900 dark:hover:text-white transition-colors cursor-pointer ${
+                                  isSelf && u.role === 'admin' ? 'opacity-30 cursor-not-allowed' : ''
+                                }`}
+                                title={u.role === 'admin' ? 'Demote to Student' : 'Promote to Administrator'}
+                              >
+                                <Shield className={`w-4 h-4 ${u.role === 'admin' ? 'text-amber-500 dark:text-amber-400' : 'text-stone-400'}`} />
+                              </button>
+
+                              {/* 3. Reset Password Button */}
+                              <button
+                                onClick={() => {
+                                  setResetPasswordModalUser(u);
+                                  setNewPasswordInput('');
+                                }}
+                                className="p-1.5 rounded-md hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-400 hover:text-amber-600 dark:hover:text-amber-400 transition-colors cursor-pointer"
+                                title="Reset User Password"
+                              >
+                                <KeyRound className="w-4 h-4 text-amber-500 dark:text-amber-400" />
+                              </button>
+
+                              {/* 4. Suspend / Activate Button */}
+                              <button
+                                onClick={() => handleToggleUserSuspension(u)}
+                                disabled={isSelf}
+                                className={`p-1.5 rounded-md hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-400 hover:text-stone-900 dark:hover:text-white transition-colors cursor-pointer ${
+                                  isSelf ? 'opacity-30 cursor-not-allowed' : ''
+                                }`}
+                                title={u.isDeactivated ? 'Activate User' : 'Suspend User'}
+                              >
+                                {u.isDeactivated ? (
+                                  <UserCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                                ) : (
+                                  <UserX className="w-4 h-4 text-stone-400 hover:text-amber-500" />
+                                )}
+                              </button>
+
+                              {/* 5. Permanently Delete User Button (Highest Priority) */}
+                              <button
+                                onClick={() => handleOpenDeleteModal(u)}
+                                disabled={isSelf}
+                                className={`p-1.5 rounded-md hover:bg-rose-50 dark:hover:bg-rose-950/40 text-stone-400 hover:text-rose-600 dark:hover:text-rose-400 border border-transparent hover:border-rose-300 dark:hover:border-rose-500/30 transition-all cursor-pointer ${
+                                  isSelf ? 'opacity-30 cursor-not-allowed' : ''
+                                }`}
+                                title={isSelf ? 'Cannot delete yourself' : 'Permanently Delete User & All Data'}
+                              >
+                                <Trash2 className="w-4 h-4 text-rose-500 dark:text-rose-400" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+
+                    {paginatedUsers.length === 0 && (
+                      <tr>
+                        <td colSpan={7} className="py-8 text-center text-stone-500 text-xs">
+                          No users matched your filter criteria.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* PAGINATION CONTROLS */}
+              {totalPages > 1 && (
+                <div className="p-3 border-t border-stone-200 dark:border-stone-800 flex items-center justify-between text-xs text-stone-500 dark:text-stone-400">
+                  <div>
+                    Page <strong className="text-stone-900 dark:text-white font-mono">{currentPage}</strong> of <strong className="text-stone-900 dark:text-white font-mono">{totalPages}</strong>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <button
+                      onClick={() => setCurrentPage(1)}
+                      disabled={currentPage === 1}
+                      className="p-1 rounded bg-stone-100 dark:bg-stone-950 hover:bg-stone-200 dark:hover:bg-stone-800 text-stone-700 dark:text-stone-300 disabled:opacity-30 cursor-pointer"
+                      title="First Page"
+                    >
+                      <ChevronsLeft className="w-4 h-4" />
+                    </button>
+                    <button
+                      onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                      disabled={currentPage === 1}
+                      className="p-1 rounded bg-stone-100 dark:bg-stone-950 hover:bg-stone-200 dark:hover:bg-stone-800 text-stone-700 dark:text-stone-300 disabled:opacity-30 cursor-pointer"
+                      title="Previous Page"
+                    >
+                      <ChevronLeft className="w-4 h-4" />
+                    </button>
+
+                    <span className="px-2 font-mono text-stone-700 dark:text-stone-300">
+                      {currentPage}
+                    </span>
+
+                    <button
+                      onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                      disabled={currentPage === totalPages}
+                      className="p-1 rounded bg-stone-100 dark:bg-stone-950 hover:bg-stone-200 dark:hover:bg-stone-800 text-stone-700 dark:text-stone-300 disabled:opacity-30 cursor-pointer"
+                      title="Next Page"
+                    >
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                    <button
+                      onClick={() => setCurrentPage(totalPages)}
+                      disabled={currentPage === totalPages}
+                      className="p-1 rounded bg-stone-100 dark:bg-stone-950 hover:bg-stone-200 dark:hover:bg-stone-800 text-stone-700 dark:text-stone-300 disabled:opacity-30 cursor-pointer"
+                      title="Last Page"
+                    >
+                      <ChevronsRight className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* ========================================================
+            TAB 5: GLOBAL ANNOUNCEMENTS
+           ======================================================== */}
+        {activeTab === 'announcements' && (
+          <div className="space-y-6">
+            {/* Create Announcement Form */}
+            <form onSubmit={handleCreateAnnouncement} className="p-5 rounded-xl bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 shadow-xs space-y-4">
+              <div className="flex items-center gap-2 mb-1">
+                <Bell className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+                <h3 className="text-base font-semibold text-stone-900 dark:text-white">Broadcast New Platform Announcement</h3>
+              </div>
+              <p className="text-xs text-stone-500 dark:text-stone-400">
+                Post notifications, examination alerts, or motivational messages visible on all student dashboards.
+              </p>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="md:col-span-2">
+                  <label className="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1">Title</label>
+                  <input
+                    type="text"
+                    value={newAnnTitle}
+                    onChange={(e) => setNewAnnTitle(e.target.value)}
+                    placeholder="e.g. SSC CGL 2026 Notification Released"
+                    className="w-full px-3 py-2 rounded-lg bg-stone-50 dark:bg-stone-950 border border-stone-300 dark:border-stone-800 text-xs text-stone-900 dark:text-white placeholder-stone-400 focus:outline-none focus:border-emerald-500"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1">Alert Type</label>
+                  <select
+                    value={newAnnType}
+                    onChange={(e: any) => setNewAnnType(e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg bg-stone-50 dark:bg-stone-950 border border-stone-300 dark:border-stone-800 text-xs text-stone-700 dark:text-stone-300 focus:outline-none focus:border-emerald-500"
+                  >
+                    <option value="info">Info (Blue)</option>
+                    <option value="warning">Warning (Amber)</option>
+                    <option value="alert">Alert / Urgent (Rose)</option>
+                    <option value="success">Success / Milestone (Emerald)</option>
+                  </select>
+                </div>
+
+                <div className="md:col-span-3">
+                  <label className="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1">Message Content</label>
+                  <textarea
+                    value={newAnnMessage}
+                    onChange={(e) => setNewAnnMessage(e.target.value)}
+                    rows={3}
+                    placeholder="Provide details, syllabus updates, or instructions..."
+                    className="w-full px-3 py-2 rounded-lg bg-stone-50 dark:bg-stone-950 border border-stone-300 dark:border-stone-800 text-xs text-stone-900 dark:text-white placeholder-stone-400 focus:outline-none focus:border-emerald-500 resize-none"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between pt-2">
+                <label className="flex items-center gap-2 cursor-pointer text-xs text-stone-700 dark:text-stone-300">
+                  <input
+                    type="checkbox"
+                    checked={newAnnPinned}
+                    onChange={(e) => setNewAnnPinned(e.target.checked)}
+                    className="rounded bg-stone-100 dark:bg-stone-950 border-stone-300 dark:border-stone-800 text-emerald-600 focus:ring-emerald-500"
+                  />
+                  <span>Pin prominently to the top of student dashboards</span>
+                </label>
+
+                <button
+                  type="submit"
+                  className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold shadow-sm flex items-center gap-1.5 transition-all cursor-pointer"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>Publish Broadcast</span>
+                </button>
+              </div>
+            </form>
+
+            {/* Existing Announcements List */}
+            <div className="space-y-3">
+              <h4 className="text-sm font-semibold text-stone-900 dark:text-white">Active Announcements ({announcements.length})</h4>
+              {announcements.map((ann) => (
+                <div
+                  key={ann.id}
+                  className="p-4 rounded-xl bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 shadow-xs flex items-start justify-between gap-4"
+                >
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`text-[10px] font-mono px-2 py-0.5 rounded font-semibold uppercase ${
+                          ann.type === 'alert'
+                            ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30'
+                            : ann.type === 'warning'
+                            ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30'
+                            : ann.type === 'success'
+                            ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30'
+                            : 'bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-500/30'
+                        }`}
+                      >
+                        {ann.type}
+                      </span>
+                      {ann.pinned && (
+                        <span className="flex items-center gap-1 text-[10px] font-medium text-amber-700 dark:text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded">
+                          <Pin className="w-3 h-3" /> Pinned
+                        </span>
+                      )}
+                      <h5 className="text-sm font-semibold text-stone-900 dark:text-white">{ann.title}</h5>
+                    </div>
+                    <p className="text-xs text-stone-700 dark:text-stone-300">{ann.message}</p>
+                    <div className="text-[11px] text-stone-500 dark:text-stone-400 font-mono">
+                      Posted {new Date(ann.createdAt).toLocaleDateString()} by {ann.authorName || 'Admin'}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      onClick={() => handleToggleAnnouncementPin(ann)}
+                      className={`p-1.5 rounded-lg border text-xs transition-colors cursor-pointer ${
+                        ann.pinned
+                          ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-500/30'
+                          : 'bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 text-stone-500 dark:text-stone-400 border-stone-200 dark:border-stone-700 hover:text-stone-900 dark:hover:text-white'
+                      }`}
+                      title={ann.pinned ? 'Unpin' : 'Pin to top'}
+                    >
+                      <Pin className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      onClick={() => handleDeleteAnnouncement(ann.id)}
+                      className="p-1.5 rounded-lg bg-stone-100 hover:bg-rose-50 dark:bg-stone-800 dark:hover:bg-rose-900/40 text-stone-500 hover:text-rose-600 dark:text-stone-400 dark:hover:text-rose-400 border border-stone-200 dark:border-stone-700 hover:border-rose-300 dark:hover:border-rose-500/30 transition-colors cursor-pointer"
+                      title="Delete announcement"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+
+              {announcements.length === 0 && (
+                <div className="p-8 text-center text-xs text-stone-500 bg-white dark:bg-stone-900 rounded-xl border border-stone-200/80 dark:border-stone-800">
+                  No announcements published yet.
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* ========================================================
+            TAB 6: CURRICULUM MANAGEMENT
+           ======================================================== */}
+        {activeTab === 'curriculum' && (
+          <div className="space-y-6">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-semibold text-stone-900 dark:text-white flex items-center gap-2">
+                  <BookOpen className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+                  Curriculum &amp; Study Blueprints
+                </h3>
+                <p className="text-xs text-stone-500 dark:text-stone-400">Pre-built schedules for SSC CGL, Technical, and GATE exams</p>
+              </div>
+
+              <button
+                onClick={() => setIsAddingTemplate(!isAddingTemplate)}
+                className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>{isAddingTemplate ? 'Cancel' : 'Add Curriculum'}</span>
+              </button>
+            </div>
+
+            {isAddingTemplate && (
+              <form onSubmit={handleCreateTemplate} className="p-5 rounded-xl bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 shadow-xs space-y-4">
+                <h4 className="text-sm font-semibold text-stone-900 dark:text-white">Create New Curriculum Blueprint</h4>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1">Title</label>
                     <input
                       type="text"
-                      placeholder="Search email or name..."
-                      value={userSearchQuery}
-                      onChange={(e) => setUserSearchQuery(e.target.value)}
-                      className="w-full pl-9 pr-3 py-1.5 rounded-xl bg-stone-900 border border-stone-800 text-xs text-stone-100 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                      value={newTplTitle}
+                      onChange={(e) => setNewTplTitle(e.target.value)}
+                      placeholder="e.g. UPSC Prelims 60-Day Foundation"
+                      className="w-full px-3 py-2 rounded-lg bg-stone-50 dark:bg-stone-950 border border-stone-300 dark:border-stone-800 text-xs text-stone-900 dark:text-white placeholder-stone-400 focus:outline-none focus:border-emerald-500"
+                      required
                     />
                   </div>
-                  <select
-                    value={userRoleFilter}
-                    onChange={(e: any) => setUserRoleFilter(e.target.value)}
-                    className="px-3 py-1.5 rounded-xl bg-stone-900 border border-stone-800 text-xs text-stone-300 focus:outline-none"
+                  <div>
+                    <label className="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1">Target Daily Study Hours</label>
+                    <input
+                      type="number"
+                      min="1"
+                      max="16"
+                      value={newTplHours}
+                      onChange={(e) => setNewTplHours(parseInt(e.target.value, 10) || 4)}
+                      className="w-full px-3 py-2 rounded-lg bg-stone-50 dark:bg-stone-950 border border-stone-300 dark:border-stone-800 text-xs text-stone-900 dark:text-white focus:outline-none focus:border-emerald-500 font-mono"
+                    />
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1">Description</label>
+                    <textarea
+                      value={newTplDescription}
+                      onChange={(e) => setNewTplDescription(e.target.value)}
+                      rows={2}
+                      placeholder="Explain curriculum objectives and pacing..."
+                      className="w-full px-3 py-2 rounded-lg bg-stone-50 dark:bg-stone-950 border border-stone-300 dark:border-stone-800 text-xs text-stone-900 dark:text-white placeholder-stone-400 focus:outline-none focus:border-emerald-500 resize-none"
+                      required
+                    />
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1">Tags (comma separated)</label>
+                    <input
+                      type="text"
+                      value={newTplTags}
+                      onChange={(e) => setNewTplTags(e.target.value)}
+                      placeholder="SSC CGL, High Intensity, Quant Drills"
+                      className="w-full px-3 py-2 rounded-lg bg-stone-50 dark:bg-stone-950 border border-stone-300 dark:border-stone-800 text-xs text-stone-900 dark:text-white placeholder-stone-400 focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex justify-end pt-2">
+                  <button
+                    type="submit"
+                    className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold shadow-sm transition-all cursor-pointer"
                   >
-                    <option value="all">All Roles</option>
-                    <option value="admin">Admins Only</option>
-                    <option value="user">Students Only</option>
+                    Save Blueprint
+                  </button>
+                </div>
+              </form>
+            )}
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {templates.map((tpl) => (
+                <div key={tpl.id} className="p-5 rounded-xl bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 shadow-xs flex flex-col justify-between">
+                  <div>
+                    <div className="flex items-start justify-between gap-3">
+                      <h4 className="text-sm font-semibold text-stone-900 dark:text-white">{tpl.title}</h4>
+                      <span className="text-xs font-mono font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded">
+                        {tpl.targetDailyHours}h / day
+                      </span>
+                    </div>
+                    <p className="text-xs text-stone-700 dark:text-stone-300 mt-2 leading-relaxed">{tpl.description}</p>
+
+                    <div className="flex flex-wrap gap-1.5 mt-3">
+                      {tpl.tags.map((tag, i) => (
+                        <span key={i} className="text-[10px] font-medium bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300 px-2 py-0.5 rounded-full">
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="mt-4 pt-3 border-t border-stone-100 dark:border-stone-800 flex justify-end">
+                    <button
+                      onClick={() => handleDeleteTemplate(tpl.id)}
+                      className="p-1.5 rounded-md hover:bg-rose-50 dark:hover:bg-rose-950/40 text-stone-400 hover:text-rose-600 dark:text-stone-500 dark:hover:text-rose-400 transition-colors cursor-pointer"
+                      title="Delete Template"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* ========================================================
+            TAB 7: SYSTEM SETTINGS
+           ======================================================== */}
+        {activeTab === 'settings' && (
+          <div className="space-y-6">
+            <div className="p-5 rounded-xl bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 shadow-xs">
+              <h3 className="text-base font-semibold text-stone-900 dark:text-white flex items-center gap-2 mb-1">
+                <Settings className="w-5 h-5 text-emerald-500 dark:text-emerald-400" />
+                System Settings &amp; Platform Health
+              </h3>
+              <p className="text-xs text-stone-500 dark:text-stone-400">Database architecture, process runtime, and security parameters</p>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-5">
+                <div className="p-4 rounded-lg bg-stone-50 dark:bg-stone-950 border border-stone-200 dark:border-stone-850">
+                  <span className="text-xs text-stone-500 dark:text-stone-400 font-medium">Database Connection</span>
+                  <div className="text-sm font-semibold text-stone-900 dark:text-white flex items-center gap-2 mt-1">
+                    <Database className="w-4 h-4 text-emerald-500 dark:text-emerald-400" />
+                    <span>{metrics?.databaseStatus?.provider || 'MongoDB Atlas'}</span>
+                    <span className="text-xs px-2 py-0.5 rounded bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 font-mono">
+                      ONLINE
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-stone-500 mt-1">Multi-user persistent collections and atomic session indexing active.</p>
+                </div>
+
+                <div className="p-4 rounded-lg bg-stone-50 dark:bg-stone-950 border border-stone-200 dark:border-stone-850">
+                  <span className="text-xs text-stone-500 dark:text-stone-400 font-medium">Server Node.js Uptime</span>
+                  <div className="text-sm font-semibold text-stone-900 dark:text-white flex items-center gap-2 mt-1">
+                    <Clock className="w-4 h-4 text-teal-500 dark:text-teal-400" />
+                    <span className="font-mono">{metrics?.uptimeSeconds ? `${Math.floor(metrics.uptimeSeconds / 60)} minutes` : 'Active'}</span>
+                  </div>
+                  <p className="text-[11px] text-stone-500 mt-1">Process PID running on Node 22 (x86_64 Linux container).</p>
+                </div>
+
+                <div className="p-4 rounded-lg bg-stone-50 dark:bg-stone-950 border border-stone-200 dark:border-stone-850">
+                  <span className="text-xs text-stone-500 dark:text-stone-400 font-medium">Platform Timezone</span>
+                  <div className="text-sm font-semibold text-stone-900 dark:text-white flex items-center gap-2 mt-1">
+                    <Calendar className="w-4 h-4 text-amber-500 dark:text-amber-400" />
+                    <span>Asia/Kolkata (IST UTC+05:30)</span>
+                  </div>
+                  <p className="text-[11px] text-stone-500 mt-1">Authoritative midnight rollover synchronized with civil service schedules.</p>
+                </div>
+
+                <div className="p-4 rounded-lg bg-stone-50 dark:bg-stone-950 border border-stone-200 dark:border-stone-850">
+                  <span className="text-xs text-stone-500 dark:text-stone-400 font-medium">Active Administrator Session</span>
+                  <div className="text-sm font-semibold text-stone-900 dark:text-white flex items-center gap-2 mt-1">
+                    <ShieldCheck className="w-4 h-4 text-emerald-500 dark:text-emerald-400" />
+                    <span className="font-mono truncate">{currentUser.email}</span>
+                  </div>
+                  <p className="text-[11px] text-stone-500 mt-1">Role: MASTER ADMINISTRATOR. Authenticated via signed JWT.</p>
+                </div>
+              </div>
+            </div>
+
+            {/* Student Feedback & Smart Suggestions Review */}
+            <div className="p-5 rounded-xl bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 shadow-xs">
+              <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-amber-500 dark:text-amber-400" />
+                  <h4 className="text-sm font-semibold text-stone-900 dark:text-white">Smart Suggestions &amp; Feedback Review</h4>
+                </div>
+                <span className="text-xs text-stone-500 dark:text-stone-400">{studentSuggestions.length} submissions</span>
+              </div>
+
+              <div className="space-y-3">
+                {studentSuggestions.map((sug) => (
+                  <div key={sug.id} className="p-3.5 rounded-lg bg-stone-50 dark:bg-stone-950 border border-stone-200 dark:border-stone-850 space-y-2">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <span className="text-xs font-semibold text-stone-900 dark:text-white">{sug.title}</span>
+                        <p className="text-xs text-stone-700 dark:text-stone-300 mt-0.5">{sug.description}</p>
+                        <div className="text-[11px] text-stone-500 mt-1">
+                          By: {sug.userName || 'Student'} ({sug.userEmail || 'N/A'}) • {sug.upvotes} upvotes
+                        </div>
+                      </div>
+                      <span className="text-[10px] font-mono px-2 py-0.5 rounded font-semibold uppercase bg-stone-200 dark:bg-stone-800 text-stone-700 dark:text-stone-300">
+                        {sug.status}
+                      </span>
+                    </div>
+
+                    {sug.adminResponse && (
+                      <div className="p-2 rounded bg-emerald-50 dark:bg-stone-900 border border-emerald-200 dark:border-stone-800 text-xs text-emerald-800 dark:text-emerald-300">
+                        <strong>Admin Reply:</strong> {sug.adminResponse}
+                      </div>
+                    )}
+                  </div>
+                ))}
+
+                {studentSuggestions.length === 0 && (
+                  <div className="text-center text-xs text-stone-500 py-4">No student suggestions submitted yet.</div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ========================================================
+            TAB 8: AUDIT LOGS
+           ======================================================== */}
+        {activeTab === 'audit' && (
+          <div className="space-y-5">
+            <div className="p-4 rounded-xl bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 shadow-xs space-y-3">
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+                <div className="relative flex-1">
+                  <Search className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={auditSearchQuery}
+                    onChange={(e) => setAuditSearchQuery(e.target.value)}
+                    placeholder="Search logs by action, admin email, details, or target user..."
+                    className="w-full pl-9 pr-4 py-2 rounded-lg bg-stone-50 dark:bg-stone-950 border border-stone-300 dark:border-stone-800 text-xs text-stone-900 dark:text-white placeholder-stone-400 dark:placeholder-stone-500 focus:outline-none focus:border-emerald-500"
+                  />
+                  {auditSearchQuery && (
+                    <button
+                      onClick={() => setAuditSearchQuery('')}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-600 dark:hover:text-stone-300"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-stone-500 dark:text-stone-400 whitespace-nowrap">Filter Action:</span>
+                  <select
+                    value={auditActionFilter}
+                    onChange={(e) => setAuditActionFilter(e.target.value)}
+                    className="bg-stone-50 dark:bg-stone-950 border border-stone-300 dark:border-stone-800 text-stone-700 dark:text-stone-300 text-xs rounded px-2.5 py-1.5 focus:outline-none"
+                  >
+                    <option value="all">All Actions</option>
+                    {uniqueAuditActions.map((act) => (
+                      <option key={act} value={act}>
+                        {act}
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>
 
-              {/* Users Table */}
-              <div className="overflow-x-auto rounded-xl border border-stone-800">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-stone-900/80 text-stone-400 font-semibold uppercase tracking-wider border-b border-stone-800 text-[10px]">
-                    <tr>
-                      <th className="py-3 px-4">User</th>
-                      <th className="py-3 px-4">Role</th>
-                      <th className="py-3 px-4">Activity</th>
-                      <th className="py-3 px-4">Status</th>
-                      <th className="py-3 px-4 text-right">Actions</th>
+              <div className="text-xs text-stone-500 dark:text-stone-400 border-t border-stone-100 dark:border-stone-800/80 pt-2 flex items-center justify-between">
+                <span>
+                  Showing <strong className="text-stone-900 dark:text-white font-mono">{filteredAuditLogs.length}</strong> recorded administrative audit entries
+                </span>
+                <span className="text-[11px] text-stone-400 dark:text-stone-500">
+                  Audit records are preserved permanently across user deletions
+                </span>
+              </div>
+            </div>
+
+            <div className="rounded-xl bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 overflow-hidden shadow-xs">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead>
+                    <tr className="bg-stone-50 dark:bg-stone-950/70 border-b border-stone-200 dark:border-stone-800 text-stone-500 dark:text-stone-400 font-medium uppercase text-[10px] tracking-wider">
+                      <th className="py-3 px-4">Timestamp</th>
+                      <th className="py-3 px-3">Administrator</th>
+                      <th className="py-3 px-3">Action</th>
+                      <th className="py-3 px-3">Target User</th>
+                      <th className="py-3 px-4">Details &amp; Purged Records</th>
+                      <th className="py-3 px-3 text-right">Status</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-stone-800/60 font-mono">
-                    {filteredUsers.length === 0 ? (
-                      <tr>
-                        <td colSpan={5} className="py-8 text-center text-stone-500 font-sans">
-                          No users matched your query.
+                  <tbody className="divide-y divide-stone-100 dark:divide-stone-800/80 font-mono">
+                    {filteredAuditLogs.map((log) => (
+                      <tr key={log.id} className="hover:bg-stone-50/80 dark:hover:bg-stone-850/50 transition-colors">
+                        <td className="py-3 px-4 text-stone-600 dark:text-stone-400 whitespace-nowrap text-[11px]">
+                          {new Date(log.timestamp).toLocaleString()}
+                        </td>
+                        <td className="py-3 px-3 text-stone-700 dark:text-stone-300 text-[11px]">
+                          {log.adminEmail}
+                        </td>
+                        <td className="py-3 px-3">
+                          <span
+                            className={`px-2 py-0.5 rounded text-[10px] font-semibold tracking-wide ${
+                              log.action.includes('DELETE')
+                                ? 'bg-rose-500/10 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-500/30'
+                                : log.action.includes('ROLE')
+                                ? 'bg-indigo-500/10 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30'
+                                : log.action.includes('PASSWORD')
+                                ? 'bg-amber-500/10 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30'
+                                : 'bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30'
+                            }`}
+                          >
+                            {log.action}
+                          </span>
+                        </td>
+                        <td className="py-3 px-3 text-stone-700 dark:text-stone-300 text-[11px]">
+                          {log.targetUserEmail || log.targetUserId || '—'}
+                        </td>
+                        <td className="py-3 px-4 font-sans text-stone-800 dark:text-stone-300 text-xs max-w-md">
+                          <div>{log.details}</div>
+                          {log.metadata?.deletedCounts && (
+                            <div className="mt-1 text-[11px] text-stone-500 dark:text-stone-400 font-mono flex flex-wrap gap-2">
+                              <span>Purged Tasks: {log.metadata.deletedCounts.tasks}</span>
+                              <span>Habits: {log.metadata.deletedCounts.habits}</span>
+                              <span>Focus: {log.metadata.deletedCounts.focusSessions}</span>
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-3 px-3 text-right">
+                          <span
+                            className={`px-2 py-0.5 rounded text-[10px] font-semibold ${
+                              log.status === 'FAILED'
+                                ? 'bg-rose-500/10 dark:bg-rose-500/20 text-rose-600 dark:text-rose-400'
+                                : 'bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400'
+                            }`}
+                          >
+                            {log.status || 'SUCCESS'}
+                          </span>
                         </td>
                       </tr>
-                    ) : (
-                      filteredUsers.map((u) => {
-                        const isSelf = u.id === currentUser.userId || u.email === currentUser.email;
-                        return (
-                          <tr key={u.id} className="hover:bg-stone-900/40 transition-colors font-sans">
-                            <td className="py-3 px-4">
-                              <div className="font-bold text-stone-200">{u.name || 'User'}</div>
-                              <div className="text-xs text-stone-400 font-mono">{u.email}</div>
-                              <div className="text-[10px] text-stone-500">ID: {u.id}</div>
-                            </td>
+                    ))}
 
-                            <td className="py-3 px-4">
-                              <span
-                                className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold ${
-                                  u.role === 'admin'
-                                    ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
-                                    : 'bg-emerald-500/10 text-emerald-300 border border-emerald-500/20'
-                                }`}
-                              >
-                                {u.role === 'admin' ? '👑 Master Admin' : '🎓 Student'}
-                              </span>
-                            </td>
-
-                            <td className="py-3 px-4 text-xs text-stone-400">
-                              <div>{u.tasksCount || 0} tasks • {u.habitsCount || 0} habits</div>
-                              <div className="text-[11px] text-stone-500">
-                                {u.focusMinutesTotal || 0}m focus logged
-                              </div>
-                            </td>
-
-                            <td className="py-3 px-4">
-                              {u.isDeactivated ? (
-                                <span className="inline-flex items-center gap-1 text-xs text-rose-400 font-semibold">
-                                  <UserX className="w-3.5 h-3.5" /> Suspended
-                                </span>
-                              ) : (
-                                <span className="inline-flex items-center gap-1 text-xs text-emerald-400 font-semibold">
-                                  <UserCheck className="w-3.5 h-3.5" /> Active
-                                </span>
-                              )}
-                            </td>
-
-                            <td className="py-3 px-4 text-right">
-                              <div className="flex items-center justify-end space-x-1.5">
-                                {/* Role toggle */}
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    handleChangeUserRole(u.id, u.role === 'admin' ? 'user' : 'admin')
-                                  }
-                                  disabled={isSelf}
-                                  title={
-                                    isSelf
-                                      ? 'You cannot demote yourself'
-                                      : u.role === 'admin'
-                                      ? 'Demote to Student'
-                                      : 'Promote to Master Admin'
-                                  }
-                                  className={`p-1.5 rounded-lg border text-xs transition-colors cursor-pointer ${
-                                    isSelf
-                                      ? 'opacity-40 cursor-not-allowed border-stone-800 text-stone-600'
-                                      : u.role === 'admin'
-                                      ? 'bg-stone-800 hover:bg-stone-700 text-amber-300 border-stone-700'
-                                      : 'bg-stone-800 hover:bg-stone-700 text-stone-300 border-stone-700'
-                                  }`}
-                                >
-                                  {u.role === 'admin' ? 'Demote' : 'Make Admin'}
-                                </button>
-
-                                {/* Direct Password Reset */}
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setResetPasswordModalUser(u);
-                                    setNewPasswordInput('');
-                                  }}
-                                  title="Reset User Password Directly"
-                                  className="p-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-300 border border-stone-700 transition-colors cursor-pointer"
-                                >
-                                  <KeyRound className="w-3.5 h-3.5" />
-                                </button>
-
-                                {/* Suspend / Reactivate */}
-                                <button
-                                  type="button"
-                                  onClick={() => handleToggleUserSuspension(u.id, Boolean(u.isDeactivated))}
-                                  disabled={isSelf}
-                                  title={u.isDeactivated ? 'Reactivate Account' : 'Suspend Account'}
-                                  className={`p-1.5 rounded-lg border text-xs transition-colors cursor-pointer ${
-                                    isSelf
-                                      ? 'opacity-40 cursor-not-allowed border-stone-800 text-stone-600'
-                                      : u.isDeactivated
-                                      ? 'bg-emerald-950/60 hover:bg-emerald-900/60 text-emerald-300 border-emerald-800'
-                                      : 'bg-amber-950/60 hover:bg-amber-900/60 text-amber-300 border-amber-800'
-                                  }`}
-                                >
-                                  {u.isDeactivated ? <UserCheck className="w-3.5 h-3.5" /> : <UserX className="w-3.5 h-3.5" />}
-                                </button>
-
-                                {/* Delete User */}
-                                <button
-                                  type="button"
-                                  onClick={() => handleDeleteUser(u)}
-                                  disabled={isSelf}
-                                  title="Permanently Delete User"
-                                  className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
-                                    isSelf
-                                      ? 'opacity-40 cursor-not-allowed border-stone-800 text-stone-600'
-                                      : 'bg-rose-950/60 hover:bg-rose-900/60 text-rose-300 border-rose-800'
-                                  }`}
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })
+                    {filteredAuditLogs.length === 0 && (
+                      <tr>
+                        <td colSpan={6} className="py-8 text-center text-stone-400 dark:text-stone-500 text-xs">
+                          No audit logs match your query.
+                        </td>
+                      </tr>
                     )}
                   </tbody>
                 </table>
@@ -1619,444 +2334,435 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
           </div>
         )}
 
-        {/* TAB 3: GLOBAL BROADCAST ANNOUNCEMENTS */}
-        {activeTab === 'announcements' && (
-          <div className="space-y-6 animate-in fade-in duration-200">
-            {/* Create Announcement Form */}
-            <form onSubmit={handleCreateAnnouncement} className="bg-stone-950 border border-stone-800 rounded-2xl p-5 shadow-sm space-y-4">
-              <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                <Bell className="w-4 h-4 text-amber-400" />
-                Dispatch Global Announcement
-              </h3>
-              <p className="text-xs text-stone-400">
-                Broadcast messages directly to all students. Pinned announcements appear in an alert banner at the top of every student's dashboard.
+        {/* ========================================================
+            TAB 9: SMART SUGGESTIONS & FEEDBACK
+           ======================================================== */}
+        {activeTab === 'suggestions' && (
+          <div className="space-y-6">
+            <div className="p-5 rounded-xl bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 shadow-xs">
+              <div className="flex items-center gap-2 mb-1">
+                <Sparkles className="w-5 h-5 text-amber-500 dark:text-amber-400" />
+                <h3 className="text-base font-semibold text-stone-900 dark:text-white">Smart Suggestions &amp; Feedback</h3>
+              </div>
+              <p className="text-xs text-stone-500 dark:text-stone-400">
+                AI and heuristic recommendations to optimize student study flow and exam readiness.
               </p>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-stone-300 mb-1">
-                    Announcement Title
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. SSC CGL 2026 Notification Out • Update Your Study Schedule"
-                    value={newAnnTitle}
-                    onChange={(e) => setNewAnnTitle(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-stone-900 border border-stone-800 text-xs text-stone-100 focus:outline-none focus:ring-1 focus:ring-emerald-500"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-stone-300 mb-1">
-                    Category Type
-                  </label>
-                  <select
-                    value={newAnnType}
-                    onChange={(e: any) => setNewAnnType(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-stone-900 border border-stone-800 text-xs text-stone-300 focus:outline-none"
-                  >
-                    <option value="info">Information (Blue/Neutral)</option>
-                    <option value="warning">Important Alert (Amber)</option>
-                    <option value="alert">Critical Notice (Red)</option>
-                    <option value="success">Feature Release (Green)</option>
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-stone-300 mb-1">
-                  Message Content
-                </label>
-                <textarea
-                  rows={2}
-                  required
-                  placeholder="Detail text to guide students on actions, syllabus changes, or scheduled maintenance..."
-                  value={newAnnMessage}
-                  onChange={(e) => setNewAnnMessage(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-stone-900 border border-stone-800 text-xs text-stone-100 focus:outline-none focus:ring-1 focus:ring-emerald-500"
-                />
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                <label className="flex items-center space-x-2 text-xs text-stone-300 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={newAnnPinned}
-                    onChange={(e) => setNewAnnPinned(e.target.checked)}
-                    className="rounded bg-stone-900 border-stone-700 text-emerald-500"
-                  />
-                  <span>Pin to top of student workspace as primary alert banner</span>
-                </label>
-
-                <button
-                  type="submit"
-                  className="flex items-center space-x-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-stone-950 shadow-md transition-colors cursor-pointer"
-                >
-                  <Send className="w-3.5 h-3.5" />
-                  <span>Publish to Platform</span>
-                </button>
-              </div>
-            </form>
-
-            {/* Active Announcements List */}
-            <div className="bg-stone-950 border border-stone-800 rounded-2xl p-5 shadow-sm space-y-3">
-              <h3 className="text-sm font-bold text-white flex items-center justify-between">
-                <span>Active Broadcasts ({announcements.length})</span>
-              </h3>
-
-              {announcements.length === 0 ? (
-                <p className="text-xs text-stone-500 py-4 text-center">
-                  No announcements currently broadcasted.
-                </p>
-              ) : (
-                <div className="space-y-2.5">
-                  {announcements.map((ann) => (
-                    <div
-                      key={ann.id}
-                      className={`p-3.5 rounded-xl border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 transition-colors ${
-                        ann.pinned
-                          ? 'bg-amber-950/20 border-amber-800/60'
-                          : 'bg-stone-900/60 border-stone-800'
-                      }`}
-                    >
-                      <div className="space-y-1 min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
-                              ann.type === 'alert'
-                                ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30'
-                                : ann.type === 'warning'
-                                ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
-                                : ann.type === 'success'
-                                ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
-                                : 'bg-blue-500/20 text-blue-300 border border-blue-500/30'
-                            }`}
-                          >
-                            {ann.type}
-                          </span>
-                          <span className="text-xs font-bold text-stone-100">{ann.title}</span>
-                          {ann.pinned && (
-                            <span className="text-[10px] text-amber-400 font-semibold flex items-center gap-0.5">
-                              <Pin className="w-3 h-3 fill-amber-400" /> Pinned
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-xs text-stone-300">{ann.message}</p>
-                        <div className="text-[10px] text-stone-500">
-                          Published by {ann.authorName || 'Master Admin'} • {new Date(ann.createdAt).toLocaleString()}
-                        </div>
-                      </div>
-
-                      <div className="flex items-center space-x-2 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => handleToggleAnnouncementPin(ann)}
-                          title={ann.pinned ? 'Unpin' : 'Pin to Top'}
-                          className={`p-1.5 rounded-lg border text-xs cursor-pointer ${
-                            ann.pinned
-                              ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
-                              : 'bg-stone-800 text-stone-400 border-stone-700 hover:text-stone-200'
-                          }`}
-                        >
-                          <Pin className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteAnnouncement(ann.id)}
-                          title="Delete Announcement"
-                          className="p-1.5 rounded-lg bg-rose-950/40 hover:bg-rose-900/50 text-rose-300 border border-rose-800/60 cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* TAB 4: CURATED CURRICULUM FLOW & STUDY TEMPLATES */}
-        {activeTab === 'templates' && (
-          <div className="space-y-6 animate-in fade-in duration-200">
-            <div className="bg-stone-950 border border-stone-800 rounded-2xl p-5 shadow-sm space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                    <BookOpen className="w-4 h-4 text-emerald-400" />
-                    Curated Curriculum Templates Flow
-                  </h3>
-                  <p className="text-xs text-stone-400 mt-0.5">
-                    Pre-configured curriculum packs that students can load directly into their habit streaks and study schedule.
-                  </p>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setIsAddingTemplate(!isAddingTemplate)}
-                  className="flex items-center space-x-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>{isAddingTemplate ? 'Cancel' : 'Create Template'}</span>
-                </button>
-              </div>
-
-              {/* Add Template Form */}
-              {isAddingTemplate && (
-                <form
-                  onSubmit={async (e) => {
-                    e.preventDefault();
-                    if (!newTplTitle.trim() || !newTplDescription.trim()) return;
-                    try {
-                      const res = await authenticatedFetch('/api/admin/templates', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                          title: newTplTitle.trim(),
-                          description: newTplDescription.trim(),
-                          targetDailyHours: newTplHours,
-                          tags: newTplTags.split(',').map((t) => t.trim()).filter(Boolean),
-                          recommendedHabits: [
-                            { name: 'Daily Concept Deep Work', frequency: 'daily', targetDays: 30 },
-                            { name: 'Problem Solving & Mocks', frequency: 'daily', targetDays: 30 },
-                          ],
-                          recommendedTopics: [
-                            { subject: 'Core', topic: 'Foundation Review' },
-                          ],
-                          isActive: true,
-                        }),
-                      });
-                      if (!res.ok) throw new Error('Failed to create template');
-                      showNotification('Curriculum plan added successfully!');
-                      setNewTplTitle('');
-                      setNewTplDescription('');
-                      setIsAddingTemplate(false);
-                      fetchAllData();
-                    } catch (err: any) {
-                      showNotification(err.message, 'error');
-                    }
-                  }}
-                  className="bg-stone-900/80 border border-stone-800 rounded-xl p-4 space-y-3"
-                >
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs font-semibold text-stone-300 mb-1">
-                        Curriculum Title
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        placeholder="e.g. UPSC CSE General Studies 60-Day Sprint"
-                        value={newTplTitle}
-                        onChange={(e) => setNewTplTitle(e.target.value)}
-                        className="w-full px-3 py-2 rounded-xl bg-stone-950 border border-stone-800 text-xs text-stone-100 focus:outline-none"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-stone-300 mb-1">
-                        Tags (comma separated)
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="e.g. UPSC, Civil Services, High Rank"
-                        value={newTplTags}
-                        onChange={(e) => setNewTplTags(e.target.value)}
-                        className="w-full px-3 py-2 rounded-xl bg-stone-950 border border-stone-800 text-xs text-stone-100 focus:outline-none"
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-stone-300 mb-1">
-                      Description &amp; Strategy
-                    </label>
-                    <textarea
-                      rows={2}
-                      required
-                      placeholder="Explain the strategy, study rhythm, and daily targets for this plan..."
-                      value={newTplDescription}
-                      onChange={(e) => setNewTplDescription(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl bg-stone-950 border border-stone-800 text-xs text-stone-100 focus:outline-none"
-                    />
-                  </div>
-
-                  <div className="flex justify-end space-x-2">
-                    <button
-                      type="submit"
-                      className="px-4 py-1.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer"
-                    >
-                      Save Template
-                    </button>
-                  </div>
-                </form>
-              )}
-
-              {/* Template Cards Grid */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {templates.map((tpl) => (
-                  <div
-                    key={tpl.id}
-                    className="bg-stone-900/60 border border-stone-800 rounded-xl p-4 flex flex-col justify-between space-y-3"
-                  >
-                    <div>
-                      <div className="flex items-center justify-between">
-                        <h4 className="text-sm font-bold text-stone-100">{tpl.title}</h4>
-                        <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300">
-                          {tpl.targetDailyHours}h / day
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-5">
+                {smartSuggestions.map((sug) => (
+                  <div key={sug.id} className="p-4 rounded-xl bg-stone-50 dark:bg-stone-950 border border-stone-200 dark:border-stone-850 space-y-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <span className="text-[10px] font-mono font-semibold uppercase px-2 py-0.5 rounded bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20">
+                          {sug.category}
                         </span>
+                        <h4 className="text-xs font-semibold text-stone-900 dark:text-white mt-1.5">{sug.title}</h4>
                       </div>
-                      <p className="text-xs text-stone-400 mt-1">{tpl.description}</p>
-                      <div className="flex flex-wrap gap-1 mt-2.5">
-                        {tpl.tags.map((tag, idx) => (
-                          <span
-                            key={idx}
-                            className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-stone-800 text-stone-300"
-                          >
-                            #{tag}
-                          </span>
-                        ))}
-                      </div>
+                      <span className={`text-[10px] font-mono px-2 py-0.5 rounded uppercase font-semibold ${
+                        sug.priority === 'high' ? 'bg-rose-500/10 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300' : 'bg-stone-200 dark:bg-stone-800 text-stone-700 dark:text-stone-400'
+                      }`}>
+                        {sug.priority} priority
+                      </span>
                     </div>
 
-                    <div className="border-t border-stone-800/80 pt-2 flex items-center justify-between text-xs text-stone-500">
-                      <span>{tpl.recommendedHabits?.length || 0} Core Habits bundled</span>
+                    <p className="text-xs text-stone-700 dark:text-stone-300 leading-relaxed">{sug.insight}</p>
+                    <div className="p-2.5 rounded bg-emerald-50 dark:bg-stone-900 border border-emerald-200 dark:border-stone-800 text-xs text-emerald-800 dark:text-emerald-300 flex items-start gap-2">
+                      <Lightbulb className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                      <span>{sug.recommendation}</span>
+                    </div>
+
+                    <div className="flex justify-end pt-1">
                       <button
-                        type="button"
-                        onClick={async () => {
-                          if (confirm(`Delete curriculum template "${tpl.title}"?`)) {
-                            await authenticatedFetch(`/api/admin/templates/${tpl.id}`, {
-                              method: 'DELETE',
-                            });
-                            showNotification('Template removed');
-                            fetchAllData();
+                        onClick={() => {
+                          if (sug.actionType === 'broadcast' && sug.actionPayload?.announcementTitle) {
+                            setNewAnnTitle(sug.actionPayload.announcementTitle);
+                            setNewAnnMessage(sug.actionPayload.announcementMessage || '');
+                            setNewAnnType('warning');
+                            setNewAnnPinned(true);
+                            setActiveTab('announcements');
+                            showNotification('Broadcast announcement pre-filled from recommendation!');
+                          } else if (sug.actionType === 'adjust_target') {
+                            setActiveTab('flow');
+                            showNotification('Adjust study target hours in Project Flow');
+                          } else {
+                            setActiveTab('curriculum');
+                            showNotification('Review curriculum blueprints');
                           }
                         }}
-                        className="text-rose-400 hover:text-rose-300 cursor-pointer"
+                        className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition-all shadow-xs"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        Apply Recommendation
                       </button>
                     </div>
+                  </div>
+                ))}
+
+                {smartSuggestions.length === 0 && (
+                  <div className="col-span-2 text-center text-xs text-stone-400 dark:text-stone-500 py-6">
+                    No active smart recommendations at this time.
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Student Submissions */}
+            <div className="p-5 rounded-xl bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 shadow-xs space-y-4">
+              <h4 className="text-sm font-semibold text-stone-900 dark:text-white flex items-center gap-2">
+                <MessageSquare className="w-4 h-4 text-sky-500 dark:text-sky-400" />
+                Student Feature Requests &amp; Feedback ({studentSuggestions.length})
+              </h4>
+
+              <div className="space-y-3">
+                {studentSuggestions.map((sug) => (
+                  <div key={sug.id} className="p-4 rounded-xl bg-stone-50 dark:bg-stone-950 border border-stone-200 dark:border-stone-850 space-y-2.5">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-semibold text-stone-900 dark:text-white">{sug.title}</span>
+                          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-stone-200 dark:bg-stone-800 text-stone-700 dark:text-stone-300 uppercase">
+                            {sug.category}
+                          </span>
+                        </div>
+                        <p className="text-xs text-stone-700 dark:text-stone-300 mt-1 leading-relaxed">{sug.description}</p>
+                        <div className="text-[11px] text-stone-500 mt-1">
+                          From: {sug.userName || 'Student'} • {sug.upvotes} upvotes • {new Date(sug.createdAt).toLocaleDateString()}
+                        </div>
+                      </div>
+
+                      <span className={`text-[10px] font-mono px-2.5 py-1 rounded font-semibold uppercase ${
+                        sug.status === 'implemented'
+                          ? 'bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30'
+                          : sug.status === 'planned'
+                          ? 'bg-sky-500/10 dark:bg-sky-500/20 text-sky-700 dark:text-sky-300 border border-sky-500/30'
+                          : 'bg-stone-200 dark:bg-stone-800 text-stone-700 dark:text-stone-300'
+                      }`}>
+                        {sug.status}
+                      </span>
+                    </div>
+
+                    {sug.adminResponse && (
+                      <div className="p-2.5 rounded bg-emerald-50 dark:bg-stone-900 border border-emerald-200 dark:border-stone-800 text-xs text-emerald-800 dark:text-emerald-300">
+                        <strong>Admin Response:</strong> {sug.adminResponse}
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
             </div>
           </div>
         )}
-
-        {/* TAB 5: SYSTEM AUDIT TRAIL */}
-        {activeTab === 'audit' && (
-          <div className="space-y-4 animate-in fade-in duration-200">
-            <div className="bg-stone-950 border border-stone-800 rounded-2xl p-5 shadow-sm space-y-4">
-              <div>
-                <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                  <History className="w-4 h-4 text-emerald-400" />
-                  Administrative Audit Trail
-                </h3>
-                <p className="text-xs text-stone-400 mt-0.5">
-                  Immutable chronological log of all administrator operations, permissions modifications, and system flow updates.
-                </p>
-              </div>
-
-              <div className="overflow-x-auto rounded-xl border border-stone-800">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-stone-900/80 text-stone-400 font-semibold uppercase tracking-wider border-b border-stone-800 text-[10px]">
-                    <tr>
-                      <th className="py-2.5 px-3">Timestamp (IST)</th>
-                      <th className="py-2.5 px-3">Admin</th>
-                      <th className="py-2.5 px-3">Action</th>
-                      <th className="py-2.5 px-3">Details</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-stone-800/60 font-mono text-[11px]">
-                    {auditLogs.length === 0 ? (
-                      <tr>
-                        <td colSpan={4} className="py-8 text-center text-stone-500 font-sans">
-                          No audit entries recorded yet.
-                        </td>
-                      </tr>
-                    ) : (
-                      auditLogs.map((log) => (
-                        <tr key={log.id} className="hover:bg-stone-900/40">
-                          <td className="py-2.5 px-3 text-stone-400 whitespace-nowrap">
-                            {new Date(log.timestamp).toLocaleString()}
-                          </td>
-                          <td className="py-2.5 px-3 text-stone-300 font-semibold">{log.adminEmail}</td>
-                          <td className="py-2.5 px-3">
-                            <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-stone-800 text-emerald-300">
-                              {log.action}
-                            </span>
-                          </td>
-                          <td className="py-2.5 px-3 text-stone-300 font-sans">{log.details}</td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
-        )}
       </main>
 
-      {/* Password Reset Modal */}
+      {/* ========================================================
+          MODAL 1: INDIVIDUAL USER DETAILS MODAL / DRAWER
+         ======================================================== */}
+      {(selectedUserDetail || isLoadingUserDetail) && (
+        <div className="fixed inset-0 z-50 bg-black/60 dark:bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-2xl p-6 text-stone-900 dark:text-stone-100 space-y-5">
+            {isLoadingUserDetail ? (
+              <div className="py-12 flex flex-col items-center justify-center gap-3">
+                <RefreshCw className="w-6 h-6 animate-spin text-emerald-500 dark:text-emerald-400" />
+                <span className="text-xs text-stone-500 dark:text-stone-400">Loading isolated user records from MongoDB...</span>
+              </div>
+            ) : selectedUserDetail ? (
+              <>
+                <div className="flex items-start justify-between border-b border-stone-200 dark:border-stone-800 pb-4">
+                  <div className="flex items-center gap-3">
+                    <div className="w-12 h-12 rounded-full bg-emerald-100 dark:bg-stone-800 border border-emerald-200 dark:border-stone-700 flex items-center justify-center font-bold text-lg text-emerald-700 dark:text-emerald-400">
+                      {(selectedUserDetail.name || selectedUserDetail.email || 'U')[0]}
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <h3 className="text-base font-bold text-stone-900 dark:text-white">{selectedUserDetail.name || 'User'}</h3>
+                        <span className={`text-[10px] font-mono px-2 py-0.5 rounded font-semibold uppercase ${
+                          selectedUserDetail.role === 'admin'
+                            ? 'bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30'
+                            : 'bg-stone-200 dark:bg-stone-800 text-stone-700 dark:text-stone-300'
+                        }`}>
+                          {selectedUserDetail.role}
+                        </span>
+                        {selectedUserDetail.isDeactivated && (
+                          <span className="text-[10px] font-mono px-2 py-0.5 rounded font-semibold uppercase bg-rose-500/10 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-500/30">
+                            Suspended
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-xs text-stone-500 dark:text-stone-400 font-mono mt-0.5">{selectedUserDetail.email}</div>
+                      <div className="text-[11px] text-stone-400 dark:text-stone-500 mt-0.5">User ID: <span className="font-mono">{selectedUserDetail.id}</span></div>
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => setSelectedUserDetail(null)}
+                    className="p-1.5 rounded-lg text-stone-400 hover:text-stone-700 dark:hover:text-white hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+
+                {/* Statistics Grid */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div className="p-3 rounded-lg bg-stone-50 dark:bg-stone-950 border border-stone-200 dark:border-stone-800">
+                    <span className="text-[11px] text-stone-500 dark:text-stone-400">Total Tasks</span>
+                    <div className="text-lg font-bold font-mono text-stone-900 dark:text-white mt-1">
+                      {selectedUserDetail.stats.totalTasks}
+                    </div>
+                    <div className="text-[10px] text-emerald-600 dark:text-emerald-400">{selectedUserDetail.stats.completedTasks} completed</div>
+                  </div>
+
+                  <div className="p-3 rounded-lg bg-stone-50 dark:bg-stone-950 border border-stone-200 dark:border-stone-800">
+                    <span className="text-[11px] text-stone-500 dark:text-stone-400">Completion Rate</span>
+                    <div className="text-lg font-bold font-mono text-teal-600 dark:text-teal-400 mt-1">
+                      {selectedUserDetail.stats.completionRate}%
+                    </div>
+                    <div className="text-[10px] text-stone-500 dark:text-stone-400">{selectedUserDetail.stats.pendingTasks} pending</div>
+                  </div>
+
+                  <div className="p-3 rounded-lg bg-stone-50 dark:bg-stone-950 border border-stone-200 dark:border-stone-800">
+                    <span className="text-[11px] text-stone-500 dark:text-stone-400">Active Habits</span>
+                    <div className="text-lg font-bold font-mono text-indigo-600 dark:text-indigo-400 mt-1">
+                      {selectedUserDetail.stats.activeHabits}
+                    </div>
+                    <div className="text-[10px] text-stone-500 dark:text-stone-400">{selectedUserDetail.stats.habitCompletionsTotal} checks</div>
+                  </div>
+
+                  <div className="p-3 rounded-lg bg-stone-50 dark:bg-stone-950 border border-stone-200 dark:border-stone-800">
+                    <span className="text-[11px] text-stone-500 dark:text-stone-400">Focus Logged</span>
+                    <div className="text-lg font-bold font-mono text-amber-600 dark:text-amber-400 mt-1">
+                      {Math.floor(selectedUserDetail.stats.focusMinutesTotal / 60)}h {selectedUserDetail.stats.focusMinutesTotal % 60}m
+                    </div>
+                    <div className="text-[10px] text-stone-500 dark:text-stone-400">{selectedUserDetail.stats.focusSessionsCount} sessions</div>
+                  </div>
+                </div>
+
+                {/* Mock Test History */}
+                <div>
+                  <h4 className="text-xs font-semibold text-stone-700 dark:text-stone-300 uppercase tracking-wider mb-2">
+                    Mock Test History ({selectedUserDetail.mockTestsHistory.length})
+                  </h4>
+                  {selectedUserDetail.mockTestsHistory.length > 0 ? (
+                    <div className="space-y-1.5 max-h-36 overflow-y-auto">
+                      {selectedUserDetail.mockTestsHistory.map((test) => (
+                        <div key={test.id} className="p-2.5 rounded bg-stone-50 dark:bg-stone-950 border border-stone-200 dark:border-stone-850 flex items-center justify-between text-xs">
+                          <div>
+                            <div className="font-semibold text-stone-900 dark:text-white">{test.title}</div>
+                            <div className="text-[11px] text-stone-500 font-mono">
+                              {test.subject} • {test.date}
+                            </div>
+                          </div>
+                          <div className="text-right font-mono">
+                            <span className="text-emerald-600 dark:text-emerald-400 font-semibold">{test.questionsCorrect}/{test.questionsAttempted}</span>
+                            <span className="text-stone-500 text-[10px] block">{test.accuracy}% accuracy</span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="p-4 text-center text-xs text-stone-400 dark:text-stone-500 bg-stone-50 dark:bg-stone-950 rounded-lg border border-stone-200/60 dark:border-stone-850">
+                      No mock tests recorded by this student yet.
+                    </div>
+                  )}
+                </div>
+
+                {/* Recent Activity Timeline */}
+                <div>
+                  <h4 className="text-xs font-semibold text-stone-700 dark:text-stone-300 uppercase tracking-wider mb-2">
+                    Recent Activity Timeline
+                  </h4>
+                  <div className="space-y-1.5 max-h-40 overflow-y-auto">
+                    {selectedUserDetail.recentActivity.map((act, i) => (
+                      <div key={i} className="p-2 rounded bg-stone-50 dark:bg-stone-950 border border-stone-200 dark:border-stone-850 flex items-center justify-between text-xs">
+                        <div className="flex items-center gap-2">
+                          <span className={`w-2 h-2 rounded-full ${act.type === 'task' ? 'bg-emerald-500 dark:bg-emerald-400' : 'bg-amber-500 dark:bg-amber-400'}`} />
+                          <span className="text-stone-800 dark:text-stone-200">{act.title}</span>
+                        </div>
+                        <span className="text-[11px] text-stone-500 font-mono">
+                          {act.date ? new Date(act.date).toLocaleDateString() : 'Recent'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex justify-end pt-3 border-t border-stone-200 dark:border-stone-800">
+                  <button
+                    onClick={() => setSelectedUserDetail(null)}
+                    className="px-4 py-2 rounded-lg bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-800 dark:text-white text-xs font-semibold transition-colors"
+                  >
+                    Close Profile
+                  </button>
+                </div>
+              </>
+            ) : null}
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================
+          MODAL 2: CRITICAL BUG FIX – PERMANENT USER CASCADE DELETION
+         ======================================================== */}
+      {deleteModalUser && (
+        <div className="fixed inset-0 z-50 bg-black/60 dark:bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-stone-900 border border-rose-500/40 rounded-2xl max-w-lg w-full shadow-2xl p-6 text-stone-900 dark:text-stone-100 space-y-5">
+            <div className="flex items-start gap-3.5">
+              <div className="w-10 h-10 rounded-xl bg-rose-500/10 dark:bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-rose-600 dark:text-rose-400 shrink-0">
+                <AlertOctagon className="w-5 h-5" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-base font-bold text-stone-900 dark:text-white flex items-center gap-2">
+                  Permanently Delete User Account
+                </h3>
+                <p className="text-xs text-rose-600 dark:text-rose-300 font-medium">
+                  Irreversible action. Complete cascading removal across MongoDB.
+                </p>
+              </div>
+            </div>
+
+            {/* Target User Details */}
+            <div className="p-3.5 rounded-xl bg-stone-50 dark:bg-stone-950 border border-stone-200 dark:border-stone-800 space-y-1.5 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="text-stone-500 dark:text-stone-400">Target User:</span>
+                <span className="font-semibold text-stone-900 dark:text-white">{deleteModalUser.name || 'Student'}</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-stone-500 dark:text-stone-400">Email:</span>
+                <span className="font-mono text-emerald-600 dark:text-emerald-400 font-medium">{deleteModalUser.email}</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-stone-500 dark:text-stone-400">User ID:</span>
+                <span className="font-mono text-stone-500 dark:text-stone-400 text-[11px]">{deleteModalUser.id}</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-stone-500 dark:text-stone-400">Assigned Role:</span>
+                <span className="font-semibold uppercase text-xs text-stone-800 dark:text-stone-200">{deleteModalUser.role}</span>
+              </div>
+            </div>
+
+            {/* Error Message if Deletion Failed */}
+            {deleteErrorMessage && (
+              <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs flex items-start gap-2">
+                <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
+                <span>{deleteErrorMessage}</span>
+              </div>
+            )}
+
+            {/* Cascading Purge Warning */}
+            <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-900/40 text-xs text-rose-900 dark:text-rose-200/90 space-y-2">
+              <p className="font-semibold text-rose-700 dark:text-rose-300 flex items-center gap-1.5">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                The following records will be permanently removed from MongoDB:
+              </p>
+              <ul className="list-disc list-inside space-y-1 text-[11px] text-stone-700 dark:text-stone-300 pl-1">
+                <li>User account document and credentials</li>
+                <li>All daily syllabus tasks &amp; revision tasks</li>
+                <li>All tracked daily &amp; weekly habits</li>
+                <li>All historical habit completions</li>
+                <li>All date-specific task completion logs</li>
+                <li>All Zen focus sessions &amp; study time logs</li>
+                <li>Custom study categories &amp; Today's Top 3 priorities</li>
+                <li>Quick notes &amp; user preferences</li>
+              </ul>
+              <p className="text-[11px] text-rose-600 dark:text-rose-400 font-medium pt-1">
+                Other users' data and administrative audit logs will be strictly preserved.
+              </p>
+            </div>
+
+            {/* Confirmation Checkbox */}
+            <label className="flex items-start gap-2.5 cursor-pointer text-xs text-stone-700 dark:text-stone-300">
+              <input
+                type="checkbox"
+                checked={deleteConfirmCheckbox}
+                onChange={(e) => setDeleteConfirmCheckbox(e.target.checked)}
+                className="mt-0.5 rounded bg-stone-50 dark:bg-stone-950 border-stone-300 dark:border-stone-800 text-rose-600 focus:ring-rose-500"
+              />
+              <span>
+                I confirm that I am an authorized administrator and want to permanently purge account{' '}
+                <strong className="text-stone-900 dark:text-white font-mono">{deleteModalUser.email}</strong> and all associated database records.
+              </span>
+            </label>
+
+            {/* Action Buttons */}
+            <div className="flex items-center justify-end gap-3 pt-2 border-t border-stone-200 dark:border-stone-800">
+              <button
+                type="button"
+                onClick={() => setDeleteModalUser(null)}
+                disabled={isDeletingUser}
+                className="px-4 py-2 rounded-lg bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 text-xs font-semibold transition-colors disabled:opacity-50"
+              >
+                Cancel
+              </button>
+
+              <button
+                type="button"
+                onClick={handleConfirmPermanentDelete}
+                disabled={!deleteConfirmCheckbox || isDeletingUser}
+                className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold shadow-md shadow-rose-950/60 flex items-center gap-2 transition-all disabled:opacity-40 disabled:cursor-not-allowed hover:scale-[1.02] active:scale-[0.98]"
+              >
+                {isDeletingUser ? (
+                  <>
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                    <span>Executing Cascade Deletion...</span>
+                  </>
+                ) : (
+                  <>
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Permanently Delete User &amp; Data</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================
+          MODAL 3: DIRECT PASSWORD RESET
+         ======================================================== */}
       {resetPasswordModalUser && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs animate-in fade-in duration-150">
-          <div className="w-full max-w-md bg-stone-950 border border-stone-800 rounded-2xl p-5 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between border-b border-stone-800 pb-3">
-              <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                <KeyRound className="w-4 h-4 text-amber-400" />
-                Reset Password for User
-              </h3>
+        <div className="fixed inset-0 z-50 bg-black/60 dark:bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <form
+            onSubmit={handleAdminResetPassword}
+            className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-2xl max-w-md w-full shadow-2xl p-6 text-stone-900 dark:text-stone-100 space-y-4"
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+                <KeyRound className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-stone-900 dark:text-white">Direct Password Reset</h3>
+                <p className="text-xs text-stone-500 dark:text-stone-400">Override password for {resetPasswordModalUser.email}</p>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1">New Password (Min 6 chars)</label>
+              <input
+                type="password"
+                value={newPasswordInput}
+                onChange={(e) => setNewPasswordInput(e.target.value)}
+                placeholder="Enter new strong password..."
+                className="w-full px-3 py-2 rounded-lg bg-stone-50 dark:bg-stone-950 border border-stone-300 dark:border-stone-800 text-xs text-stone-900 dark:text-white focus:outline-none focus:border-amber-500 font-mono"
+                required
+                minLength={6}
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-stone-200 dark:border-stone-800">
               <button
                 type="button"
                 onClick={() => setResetPasswordModalUser(null)}
-                className="text-stone-400 hover:text-stone-200 cursor-pointer"
+                className="px-4 py-2 rounded-lg bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-300 text-xs font-semibold"
               >
-                ✕
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={isResettingPassword || newPasswordInput.length < 6}
+                className="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold disabled:opacity-50"
+              >
+                {isResettingPassword ? 'Updating...' : 'Set New Password'}
               </button>
             </div>
-
-            <p className="text-xs text-stone-400">
-              As an administrator, you are updating the password directly for{' '}
-              <strong className="text-stone-200">{resetPasswordModalUser.email}</strong>.
-            </p>
-
-            <form onSubmit={handleAdminResetPassword} className="space-y-3">
-              <div>
-                <label className="block text-xs font-semibold text-stone-300 mb-1">
-                  New Password (min 6 characters)
-                </label>
-                <input
-                  type="password"
-                  required
-                  minLength={6}
-                  value={newPasswordInput}
-                  onChange={(e) => setNewPasswordInput(e.target.value)}
-                  placeholder="Enter new secure password"
-                  className="w-full px-3 py-2 rounded-xl bg-stone-900 border border-stone-800 text-xs text-stone-100 focus:outline-none focus:ring-1 focus:ring-emerald-500"
-                />
-              </div>
-
-              <div className="flex justify-end space-x-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setResetPasswordModalUser(null)}
-                  className="px-3 py-1.5 rounded-xl text-xs text-stone-400 hover:text-stone-200 bg-stone-900 cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={isResettingPassword}
-                  className="px-4 py-1.5 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-stone-950 transition-colors cursor-pointer"
-                >
-                  {isResettingPassword ? 'Updating...' : 'Set Password'}
-                </button>
-              </div>
-            </form>
-          </div>
+          </form>
         </div>
       )}
     </div>

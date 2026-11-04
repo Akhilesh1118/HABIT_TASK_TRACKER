@@ -1,0 +1,5 @@
+{
+  "summary": "Updated Zen Focus Mode Fullscreen view with:\n- Added Pause / Resume action button directly alongside [ Take Break ] and [ Complete ]\n- Added Top-Right Exit Fullscreen X button (44–48px touch target with safe-area insets)\n- Synchronized Pause/Resume states seamlessly across both Focus and Break phases without timer resets\n- Maintained strict distraction-free minimalism (pure black background, centered countdown digits, 3 buttons, top-right exit button, Esc key support)",
+  "updatedAt": "2026-11-04T09:37:31.722351994Z",
+  "userFacing": true
+}

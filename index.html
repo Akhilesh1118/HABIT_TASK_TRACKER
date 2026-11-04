@@ -34,31 +34,33 @@
         } catch (e) {}
       })();
     </script>
+    <link rel="apple-touch-icon" href="/assets/aistudio/image_12735f18.png" />
     <script>
       (function() {
         if ('serviceWorker' in navigator) {
-          var isDev = window.location.hostname === 'localhost' ||
-                      window.location.hostname === '127.0.0.1' ||
-                      window.location.hostname.indexOf('ais-dev-') !== -1 ||
-                      window.location.port !== '';
-          if (isDev) {
-            navigator.serviceWorker.getRegistrations().then(function(regs) {
-              for (var i = 0; i < regs.length; i++) {
-                regs[i].unregister();
+          window.addEventListener('load', function() {
+            navigator.serviceWorker.register('/sw.js', { scope: '/' }).then(function(registration) {
+              console.info('[PWA] Workbox Service Worker registered with scope:', registration.scope);
+              
+              // Handle updates if waiting worker exists
+              if (registration.waiting) {
+                registration.waiting.postMessage({ type: 'SKIP_WAITING' });
               }
-            });
-            if ('caches' in window) {
-              caches.keys().then(function(keys) {
-                for (var j = 0; j < keys.length; j++) {
-                  caches.delete(keys[j]);
+
+              registration.addEventListener('updatefound', function() {
+                var newWorker = registration.installing;
+                if (newWorker) {
+                  newWorker.addEventListener('statechange', function() {
+                    if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                      console.info('[PWA] New version ready - will refresh on reload.');
+                    }
+                  });
                 }
               });
-            }
-          } else {
-            window.addEventListener('load', function() {
-              navigator.serviceWorker.register('/sw.js').catch(function() {});
+            }).catch(function(err) {
+              console.warn('[PWA] Service Worker registration failed:', err);
             });
-          }
+          });
         }
       })();
     </script>

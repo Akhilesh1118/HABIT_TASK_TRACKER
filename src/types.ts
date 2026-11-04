@@ -53,6 +53,9 @@ export interface Task {
   questionsAttempted?: number; // e.g. 80
   questionsCorrect?: number; // e.g. 64
   accuracy?: number; // e.g. 80 (%)
+  // Syllabus Integration (Phase 5)
+  syllabusTopicId?: string;
+  syllabusPlanId?: string;
   // Spaced Revision System (Optional)
   isRevisionTask?: boolean;
   revisionScheduleId?: string;
@@ -139,6 +142,9 @@ export interface DailySummaryItem {
   questionsAttempted?: number;
   questionsCorrect?: number;
   accuracy?: number;
+  // Syllabus Integration (Phase 5)
+  syllabusTopicId?: string;
+  syllabusPlanId?: string;
   // Spaced Revision System (Optional)
   isRevisionTask?: boolean;
   revisionScheduleId?: string;
@@ -279,6 +285,8 @@ export interface FocusSession {
   taskTitle: string;
   taskCategory?: TaskCategory;
   isHabit?: boolean;
+  syllabusTopicId?: string;
+  syllabusSubject?: string;
   mode: FocusPresetMode;
   targetFocusMinutes: number;
   actualSecondsSpent: number;
@@ -295,6 +303,8 @@ export interface ActiveFocusTimerState {
   taskTitle: string;
   taskCategory?: TaskCategory;
   isHabit?: boolean;
+  syllabusTopicId?: string;
+  syllabusSubject?: string;
   autoMarkTaskComplete?: boolean;
   mode: FocusPresetMode;
   focusMinutes: number;
@@ -307,6 +317,8 @@ export interface ActiveFocusTimerState {
   lastTickAt: number; // Unix timestamp in ms
   elapsedSeconds: number;
   startedAt: string;
+  accumulatedFocusSeconds?: number; // Total focus seconds accumulated across prior focus intervals before breaks
+  savedRemainingFocusSeconds?: number; // Remaining focus seconds saved when pausing to take a break
 }
 
 export interface ProductivityFactor {
@@ -591,6 +603,11 @@ export interface SystemAuditLog {
   details: string;
   timestamp: string;
   ip?: string;
+  adminId?: string;
+  targetUserId?: string;
+  targetUserEmail?: string;
+  status?: 'SUCCESS' | 'FAILED';
+  metadata?: Record<string, any>;
 }
 
 export interface AdminUserListItem {
@@ -600,9 +617,11 @@ export interface AdminUserListItem {
   role: 'user' | 'admin';
   createdAt: string;
   isDeactivated?: boolean;
+  deactivatedAt?: string | null;
   tasksCount?: number;
   habitsCount?: number;
   focusMinutesTotal?: number;
+  mockTestsCount?: number;
   lastActive?: string;
 }
 
@@ -682,4 +701,97 @@ export interface AdminAnalyticsReport {
     topSubject: string;
   };
 }
+
+// ==========================================
+// SYLLABUS MANAGEMENT SYSTEM (PHASES 1 - 8)
+// ==========================================
+
+export type TopicStatus = 'not_started' | 'in_progress' | 'completed' | 'needs_revision';
+export type TopicDifficulty = 'easy' | 'medium' | 'hard';
+
+export interface TopicRevisionInfo {
+  completed: boolean;
+  date?: string; // YYYY-MM-DD
+}
+
+export interface SyllabusTopic {
+  id: string;
+  name: string;
+  status: TopicStatus;
+  difficulty: TopicDifficulty;
+  notes?: string;
+  studyTimeMinutes: number; // accumulated study time
+  targetDate?: string; // YYYY-MM-DD
+  subtopics?: string[];
+  revision1: TopicRevisionInfo;
+  revision2: TopicRevisionInfo;
+  revision3: TopicRevisionInfo;
+  lastRevisionDate?: string;
+  nextRevisionDate?: string;
+  completedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SyllabusChapter {
+  id: string;
+  name: string;
+  description?: string;
+  order: number;
+  topics: SyllabusTopic[];
+}
+
+export interface SyllabusSubject {
+  id: string;
+  name: string;
+  description?: string;
+  icon?: string;
+  color?: string;
+  order: number;
+  chapters: SyllabusChapter[];
+}
+
+export interface SyllabusPlan {
+  id: string;
+  userId: string;
+  ownerUserId?: string;
+  title: string;
+  description?: string;
+  targetExam?: string;
+  examDate?: string;
+  isDefault?: boolean;
+  subjects: SyllabusSubject[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SyllabusStats {
+  totalSubjects: number;
+  totalChapters: number;
+  totalTopics: number;
+  completedTopics: number;
+  inProgressTopics: number;
+  needsRevisionTopics: number;
+  notStartedTopics: number;
+  pendingTopics: number;
+  completionPercentage: number;
+  totalStudyMinutes: number;
+  totalRevisionsCompleted: number;
+  r1CompletedCount: number;
+  r2CompletedCount: number;
+  r3CompletedCount: number;
+  subjectStats: Array<{
+    subjectId: string;
+    subjectName: string;
+    icon: string;
+    color: string;
+    totalTopics: number;
+    completedTopics: number;
+    percentage: number;
+    studyTimeMinutes: number;
+  }>;
+  mostCompletedSubject?: { name: string; percentage: number };
+  leastCompletedSubject?: { name: string; percentage: number };
+}
+
 

@@ -22,7 +22,11 @@ import {
   Settings,
   ShieldCheck,
   Lightbulb,
+  WifiOff,
+  RefreshCw,
+  BookOpen,
 } from 'lucide-react';
+import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { User, StreakStatusInfo } from '../types';
 import { AppLogo } from './AppLogo';
 
@@ -42,8 +46,8 @@ export interface HeaderProps {
   onOpenMilestones?: () => void;
   onOpenAccountSettings?: () => void;
   unlockedBadgesCount?: number;
-  activeTab?: 'today' | 'schedule' | 'analytics';
-  onSelectTab?: (tab: 'today' | 'schedule' | 'analytics') => void;
+  activeTab?: 'today' | 'schedule' | 'analytics' | 'syllabus';
+  onSelectTab?: (tab: 'today' | 'schedule' | 'analytics' | 'syllabus') => void;
   productivityScore?: number;
   onGoToToday: () => void;
   onNavigateHome?: () => void;
@@ -109,6 +113,7 @@ export const Header: React.FC<HeaderProps> = ({
   theme = 'light',
   onToggleTheme,
 }) => {
+  const { isOnline, state: syncState, triggerSync } = useOnlineStatus();
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isToolsMenuOpen, setIsToolsMenuOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -282,6 +287,20 @@ export const Header: React.FC<HeaderProps> = ({
                   <span className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300">
                     {productivityScore}%
                   </span>
+                </button>
+                <button
+                  id="nav-tab-syllabus"
+                  type="button"
+                  onClick={() => onSelectTab('syllabus')}
+                  className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
+                    activeTab === 'syllabus'
+                      ? 'bg-white dark:bg-stone-800 text-stone-900 dark:text-white shadow-xs font-bold'
+                      : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-white'
+                  }`}
+                  title="Syllabus Manager — Track subjects, chapters, topics and revisions"
+                >
+                  <BookOpen className="w-3.5 h-3.5 text-indigo-500" />
+                  <span>Syllabus</span>
                 </button>
               </div>
             )}
@@ -565,6 +584,28 @@ export const Header: React.FC<HeaderProps> = ({
               )}
             </div>
 
+            {/* Offline / Background Sync Indicator Badge */}
+            {!isOnline && (
+              <div
+                className="flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-500/20 text-amber-400 border border-amber-500/30 text-[11px] font-semibold shrink-0"
+                title="Offline Mode active. Working from Workbox local cache."
+              >
+                <WifiOff className="w-3.5 h-3.5 text-amber-400 animate-pulse" />
+                <span className="hidden sm:inline">Offline</span>
+              </div>
+            )}
+            {isOnline && syncState === 'syncing' && (
+              <button
+                type="button"
+                onClick={() => triggerSync()}
+                className="flex items-center gap-1 px-2 py-1 rounded-lg bg-teal-500/20 text-teal-300 border border-teal-500/30 text-[11px] font-semibold shrink-0 cursor-pointer"
+                title="Syncing offline modifications with MongoDB..."
+              >
+                <RefreshCw className="w-3.5 h-3.5 text-teal-400 animate-spin" />
+                <span className="hidden sm:inline">Syncing</span>
+              </button>
+            )}
+
             {/* Theme Toggle Button */}
             {onToggleTheme && (
               <button
@@ -827,6 +868,21 @@ export const Header: React.FC<HeaderProps> = ({
                 }`}>
                   {productivityScore}%
                 </span>
+              </button>
+
+              <button
+                id="mobile-nav-syllabus"
+                type="button"
+                onClick={() => onSelectTab('syllabus')}
+                className={`min-h-[40px] px-3.5 py-2 rounded-xl shrink-0 transition-all duration-150 flex items-center space-x-1.5 cursor-pointer text-xs font-bold active:scale-[0.98] ${
+                  activeTab === 'syllabus'
+                    ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-950 shadow-xs ring-2 ring-stone-900/20 dark:ring-stone-100/20'
+                    : 'bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-300 border border-stone-200/80 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-750'
+                }`}
+                title="Syllabus Manager"
+              >
+                <BookOpen className="w-4 h-4 text-indigo-500 shrink-0" />
+                <span>Syllabus</span>
               </button>
             </>
           )}
@@ -1095,6 +1151,20 @@ export const Header: React.FC<HeaderProps> = ({
                 <span className="text-[10px] text-amber-700 dark:text-amber-400 font-normal">Exam prep & scores</span>
               </button>
             )}
+
+            {/* Syllabus Manager */}
+            <button
+              type="button"
+              onClick={() => {
+                setIsMobileMenuOpen(false);
+                onSelectTab('syllabus');
+              }}
+              className="p-3 rounded-xl border border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/60 dark:bg-indigo-950/30 text-indigo-950 dark:text-indigo-200 text-left flex flex-col justify-between space-y-1 transition-all cursor-pointer"
+            >
+              <BookOpen className="w-4 h-4 text-indigo-500" />
+              <span className="font-bold">Syllabus</span>
+              <span className="text-[10px] text-indigo-700 dark:text-indigo-400 font-normal">Curriculum & revision</span>
+            </button>
 
             {/* 6. Habits */}
             <button

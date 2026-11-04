@@ -14,6 +14,7 @@ import { habitRouter } from './server/routes/habitRoutes.ts';
 import { syncRouter } from './server/routes/syncRoutes.ts';
 import { focusRouter } from './server/routes/focusRoutes.ts';
 import { adminRouter } from './server/routes/adminRoutes.ts';
+import { syllabusRouter } from './server/routes/syllabusRoutes.ts';
 import { requireAdmin, requireAuth, getAuthCookieOptions } from './server/middleware/authMiddleware.ts';
 import { getCurrentIST } from './src/utils/timeUtils.ts';
 import diagnosticsHandler from './api/diagnostics.ts';
@@ -78,6 +79,7 @@ async function startServer() {
   app.use('/api/sync', syncRouter);
   app.use('/api/focus', focusRouter);
   app.use('/api/admin', adminRouter);
+  app.use('/api/syllabus', syllabusRouter);
 
   // Public Announcements (for student view & persistent dashboard banner)
   app.get('/api/announcements/active', (_req: Request, res: Response) => {

@@ -117,6 +117,7 @@ test('Admin Command Center & Project Flow Governance', async (t) => {
     assert.ok(html.includes('Platform Admin Command Center'), 'Should render Command Center title');
     assert.ok(html.includes('MASTER CONTROL'), 'Should render Master Control badge');
     assert.ok(html.includes('admin-switch-to-user-interface-btn'), 'Should render switch to user interface button');
+    assert.ok(html.includes('admin-theme-toggle-btn'), 'Should render theme toggle button in admin panel');
     assert.ok(html.includes('Switch to User Interface'), 'Button label should clearly say Switch to User Interface');
     assert.ok(html.includes('Project Flow &amp; Switches'), 'Should render Flow switches tab');
     assert.ok(html.includes('Analytics &amp; Charts'), 'Should render Analytics & Charts tab');

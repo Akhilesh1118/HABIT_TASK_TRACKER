@@ -9,7 +9,7 @@ import { QuickNotesCard } from './components/QuickNotesCard';
 import { MiniFocusBar } from './components/MiniFocusBar';
 import { FeatureErrorBoundary } from './components/FeatureErrorBoundary';
 import { LoginPage } from './components/LoginPage';
-import { Loader2 } from 'lucide-react';
+import { Loader2, CheckCircle2 } from 'lucide-react';
 import { useFocusTimer } from './hooks/useFocusTimer';
 import { useTheme } from './hooks/useTheme';
 import { Task, Habit, ProductivityStats, DailySummaryItem } from './types';
@@ -31,6 +31,8 @@ import { AccountSettingsModal } from './components/AccountSettingsModal';
 import { AdminPortal } from './components/AdminPortal';
 import { AnnouncementBanner } from './components/AnnouncementBanner';
 import { SuggestFeatureModal } from './components/SuggestFeatureModal';
+import { OfflineIndicator } from './components/OfflineIndicator';
+import { SyllabusDashboard } from './components/syllabus/SyllabusDashboard';
 
 export default function App() {
   const { theme, toggleTheme } = useTheme();
@@ -41,7 +43,7 @@ export default function App() {
   });
 
   const [selectedDate, setSelectedDate] = useState<string>(todayDate);
-  const [activeTab, setActiveTab] = useState<'today' | 'schedule' | 'analytics'>('schedule');
+  const [activeTab, setActiveTab] = useState<'today' | 'schedule' | 'analytics' | 'syllabus'>('schedule');
 
   // Month and Year state for the calendar navigation
   const [calendarYear, setCalendarYear] = useState<number>(() => {
@@ -122,6 +124,14 @@ export default function App() {
   const [isAccountSettingsOpen, setIsAccountSettingsOpen] = useState(false);
   const [isAdminPortalOpen, setIsAdminPortalOpen] = useState(false);
   const [isSuggestModalOpen, setIsSuggestModalOpen] = useState(false);
+  const [focusToast, setFocusToast] = useState<string | null>(null);
+
+  const showFocusToast = useCallback((msg: string) => {
+    setFocusToast(msg);
+    setTimeout(() => {
+      setFocusToast((current) => (current === msg ? null : current));
+    }, 4000);
+  }, []);
 
   // Expose celebration trigger for programmatic calls or testing
   useEffect(() => {
@@ -508,6 +518,8 @@ export default function App() {
     isStudySession?: boolean;
     studySubject?: string;
     studyTopic?: string;
+    syllabusTopicId?: string;
+    syllabusPlanId?: string;
     studyDurationMinutes?: number;
     questionsAttempted?: number;
     questionsCorrect?: number;
@@ -532,6 +544,8 @@ export default function App() {
       isStudySession: taskData.isStudySession,
       studySubject: taskData.studySubject,
       studyTopic: taskData.studyTopic,
+      syllabusTopicId: taskData.syllabusTopicId,
+      syllabusPlanId: taskData.syllabusPlanId,
       studyDurationMinutes: taskData.studyDurationMinutes,
       questionsAttempted: taskData.questionsAttempted,
       questionsCorrect: taskData.questionsCorrect,
@@ -603,8 +617,37 @@ export default function App() {
       title: item.title,
       category: item.category,
       isHabit: item.isHabit,
+      syllabusTopicId: item.syllabusTopicId,
+      syllabusSubject: item.studySubject,
     });
     setIsFocusModalOpen(true);
+  };
+
+  // Launch focus mode directly from a syllabus topic
+  const handleStartFocusForTopic = (topic: { id: string; name: string }, subjectName: string) => {
+    focusTimer.setTask({
+      title: `${subjectName}: ${topic.name}`,
+      category: 'SSC CGL',
+      isHabit: false,
+      syllabusTopicId: topic.id,
+      syllabusSubject: subjectName,
+    });
+    setIsFocusModalOpen(true);
+  };
+
+  // Schedule a syllabus topic as a daily task
+  const handleScheduleTopicAsTask = (topic: { id: string; name: string }, subjectName: string, date: string) => {
+    handleSaveTask({
+      title: `Study: ${topic.name}`,
+      category: 'SSC CGL',
+      date: date,
+      completed: false,
+      isStudySession: true,
+      studySubject: subjectName,
+      studyTopic: topic.name,
+      syllabusTopicId: topic.id,
+      enableSpacedRevision: true,
+    });
   };
 
   // Format short remaining time for header badge
@@ -643,6 +686,7 @@ export default function App() {
         onBackToStudentView={() => setIsAdminPortalOpen(false)}
         onRefreshSession={triggerRefresh}
         theme={theme}
+        onToggleTheme={toggleTheme}
       />
     );
   }
@@ -709,8 +753,8 @@ export default function App() {
           onOpenAdminPortal={() => setIsAdminPortalOpen(true)}
         />
 
-        {/* Statistics & Streaks Overview Banner (shown on schedule & analytics, omitted on clean Today Tasks view) */}
-        {activeTab !== 'today' && (
+        {/* Statistics & Streaks Overview Banner (shown on schedule & analytics, omitted on clean Today Tasks and Syllabus views) */}
+        {activeTab !== 'today' && activeTab !== 'syllabus' && (
           <StatsBanner
             stats={stats}
             focusMinutesToday={focusMinutesToday}
@@ -724,7 +768,7 @@ export default function App() {
           />
         )}
 
-        {/* View Switcher: Today's Focused Tasks vs Full Schedule & Habits vs Productivity Dashboard */}
+        {/* View Switcher: Today's Focused Tasks vs Full Schedule & Habits vs Syllabus vs Productivity Dashboard */}
         {activeTab === 'today' ? (
           <TodayTasksPage
             todayDate={todayDate}
@@ -810,6 +854,17 @@ export default function App() {
               />
             </div>
           </div>
+        ) : activeTab === 'syllabus' ? (
+          <FeatureErrorBoundary>
+            <SyllabusDashboard
+              todayDate={todayDate}
+              onStartFocusForTopic={handleStartFocusForTopic}
+              onScheduleTopicAsTask={handleScheduleTopicAsTask}
+              onSwitchToScheduleView={() => setActiveTab('schedule')}
+              refreshTrigger={refreshTrigger}
+              onDataChanged={triggerRefresh}
+            />
+          </FeatureErrorBoundary>
         ) : (
           <FeatureErrorBoundary>
             <ProductivityDashboard
@@ -847,10 +902,15 @@ export default function App() {
           onResume={focusTimer.resume}
           onStop={() => focusTimer.stop(true)}
           onComplete={(markDone) => {
+            const currentElapsed = !focusTimer.timerState.isBreakPhase ? focusTimer.timerState.elapsedSeconds : 0;
+            const totalSecs = (focusTimer.timerState.accumulatedFocusSeconds || 0) + currentElapsed;
+            const mins = Math.max(1, Math.round(totalSecs / 60));
             focusTimer.complete(markDone);
             setIsFocusModalOpen(false);
+            showFocusToast(`Focus session saved! Logged ${mins}m of productive deep work.`);
           }}
           onStartBreak={focusTimer.startBreak}
+          onResumeFocus={focusTimer.resumeFocus}
           onAddTime={focusTimer.addMinutes}
           onSelectMode={focusTimer.setMode}
           onSelectTask={focusTimer.setTask}
@@ -965,6 +1025,34 @@ export default function App() {
         onClose={() => setIsSuggestModalOpen(false)}
         currentUser={authUser || user}
       />
+
+      {/* Floating Offline & Workbox Sync Indicator */}
+      <OfflineIndicator />
+
+      {/* Focus Session Completion Toast Confirmation */}
+      {focusToast && (
+        <aside
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-6 right-6 z-50 flex items-center space-x-3 bg-stone-900/95 text-stone-100 border border-emerald-500/50 px-4 py-3 rounded-2xl shadow-2xl backdrop-blur-md animate-in fade-in slide-in-from-bottom-4 duration-200 select-none max-w-sm"
+        >
+          <div className="w-8 h-8 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
+            <CheckCircle2 className="w-5 h-5" />
+          </div>
+          <div className="text-xs">
+            <div className="font-semibold text-emerald-400">Focus Session Recorded</div>
+            <div className="text-stone-300">{focusToast}</div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setFocusToast(null)}
+            className="text-stone-500 hover:text-stone-300 text-xs ml-2 p-1 cursor-pointer"
+            aria-label="Dismiss notification"
+          >
+            ✕
+          </button>
+        </aside>
+      )}
     </div>
   );
 }

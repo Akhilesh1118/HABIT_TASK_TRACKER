@@ -1,0 +1,1293 @@
+import React, { useState, useMemo } from 'react';
+import {
+  BookOpen,
+  Plus,
+  ChevronDown,
+  ChevronRight,
+  CheckCircle2,
+  Clock,
+  RotateCcw,
+  BarChart3,
+  Search,
+  Filter,
+  Calendar,
+  Layers,
+  Sparkles,
+  ArrowUp,
+  ArrowDown,
+  Edit2,
+  Trash2,
+  Flame,
+  AlertCircle,
+  FileText,
+  Play,
+  ListTodo,
+  Check,
+  Award,
+  Upload,
+} from 'lucide-react';
+import type {
+  SyllabusPlan,
+  SyllabusSubject,
+  SyllabusChapter,
+  SyllabusTopic,
+  TopicStatus,
+  TopicDifficulty,
+  DailySummaryItem,
+} from '../../types';
+import { storageService } from '../../services/storageService';
+import {
+  calculateSyllabusStats,
+  getTopicsRequiringRevision,
+  getTodayPlannedTopics,
+} from '../../utils/syllabusUtils';
+import {
+  PlanModal,
+  SubjectModal,
+  ChapterModal,
+  TopicModal,
+  ScheduleTopicModal,
+  TemplatePickerModal,
+  ImportSyllabusModal,
+} from './SyllabusModals';
+import { SyllabusAnalyticsModal } from './SyllabusAnalyticsModal';
+
+interface SyllabusDashboardProps {
+  todayDate: string;
+  onStartFocusForTopic: (topic: SyllabusTopic, subjectName: string) => void;
+  onScheduleTopicAsTask: (taskData: any) => void;
+  theme?: 'light' | 'dark';
+}
+
+export const SyllabusDashboard: React.FC<SyllabusDashboardProps> = ({
+  todayDate,
+  onStartFocusForTopic,
+  onScheduleTopicAsTask,
+  theme = 'light',
+}) => {
+  const [plans, setPlans] = useState<SyllabusPlan[]>(() => storageService.getSyllabusPlans());
+  const [activePlanId, setActivePlanId] = useState<string>(() => {
+    const active = storageService.getActiveSyllabusPlan();
+    return active ? active.id : '';
+  });
+
+  // Search and filter states
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | TopicStatus>('all');
+  const [difficultyFilter, setDifficultyFilter] = useState<'all' | TopicDifficulty>('all');
+
+  // Accordion state: which subjects and chapters are expanded
+  const [expandedSubjects, setExpandedSubjects] = useState<Record<string, boolean>>({});
+  const [expandedChapters, setExpandedChapters] = useState<Record<string, boolean>>({});
+  const [expandedNotes, setExpandedNotes] = useState<Record<string, boolean>>({});
+
+  // Modals state
+  const [isPlanModalOpen, setIsPlanModalOpen] = useState(false);
+  const [editingPlan, setEditingPlan] = useState<SyllabusPlan | null>(null);
+
+  const [isSubjectModalOpen, setIsSubjectModalOpen] = useState(false);
+  const [editingSubject, setEditingSubject] = useState<SyllabusSubject | null>(null);
+
+  const [isChapterModalOpen, setIsChapterModalOpen] = useState(false);
+  const [editingChapter, setEditingChapter] = useState<{ chapter: SyllabusChapter | null; subjectId: string; subjectName: string } | null>(null);
+
+  const [isTopicModalOpen, setIsTopicModalOpen] = useState(false);
+  const [editingTopic, setEditingTopic] = useState<{ topic: SyllabusTopic | null; subjectId: string; chapterId: string; chapterName: string } | null>(null);
+
+  const [scheduleTopicTarget, setScheduleTopicTarget] = useState<{ topic: SyllabusTopic; subjectName: string } | null>(null);
+  const [isAnalyticsOpen, setIsAnalyticsOpen] = useState(false);
+  const [isTemplateModalOpen, setIsTemplateModalOpen] = useState(false);
+  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+
+  // Active plan
+  const currentPlan = useMemo(() => {
+    return plans.find((p) => p.id === activePlanId) || plans[0] || null;
+  }, [plans, activePlanId]);
+
+  // Expand subjects by default if first load
+  React.useEffect(() => {
+    if (currentPlan && Object.keys(expandedSubjects).length === 0) {
+      const initialSubs: Record<string, boolean> = {};
+      const initialChaps: Record<string, boolean> = {};
+      currentPlan.subjects?.forEach((s, idx) => {
+        initialSubs[s.id] = idx === 0 || idx === 1; // expand first 2 subjects
+        s.chapters?.forEach((c, cIdx) => {
+          initialChaps[c.id] = cIdx === 0; // expand first chapter
+        });
+      });
+      setExpandedSubjects(initialSubs);
+      setExpandedChapters(initialChaps);
+    }
+  }, [currentPlan]);
+
+  const stats = useMemo(() => {
+    return calculateSyllabusStats(currentPlan);
+  }, [currentPlan]);
+
+  const topicsNeedingRevision = useMemo(() => {
+    return getTopicsRequiringRevision(currentPlan);
+  }, [currentPlan]);
+
+  const todayPlanned = useMemo(() => {
+    return getTodayPlannedTopics(currentPlan, todayDate);
+  }, [currentPlan, todayDate]);
+
+  const refreshPlans = () => {
+    const updated = storageService.getSyllabusPlans();
+    setPlans(updated);
+  };
+
+  // Subject accordion toggle
+  const toggleSubject = (subId: string) => {
+    setExpandedSubjects((prev) => ({ ...prev, [subId]: !prev[subId] }));
+  };
+
+  // Chapter accordion toggle
+  const toggleChapter = (chapId: string) => {
+    setExpandedChapters((prev) => ({ ...prev, [chapId]: !prev[chapId] }));
+  };
+
+  // Notes drawer toggle
+  const toggleNotes = (topicId: string) => {
+    setExpandedNotes((prev) => ({ ...prev, [topicId]: !prev[topicId] }));
+  };
+
+  // Plan actions
+  const handleSavePlan = (planData: any) => {
+    const saved = storageService.saveSyllabusPlan(planData);
+    refreshPlans();
+    setActivePlanId(saved.id);
+  };
+
+  const handleDeletePlan = (planId: string) => {
+    if (plans.length <= 1) {
+      alert('You must have at least one syllabus plan.');
+      return;
+    }
+    if (confirm('Are you sure you want to delete this entire syllabus plan?')) {
+      storageService.deleteSyllabusPlan(planId);
+      refreshPlans();
+      const remaining = storageService.getSyllabusPlans();
+      if (remaining.length > 0) setActivePlanId(remaining[0].id);
+    }
+  };
+
+  // Subject actions
+  const handleSaveSubject = (data: any) => {
+    if (!currentPlan) return;
+    if (data.id) {
+      storageService.updateSubject(currentPlan.id, data.id, data);
+    } else {
+      const created = storageService.addSubjectToPlan(currentPlan.id, data);
+      if (created) {
+        setExpandedSubjects((prev) => ({ ...prev, [created.id]: true }));
+      }
+    }
+    refreshPlans();
+  };
+
+  const handleDeleteSubject = (subId: string, subName: string) => {
+    if (!currentPlan) return;
+    if (confirm(`Are you sure you want to delete "${subName}" and all its chapters?`)) {
+      storageService.deleteSubject(currentPlan.id, subId);
+      refreshPlans();
+    }
+  };
+
+  const handleMoveSubject = (subId: string, direction: 'up' | 'down') => {
+    if (!currentPlan) return;
+    const subjects = currentPlan.subjects || [];
+    const index = subjects.findIndex((s) => s.id === subId);
+    if (index === -1) return;
+
+    const newIndex = direction === 'up' ? index - 1 : index + 1;
+    if (newIndex < 0 || newIndex >= subjects.length) return;
+
+    const copy = [...subjects];
+    const [moved] = copy.splice(index, 1);
+    copy.splice(newIndex, 0, moved);
+
+    storageService.reorderSubjects(
+      currentPlan.id,
+      copy.map((s) => s.id)
+    );
+    refreshPlans();
+  };
+
+  // Chapter actions
+  const handleSaveChapter = (data: any) => {
+    if (!currentPlan || !editingChapter) return;
+    if (data.id) {
+      storageService.updateChapter(currentPlan.id, editingChapter.subjectId, data.id, data);
+    } else {
+      const created = storageService.addChapterToSubject(currentPlan.id, editingChapter.subjectId, data);
+      if (created) {
+        setExpandedChapters((prev) => ({ ...prev, [created.id]: true }));
+      }
+    }
+    refreshPlans();
+  };
+
+  const handleDeleteChapter = (subId: string, chapId: string, chapName: string) => {
+    if (!currentPlan) return;
+    if (confirm(`Delete chapter "${chapName}" and its topics?`)) {
+      storageService.deleteChapter(currentPlan.id, subId, chapId);
+      refreshPlans();
+    }
+  };
+
+  // Topic actions
+  const handleSaveTopic = (data: any) => {
+    if (!currentPlan || !editingTopic) return;
+    if (data.id) {
+      storageService.updateTopic(currentPlan.id, editingTopic.subjectId, editingTopic.chapterId, data.id, data);
+    } else {
+      storageService.addTopicToChapter(currentPlan.id, editingTopic.subjectId, editingTopic.chapterId, data);
+    }
+    refreshPlans();
+  };
+
+  const handleDeleteTopic = (subId: string, chapId: string, topId: string, topName: string) => {
+    if (!currentPlan) return;
+    if (confirm(`Delete topic "${topName}"?`)) {
+      storageService.deleteTopic(currentPlan.id, subId, chapId, topId);
+      refreshPlans();
+    }
+  };
+
+  const handleUpdateTopicStatus = (subId: string, chapId: string, topId: string, newStatus: TopicStatus) => {
+    if (!currentPlan) return;
+    storageService.updateTopic(currentPlan.id, subId, chapId, topId, { status: newStatus });
+    refreshPlans();
+  };
+
+  const handleToggleRevision = (topId: string, revNum: 1 | 2 | 3) => {
+    if (!currentPlan) return;
+    storageService.toggleTopicRevision(currentPlan.id, topId, revNum);
+    refreshPlans();
+  };
+
+  const handleSelectTemplate = (templateId: string, customTitle?: string) => {
+    const newPlan = storageService.cloneTemplateIntoPlan(templateId, customTitle);
+    refreshPlans();
+    if (newPlan) {
+      setActivePlanId(newPlan.id);
+    }
+  };
+
+  const handleImportPlan = (data: Partial<SyllabusPlan>) => {
+    const newPlan = storageService.importSyllabusPlan(data);
+    refreshPlans();
+    if (newPlan) {
+      setActivePlanId(newPlan.id);
+    }
+  };
+
+  // Filtered subjects
+  const filteredSubjects = useMemo(() => {
+    if (!currentPlan) return [];
+    if (!searchQuery.trim() && statusFilter === 'all' && difficultyFilter === 'all') {
+      return currentPlan.subjects || [];
+    }
+
+    const query = searchQuery.toLowerCase().trim();
+
+    return (currentPlan.subjects || []).map((sub) => {
+      const matchingChapters = (sub.chapters || []).map((chap) => {
+        const matchingTopics = (chap.topics || []).filter((top) => {
+          const matchesQuery =
+            !query ||
+            top.name.toLowerCase().includes(query) ||
+            (top.notes || '').toLowerCase().includes(query) ||
+            chap.name.toLowerCase().includes(query) ||
+            sub.name.toLowerCase().includes(query);
+
+          const matchesStatus = statusFilter === 'all' || top.status === statusFilter;
+          const matchesDifficulty = difficultyFilter === 'all' || top.difficulty === difficultyFilter;
+
+          return matchesQuery && matchesStatus && matchesDifficulty;
+        });
+
+        return { ...chap, topics: matchingTopics };
+      }).filter((chap) => chap.topics.length > 0 || !query);
+
+      return { ...sub, chapters: matchingChapters };
+    }).filter((sub) => sub.chapters.length > 0 || !query);
+  }, [currentPlan, searchQuery, statusFilter, difficultyFilter]);
+
+  return (
+    <div className="space-y-6 animate-in fade-in duration-200">
+      {/* ========================================================
+          1. HEADER & PLAN SELECTOR CONTROLS
+         ======================================================== */}
+      <div className="bg-white dark:bg-stone-900 border border-stone-200/90 dark:border-stone-800 rounded-3xl p-4 sm:p-6 shadow-xs">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex items-start sm:items-center space-x-3.5">
+            <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-emerald-600 to-teal-500 text-white flex items-center justify-center shadow-md shadow-emerald-950/20 shrink-0">
+              <BookOpen className="w-6 h-6" />
+            </div>
+            <div>
+              <div className="flex items-center space-x-2">
+                <span className="text-[10px] font-mono uppercase tracking-wider font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full">
+                  Syllabus Master
+                </span>
+                {currentPlan?.targetExam && (
+                  <span className="text-[10px] font-mono text-stone-500 bg-stone-100 dark:bg-stone-800 px-2 py-0.5 rounded-full">
+                    {currentPlan.targetExam}
+                  </span>
+                )}
+              </div>
+              <h1 className="text-xl sm:text-2xl font-black text-stone-900 dark:text-stone-100 mt-0.5">
+                {currentPlan ? currentPlan.title : 'Syllabus Manager'}
+              </h1>
+              <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5 line-clamp-1">
+                {currentPlan?.description || 'Your personalized curriculum & revision tracking dashboard'}
+              </p>
+            </div>
+          </div>
+
+          {/* Action CTAs */}
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Plan Switcher */}
+            {plans.length > 0 && (
+              <div className="relative">
+                <select
+                  value={activePlanId}
+                  onChange={(e) => setActivePlanId(e.target.value)}
+                  className="px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-850 text-xs font-bold text-stone-800 dark:text-stone-200 focus:ring-2 focus:ring-emerald-500 focus:outline-hidden cursor-pointer"
+                >
+                  {plans.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.title} {p.isDefault ? '★' : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {/* Template Selector Button */}
+            <button
+              onClick={() => setIsTemplateModalOpen(true)}
+              className="flex items-center space-x-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800 hover:bg-purple-100 dark:hover:bg-purple-900/60 transition-all cursor-pointer shadow-2xs"
+              title="Choose from curated syllabus templates"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Templates</span>
+            </button>
+
+            {/* Import Button */}
+            <button
+              onClick={() => setIsImportModalOpen(true)}
+              className="flex items-center space-x-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-750 text-stone-800 dark:text-stone-200 border border-stone-200/80 dark:border-stone-700 transition-all cursor-pointer shadow-2xs"
+              title="Import syllabus from JSON or text outline"
+            >
+              <Upload className="w-3.5 h-3.5 text-stone-600 dark:text-stone-300" />
+              <span>Import</span>
+            </button>
+
+            {/* Analytics CTA */}
+            {currentPlan && (
+              <button
+                onClick={() => setIsAnalyticsOpen(true)}
+                className="flex items-center space-x-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-750 text-stone-800 dark:text-stone-200 border border-stone-200/80 dark:border-stone-700 transition-all cursor-pointer shadow-2xs"
+              >
+                <BarChart3 className="w-3.5 h-3.5 text-emerald-500" />
+                <span>Analytics</span>
+              </button>
+            )}
+
+            {/* Add Subject CTA */}
+            {currentPlan && (
+              <button
+                onClick={() => {
+                  setEditingSubject(null);
+                  setIsSubjectModalOpen(true);
+                }}
+                className="flex items-center space-x-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm shadow-emerald-950/20 active:scale-95 transition-all cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Add Subject</span>
+              </button>
+            )}
+
+            {/* Edit / New Plan dropdown options */}
+            {currentPlan && (
+              <button
+                onClick={() => {
+                  setEditingPlan(currentPlan);
+                  setIsPlanModalOpen(true);
+                }}
+                title="Edit Plan Settings"
+                className="p-2 rounded-xl bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-750 text-stone-500 hover:text-stone-800 dark:hover:text-stone-200 transition-colors cursor-pointer"
+              >
+                <Edit2 className="w-4 h-4" />
+              </button>
+            )}
+
+            <button
+              onClick={() => {
+                setEditingPlan(null);
+                setIsPlanModalOpen(true);
+              }}
+              title="Create New Syllabus Plan"
+              className="flex items-center space-x-1 px-3 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-750 text-emerald-600 dark:text-emerald-400 font-bold text-xs transition-colors cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>New Plan</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* ========================================================
+          2. OVERVIEW CARDS (PHASE 1)
+         ======================================================== */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+        <div className="p-4 rounded-2xl bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 shadow-2xs">
+          <span className="text-[11px] font-semibold text-stone-500 dark:text-stone-400">Total Subjects</span>
+          <div className="text-2xl font-black font-mono text-stone-900 dark:text-stone-100 mt-1">
+            {stats.totalSubjects}
+          </div>
+          <span className="text-[10px] text-stone-500">Modules</span>
+        </div>
+
+        <div className="p-4 rounded-2xl bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 shadow-2xs">
+          <span className="text-[11px] font-semibold text-stone-500 dark:text-stone-400">Total Chapters</span>
+          <div className="text-2xl font-black font-mono text-stone-900 dark:text-stone-100 mt-1">
+            {stats.totalChapters}
+          </div>
+          <span className="text-[10px] text-stone-500">Curriculum units</span>
+        </div>
+
+        <div className="p-4 rounded-2xl bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 shadow-2xs">
+          <span className="text-[11px] font-semibold text-stone-500 dark:text-stone-400">Total Topics</span>
+          <div className="text-2xl font-black font-mono text-stone-900 dark:text-stone-100 mt-1">
+            {stats.totalTopics}
+          </div>
+          <span className="text-[10px] text-stone-500">Granular goals</span>
+        </div>
+
+        <div className="p-4 rounded-2xl bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 shadow-2xs">
+          <span className="text-[11px] font-semibold text-stone-500 dark:text-stone-400">Completed Topics</span>
+          <div className="text-2xl font-black font-mono text-emerald-600 dark:text-emerald-400 mt-1">
+            {stats.completedTopics}
+          </div>
+          <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">
+            {stats.completionPercentage}% mastered
+          </span>
+        </div>
+
+        <div className="p-4 rounded-2xl bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 shadow-2xs">
+          <span className="text-[11px] font-semibold text-stone-500 dark:text-stone-400">Pending Topics</span>
+          <div className="text-2xl font-black font-mono text-amber-600 dark:text-amber-400 mt-1">
+            {stats.pendingTopics}
+          </div>
+          <span className="text-[10px] text-amber-600 dark:text-amber-400 font-medium">
+            {stats.inProgressTopics} in progress
+          </span>
+        </div>
+
+        <div className="p-4 rounded-2xl bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 shadow-2xs">
+          <span className="text-[11px] font-semibold text-stone-500 dark:text-stone-400">Overall Mastery</span>
+          <div className="text-2xl font-black font-mono text-emerald-600 dark:text-emerald-400 mt-1">
+            {stats.completionPercentage}%
+          </div>
+          <div className="w-full bg-stone-200 dark:bg-stone-800 h-1.5 rounded-full mt-2 overflow-hidden">
+            <div
+              className="bg-emerald-500 h-full rounded-full transition-all duration-500"
+              style={{ width: `${stats.completionPercentage}%` }}
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* ========================================================
+          3. PROGRESS OVERVIEW & REVISION BANNER
+         ======================================================== */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        {/* Overall Completion Progress */}
+        <div className="lg:col-span-2 p-5 rounded-3xl bg-white dark:bg-stone-900 border border-stone-200/90 dark:border-stone-800 shadow-xs">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400 flex items-center space-x-1.5">
+              <span>Overall Syllabus Progress</span>
+            </h3>
+            <span className="font-mono text-xs font-bold text-emerald-600 dark:text-emerald-400">
+              {stats.completedTopics} of {stats.totalTopics} topics completed ({stats.completionPercentage}%)
+            </span>
+          </div>
+
+          {/* Master Progress Bar */}
+          <div className="w-full h-3.5 rounded-full bg-stone-100 dark:bg-stone-800 overflow-hidden p-0.5 border border-stone-200 dark:border-stone-750">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all duration-700 shadow-xs"
+              style={{ width: `${stats.completionPercentage}%` }}
+            />
+          </div>
+
+          {/* Subject Pills */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mt-4 pt-4 border-t border-stone-100 dark:border-stone-800">
+            {stats.subjectStats.map((s) => (
+              <div key={s.subjectId} className="p-2.5 rounded-xl bg-stone-50 dark:bg-stone-850 border border-stone-200/60 dark:border-stone-800">
+                <div className="flex items-center justify-between text-[11px] font-semibold mb-1 truncate">
+                  <span className="truncate">{s.icon} {s.subjectName}</span>
+                  <span className="font-mono font-bold shrink-0">{s.percentage}%</span>
+                </div>
+                <div className="w-full h-1.5 rounded-full bg-stone-200 dark:bg-stone-800 overflow-hidden">
+                  <div
+                    className="h-full rounded-full"
+                    style={{ width: `${s.percentage}%`, backgroundColor: s.color || '#10b981' }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Revision & Study Highlights */}
+        <div className="p-5 rounded-3xl bg-white dark:bg-stone-900 border border-stone-200/90 dark:border-stone-800 shadow-xs flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between mb-2">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-purple-700 dark:text-purple-400 flex items-center space-x-1.5">
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Revision Tracker</span>
+              </h3>
+              <span className="font-mono text-xs font-bold text-purple-600 dark:text-purple-300">
+                {stats.totalRevisionsCompleted} total
+              </span>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2 mt-3 text-center">
+              <div className="p-2.5 rounded-xl bg-purple-500/10 border border-purple-500/20">
+                <span className="text-[10px] font-bold text-purple-700 dark:text-purple-300">R1</span>
+                <div className="text-base font-black font-mono text-purple-900 dark:text-purple-200">
+                  {stats.r1CompletedCount}
+                </div>
+                <span className="text-[9px] text-purple-600 dark:text-purple-400">1st Rev</span>
+              </div>
+              <div className="p-2.5 rounded-xl bg-purple-500/10 border border-purple-500/20">
+                <span className="text-[10px] font-bold text-purple-700 dark:text-purple-300">R2</span>
+                <div className="text-base font-black font-mono text-purple-900 dark:text-purple-200">
+                  {stats.r2CompletedCount}
+                </div>
+                <span className="text-[9px] text-purple-600 dark:text-purple-400">2nd Rev</span>
+              </div>
+              <div className="p-2.5 rounded-xl bg-purple-500/10 border border-purple-500/20">
+                <span className="text-[10px] font-bold text-purple-700 dark:text-purple-300">R3</span>
+                <div className="text-base font-black font-mono text-purple-900 dark:text-purple-200">
+                  {stats.r3CompletedCount}
+                </div>
+                <span className="text-[9px] text-purple-600 dark:text-purple-400">Mastery</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="pt-3 mt-3 border-t border-stone-100 dark:border-stone-800 text-xs text-stone-500 dark:text-stone-400 flex items-center justify-between">
+            <span>Focus Study Logged:</span>
+            <span className="font-mono font-bold text-sky-600 dark:text-sky-400">
+              {Math.floor(stats.totalStudyMinutes / 60)}h {stats.totalStudyMinutes % 60}m
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* ========================================================
+          4. EMPTY STATE OR ACTIVE SUBJECT SECTIONS
+         ======================================================== */}
+      {!currentPlan || (currentPlan.subjects || []).length === 0 ? (
+        <div className="p-8 sm:p-12 text-center bg-white dark:bg-stone-900 rounded-3xl border border-stone-200/90 dark:border-stone-800 shadow-sm space-y-6">
+          <div className="mx-auto w-20 h-20 rounded-3xl bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center ring-8 ring-emerald-500/5">
+            <Sparkles className="w-10 h-10 animate-pulse" />
+          </div>
+
+          <div className="max-w-lg mx-auto space-y-2">
+            <h3 className="text-xl sm:text-2xl font-black text-stone-900 dark:text-stone-100">
+              Your syllabus journey starts here!
+            </h3>
+            <p className="text-xs sm:text-sm text-stone-500 dark:text-stone-400 leading-relaxed">
+              Organize your preparation into a structured, trackable roadmap. Choose a proven curriculum template, create custom subjects from scratch, or import your existing study outline.
+            </p>
+          </div>
+
+          {/* 3 Option Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 max-w-4xl mx-auto pt-2 text-left">
+            {/* 1. Create New Syllabus */}
+            <div
+              onClick={() => {
+                setEditingPlan(null);
+                setIsPlanModalOpen(true);
+              }}
+              className="p-5 rounded-2xl border-2 border-dashed border-stone-200 dark:border-stone-800 hover:border-emerald-500 dark:hover:border-emerald-500 bg-stone-50/60 dark:bg-stone-850/60 hover:bg-emerald-500/5 dark:hover:bg-emerald-500/10 transition-all duration-150 cursor-pointer group flex flex-col justify-between"
+            >
+              <div>
+                <div className="w-11 h-11 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
+                  <Plus className="w-5 h-5" />
+                </div>
+                <h4 className="font-bold text-sm text-stone-900 dark:text-stone-100 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
+                  Create New Syllabus
+                </h4>
+                <p className="text-xs text-stone-500 dark:text-stone-400 mt-1.5 leading-relaxed">
+                  Design a personalized syllabus plan from scratch with subjects, chapters, and topics tailored to your exact goal.
+                </p>
+              </div>
+              <div className="mt-4 pt-3 border-t border-stone-200/60 dark:border-stone-800 text-xs font-bold text-emerald-600 dark:text-emerald-400 flex items-center space-x-1">
+                <span>Start from scratch</span>
+                <span>&rarr;</span>
+              </div>
+            </div>
+
+            {/* 2. Choose a Syllabus Template */}
+            <div
+              onClick={() => setIsTemplateModalOpen(true)}
+              className="p-5 rounded-2xl border border-purple-500/30 hover:border-purple-500 bg-gradient-to-br from-purple-500/5 via-transparent to-purple-500/10 hover:bg-purple-500/10 transition-all duration-150 cursor-pointer group flex flex-col justify-between relative overflow-hidden shadow-2xs"
+            >
+              <span className="absolute top-3 right-3 text-[9px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-700 dark:text-purple-300">
+                Recommended
+              </span>
+              <div>
+                <div className="w-11 h-11 rounded-xl bg-purple-500/10 text-purple-600 dark:text-purple-400 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
+                  <Sparkles className="w-5 h-5" />
+                </div>
+                <h4 className="font-bold text-sm text-stone-900 dark:text-stone-100 group-hover:text-purple-600 dark:group-hover:text-purple-400 transition-colors">
+                  Choose a Syllabus Template
+                </h4>
+                <p className="text-xs text-stone-500 dark:text-stone-400 mt-1.5 leading-relaxed">
+                  Select from SSC CGL, UPSC CSE, University Degree, or Tech/FAANG templates. Cloned with zero progress so you start fresh.
+                </p>
+              </div>
+              <div className="mt-4 pt-3 border-t border-purple-500/20 text-xs font-bold text-purple-600 dark:text-purple-400 flex items-center space-x-1">
+                <span>Browse 4 Templates</span>
+                <span>&rarr;</span>
+              </div>
+            </div>
+
+            {/* 3. Import Syllabus */}
+            <div
+              onClick={() => setIsImportModalOpen(true)}
+              className="p-5 rounded-2xl border border-sky-500/30 hover:border-sky-500 bg-gradient-to-br from-sky-500/5 via-transparent to-sky-500/10 hover:bg-sky-500/10 transition-all duration-150 cursor-pointer group flex flex-col justify-between"
+            >
+              <div>
+                <div className="w-11 h-11 rounded-xl bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
+                  <Upload className="w-5 h-5" />
+                </div>
+                <h4 className="font-bold text-sm text-stone-900 dark:text-stone-100 group-hover:text-sky-600 dark:group-hover:text-sky-400 transition-colors">
+                  Import Syllabus
+                </h4>
+                <p className="text-xs text-stone-500 dark:text-stone-400 mt-1.5 leading-relaxed">
+                  Paste structured JSON or a plain-text syllabus outline to instantly import your curriculum.
+                </p>
+              </div>
+              <div className="mt-4 pt-3 border-t border-sky-500/20 text-xs font-bold text-sky-600 dark:text-sky-400 flex items-center space-x-1">
+                <span>Import Outline</span>
+                <span>&rarr;</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <>
+          {/* ========================================================
+              4. TODAY'S PLANNED TOPICS (PHASE 5)
+             ======================================================== */}
+      {todayPlanned.length > 0 && (
+        <div className="p-4 sm:p-5 rounded-3xl bg-gradient-to-r from-emerald-500/10 via-teal-500/5 to-transparent border border-emerald-500/20">
+          <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center space-x-2 text-emerald-900 dark:text-emerald-300 font-bold text-sm">
+              <Calendar className="w-4 h-4 text-emerald-500" />
+              <span>Today's Planned Syllabus Topics ({todayPlanned.length})</span>
+            </div>
+            <span className="text-[11px] font-mono text-emerald-600 dark:text-emerald-400">
+              {todayDate}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            {todayPlanned.map(({ subject, chapter, topic }) => (
+              <div
+                key={topic.id}
+                className="p-3 rounded-2xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 shadow-2xs flex items-center justify-between"
+              >
+                <div className="min-w-0 pr-2">
+                  <div className="flex items-center space-x-1.5 text-[10px] text-stone-500 dark:text-stone-400 truncate">
+                    <span>{subject.icon}</span>
+                    <span className="truncate">{subject.name} • {chapter.name}</span>
+                  </div>
+                  <h4 className="text-xs font-bold text-stone-900 dark:text-stone-100 truncate mt-0.5">
+                    {topic.name}
+                  </h4>
+                </div>
+
+                <div className="flex items-center space-x-1.5 shrink-0">
+                  <button
+                    onClick={() => onStartFocusForTopic(topic, subject.name)}
+                    className="p-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-stone-950 transition-all font-bold text-[10px] flex items-center space-x-1 shadow-xs cursor-pointer active:scale-95"
+                    title="Launch Focus Mode for this topic"
+                  >
+                    <Play className="w-3.5 h-3.5 fill-current" />
+                    <span className="hidden sm:inline">Focus</span>
+                  </button>
+                  {topic.status !== 'completed' && (
+                    <button
+                      onClick={() => handleUpdateTopicStatus(subject.id, chapter.id, topic.id, 'completed')}
+                      className="p-1.5 rounded-xl border border-stone-200 dark:border-stone-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-stone-500 hover:text-emerald-600 transition-colors"
+                      title="Mark as completed"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================
+          5. SEARCH & FILTER CONTROLS
+         ======================================================== */}
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 p-3 rounded-2xl bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 text-xs">
+        {/* Search */}
+        <div className="relative flex-1">
+          <Search className="w-4 h-4 text-stone-400 absolute left-3 top-2.5" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search syllabus topics, chapters, notes, formulas..."
+            className="w-full pl-9 pr-3.5 py-1.5 rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-850 focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
+          />
+        </div>
+
+        {/* Filter Group */}
+        <div className="flex items-center space-x-2 shrink-0">
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value as any)}
+            className="px-2.5 py-1.5 rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-850 font-semibold cursor-pointer"
+          >
+            <option value="all">All Statuses</option>
+            <option value="not_started">⚪ Not Started</option>
+            <option value="in_progress">🟡 In Progress</option>
+            <option value="completed">🟢 Completed</option>
+            <option value="needs_revision">🔴 Needs Revision</option>
+          </select>
+
+          <select
+            value={difficultyFilter}
+            onChange={(e) => setDifficultyFilter(e.target.value as any)}
+            className="px-2.5 py-1.5 rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-850 font-semibold cursor-pointer"
+          >
+            <option value="all">All Difficulties</option>
+            <option value="easy">🟢 Easy</option>
+            <option value="medium">🟡 Medium</option>
+            <option value="hard">🔴 Hard</option>
+          </select>
+
+          {(searchQuery || statusFilter !== 'all' || difficultyFilter !== 'all') && (
+            <button
+              onClick={() => {
+                setSearchQuery('');
+                setStatusFilter('all');
+                setDifficultyFilter('all');
+              }}
+              className="px-2.5 py-1.5 rounded-xl text-stone-500 hover:text-stone-800 dark:hover:text-stone-200 transition-colors font-semibold"
+            >
+              Reset
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* ========================================================
+          6. SUBJECT SECTIONS (PHASES 2 & 3)
+         ======================================================== */}
+      <div className="space-y-4">
+        {filteredSubjects.length === 0 ? (
+          <div className="p-8 text-center bg-white dark:bg-stone-900 rounded-3xl border border-stone-200 dark:border-stone-800">
+            <p className="text-sm font-semibold text-stone-500">
+              No subjects or topics match your filters.
+            </p>
+          </div>
+        ) : (
+          filteredSubjects.map((subject, subIndex) => {
+            const isSubExpanded = expandedSubjects[subject.id] ?? true;
+            const subStat = stats.subjectStats.find((s) => s.subjectId === subject.id);
+            const totalSubTopics = subStat?.totalTopics || 0;
+            const completedSubTopics = subStat?.completedTopics || 0;
+            const subPercentage = subStat?.percentage || 0;
+
+            return (
+              <div
+                key={subject.id}
+                className="bg-white dark:bg-stone-900 border border-stone-200/90 dark:border-stone-800 rounded-3xl shadow-xs overflow-hidden transition-all duration-200"
+              >
+                {/* Subject Header */}
+                <div
+                  className="flex flex-col sm:flex-row sm:items-center justify-between p-4 sm:p-5 gap-3 border-b border-stone-100 dark:border-stone-800/80 hover:bg-stone-50/50 dark:hover:bg-stone-850/40 transition-colors"
+                  style={{ borderLeftWidth: '6px', borderLeftColor: subject.color || '#10b981' }}
+                >
+                  <div
+                    onClick={() => toggleSubject(subject.id)}
+                    className="flex items-center space-x-3 cursor-pointer flex-1 min-w-0"
+                  >
+                    <span className="text-2xl p-2 rounded-2xl bg-stone-100 dark:bg-stone-800 shrink-0">
+                      {subject.icon || '📚'}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center space-x-2">
+                        <h3 className="font-extrabold text-base text-stone-900 dark:text-stone-100 truncate">
+                          {subject.name}
+                        </h3>
+                        <span className="font-mono text-xs font-bold text-stone-500 bg-stone-100 dark:bg-stone-800 px-2 py-0.5 rounded-full shrink-0">
+                          {completedSubTopics}/{totalSubTopics} ({subPercentage}%)
+                        </span>
+                      </div>
+                      {subject.description && (
+                        <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5 truncate">
+                          {subject.description}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Subject Controls & Progress */}
+                  <div className="flex items-center justify-between sm:justify-end space-x-2 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-stone-100 dark:border-stone-800">
+                    <button
+                      onClick={() => {
+                        setEditingChapter({ chapter: null, subjectId: subject.id, subjectName: subject.name });
+                        setIsChapterModalOpen(true);
+                      }}
+                      className="flex items-center space-x-1 px-3 py-1.5 rounded-xl text-xs font-bold bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-750 text-stone-800 dark:text-stone-200 transition-colors cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Add Chapter</span>
+                    </button>
+
+                    {/* Move Up/Down Reorder */}
+                    <button
+                      onClick={() => handleMoveSubject(subject.id, 'up')}
+                      disabled={subIndex === 0}
+                      title="Move Subject Up"
+                      className="p-1.5 rounded-lg border border-stone-200 dark:border-stone-750 hover:bg-stone-100 dark:hover:bg-stone-800 disabled:opacity-30 disabled:cursor-not-allowed text-stone-500"
+                    >
+                      <ArrowUp className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      onClick={() => handleMoveSubject(subject.id, 'down')}
+                      disabled={subIndex === filteredSubjects.length - 1}
+                      title="Move Subject Down"
+                      className="p-1.5 rounded-lg border border-stone-200 dark:border-stone-750 hover:bg-stone-100 dark:hover:bg-stone-800 disabled:opacity-30 disabled:cursor-not-allowed text-stone-500"
+                    >
+                      <ArrowDown className="w-3.5 h-3.5" />
+                    </button>
+
+                    {/* Edit Subject */}
+                    <button
+                      onClick={() => {
+                        setEditingSubject(subject);
+                        setIsSubjectModalOpen(true);
+                      }}
+                      title="Edit Subject"
+                      className="p-1.5 rounded-lg border border-stone-200 dark:border-stone-750 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-500 hover:text-stone-800 dark:hover:text-stone-200"
+                    >
+                      <Edit2 className="w-3.5 h-3.5" />
+                    </button>
+
+                    {/* Delete Subject */}
+                    <button
+                      onClick={() => handleDeleteSubject(subject.id, subject.name)}
+                      title="Delete Subject"
+                      className="p-1.5 rounded-lg border border-stone-200 dark:border-stone-750 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-stone-400 hover:text-rose-600"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+
+                    {/* Accordion expand arrow */}
+                    <button
+                      onClick={() => toggleSubject(subject.id)}
+                      className="p-1.5 rounded-lg hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-400 transition-transform"
+                    >
+                      {isSubExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Chapters and Topics inside expanded Subject */}
+                {isSubExpanded && (
+                  <div className="p-3 sm:p-5 space-y-4 bg-stone-50/40 dark:bg-stone-950/30">
+                    {(subject.chapters || []).length === 0 ? (
+                      <div className="p-6 text-center border-2 border-dashed border-stone-200 dark:border-stone-800 rounded-2xl">
+                        <p className="text-xs text-stone-500 mb-2">
+                          No chapters created yet in {subject.name}.
+                        </p>
+                        <button
+                          onClick={() => {
+                            setEditingChapter({ chapter: null, subjectId: subject.id, subjectName: subject.name });
+                            setIsChapterModalOpen(true);
+                          }}
+                          className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs"
+                        >
+                          + Add First Chapter
+                        </button>
+                      </div>
+                    ) : (
+                      subject.chapters.map((chapter) => {
+                        const isChapExpanded = expandedChapters[chapter.id] ?? true;
+                        const chapTotal = chapter.topics?.length || 0;
+                        const chapCompleted = chapter.topics?.filter((t) => t.status === 'completed').length || 0;
+
+                        return (
+                          <div
+                            key={chapter.id}
+                            className="bg-white dark:bg-stone-850 border border-stone-200/80 dark:border-stone-800 rounded-2xl overflow-hidden shadow-2xs"
+                          >
+                            {/* Chapter Header */}
+                            <div className="flex items-center justify-between p-3 sm:p-3.5 bg-stone-50/80 dark:bg-stone-800/60 border-b border-stone-100 dark:border-stone-800">
+                              <div
+                                onClick={() => toggleChapter(chapter.id)}
+                                className="flex items-center space-x-2.5 cursor-pointer flex-1 min-w-0"
+                              >
+                                <button className="text-stone-400">
+                                  {isChapExpanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+                                </button>
+                                <span className="font-bold text-xs sm:text-sm text-stone-800 dark:text-stone-200 truncate">
+                                  {chapter.name}
+                                </span>
+                                <span className="font-mono text-[10px] text-stone-500 bg-stone-200/60 dark:bg-stone-750 px-1.5 py-0.2 rounded-md">
+                                  {chapCompleted}/{chapTotal}
+                                </span>
+                              </div>
+
+                              <div className="flex items-center space-x-1.5 shrink-0">
+                                <button
+                                  onClick={() => {
+                                    setEditingTopic({ topic: null, subjectId: subject.id, chapterId: chapter.id, chapterName: chapter.name });
+                                    setIsTopicModalOpen(true);
+                                  }}
+                                  className="flex items-center space-x-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 transition-colors cursor-pointer"
+                                >
+                                  <Plus className="w-3 h-3" />
+                                  <span>Topic</span>
+                                </button>
+
+                                <button
+                                  onClick={() => {
+                                    setEditingChapter({ chapter, subjectId: subject.id, subjectName: subject.name });
+                                    setIsChapterModalOpen(true);
+                                  }}
+                                  title="Edit Chapter"
+                                  className="p-1 rounded-md text-stone-400 hover:text-stone-600 dark:hover:text-stone-200"
+                                >
+                                  <Edit2 className="w-3 h-3" />
+                                </button>
+
+                                <button
+                                  onClick={() => handleDeleteChapter(subject.id, chapter.id, chapter.name)}
+                                  title="Delete Chapter"
+                                  className="p-1 rounded-md text-stone-400 hover:text-rose-500"
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                </button>
+                              </div>
+                            </div>
+
+                            {/* Topics List */}
+                            {isChapExpanded && (
+                              <div className="p-2 sm:p-3 space-y-2">
+                                {(chapter.topics || []).length === 0 ? (
+                                  <div className="p-4 text-center text-xs text-stone-400">
+                                    No topics yet. Click "+ Topic" to add one.
+                                  </div>
+                                ) : (
+                                  chapter.topics.map((topic) => {
+                                    const hasNotes = Boolean(topic.notes && topic.notes.trim());
+                                    const isNotesOpen = expandedNotes[topic.id];
+
+                                    return (
+                                      <div
+                                        key={topic.id}
+                                        className={`rounded-xl border transition-all duration-150 ${
+                                          topic.status === 'completed'
+                                            ? 'bg-emerald-50/20 dark:bg-emerald-950/10 border-emerald-500/30'
+                                            : topic.status === 'needs_revision'
+                                            ? 'bg-amber-50/20 dark:bg-amber-950/10 border-amber-500/30'
+                                            : 'bg-white dark:bg-stone-900 border-stone-200/70 dark:border-stone-800'
+                                        }`}
+                                      >
+                                        <div className="flex flex-col md:flex-row md:items-center justify-between p-3 gap-2.5">
+                                          {/* Left: Quick Status + Topic Name + Badges */}
+                                          <div className="flex items-start sm:items-center space-x-2.5 flex-1 min-w-0">
+                                            {/* Status Dropdown / Quick Toggle */}
+                                            <div className="shrink-0 pt-0.5 sm:pt-0">
+                                              <select
+                                                value={topic.status}
+                                                onChange={(e) =>
+                                                  handleUpdateTopicStatus(
+                                                    subject.id,
+                                                    chapter.id,
+                                                    topic.id,
+                                                    e.target.value as TopicStatus
+                                                  )
+                                                }
+                                                className={`text-[11px] font-bold px-2 py-1 rounded-lg border cursor-pointer focus:outline-hidden ${
+                                                  topic.status === 'completed'
+                                                    ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                                                    : topic.status === 'in_progress'
+                                                    ? 'bg-sky-500/10 border-sky-500/40 text-sky-700 dark:text-sky-300'
+                                                    : topic.status === 'needs_revision'
+                                                    ? 'bg-amber-500/10 border-amber-500/40 text-amber-700 dark:text-amber-300'
+                                                    : 'bg-stone-100 dark:bg-stone-800 border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-400'
+                                                }`}
+                                              >
+                                                <option value="not_started">⚪ Not Started</option>
+                                                <option value="in_progress">🟡 In Progress</option>
+                                                <option value="completed">🟢 Completed</option>
+                                                <option value="needs_revision">🔴 Needs Revision</option>
+                                              </select>
+                                            </div>
+
+                                            {/* Topic Name */}
+                                            <div className="min-w-0 flex-1">
+                                              <div className="flex flex-wrap items-center gap-1.5">
+                                                <span
+                                                  className={`font-semibold text-xs sm:text-sm ${
+                                                    topic.status === 'completed'
+                                                      ? 'text-emerald-950 dark:text-emerald-200 font-bold'
+                                                      : 'text-stone-900 dark:text-stone-100'
+                                                  }`}
+                                                >
+                                                  {topic.name}
+                                                </span>
+
+                                                {/* Difficulty Badge */}
+                                                <span
+                                                  className={`text-[10px] px-1.5 py-0.2 rounded font-medium ${
+                                                    topic.difficulty === 'easy'
+                                                      ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300'
+                                                      : topic.difficulty === 'hard'
+                                                      ? 'bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300 font-bold'
+                                                      : 'bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300'
+                                                  }`}
+                                                >
+                                                  {topic.difficulty}
+                                                </span>
+
+                                                {/* Target Date Pill */}
+                                                {topic.targetDate && (
+                                                  <span
+                                                    className={`text-[10px] font-mono px-1.5 py-0.2 rounded ${
+                                                      topic.targetDate === todayDate
+                                                        ? 'bg-emerald-500 text-white font-bold'
+                                                        : 'bg-stone-100 dark:bg-stone-800 text-stone-500'
+                                                    }`}
+                                                  >
+                                                    📅 {topic.targetDate === todayDate ? 'Today' : topic.targetDate}
+                                                  </span>
+                                                )}
+
+                                                {/* Study Time Badge */}
+                                                {topic.studyTimeMinutes > 0 && (
+                                                  <span className="text-[10px] font-mono text-sky-600 dark:text-sky-400 bg-sky-50 dark:bg-sky-950/40 px-1.5 py-0.2 rounded border border-sky-200/50 dark:border-sky-800/40">
+                                                    ⏱️ {topic.studyTimeMinutes}m
+                                                  </span>
+                                                )}
+                                              </div>
+
+                                              {/* Subtopic checkpoints count */}
+                                              {topic.subtopics && topic.subtopics.length > 0 && (
+                                                <div className="text-[11px] text-stone-500 dark:text-stone-400 mt-0.5">
+                                                  {topic.subtopics.slice(0, 3).join(' • ')}
+                                                  {topic.subtopics.length > 3 && ` +${topic.subtopics.length - 3} more`}
+                                                </div>
+                                              )}
+                                            </div>
+                                          </div>
+
+                                          {/* Right: Revision Tracker Buttons + Actions */}
+                                          <div className="flex flex-wrap items-center justify-between md:justify-end gap-2 shrink-0 pt-2 md:pt-0 border-t md:border-t-0 border-stone-100 dark:border-stone-800">
+                                            {/* Revision Pills (Phase 4) */}
+                                            <div className="flex items-center space-x-1 font-mono text-[10px]">
+                                              {(['1', '2', '3'] as const).map((rNum) => {
+                                                const revKey = `revision${rNum}` as 'revision1' | 'revision2' | 'revision3';
+                                                const rev = topic[revKey];
+                                                const isDone = rev?.completed;
+
+                                                return (
+                                                  <button
+                                                    key={rNum}
+                                                    type="button"
+                                                    onClick={() => handleToggleRevision(topic.id, parseInt(rNum, 10) as 1 | 2 | 3)}
+                                                    className={`px-2 py-1 rounded-md font-bold transition-all cursor-pointer ${
+                                                      isDone
+                                                        ? 'bg-purple-600 text-white shadow-2xs'
+                                                        : 'bg-stone-100 dark:bg-stone-800 hover:bg-purple-100 dark:hover:bg-purple-950/40 text-stone-500 hover:text-purple-700'
+                                                    }`}
+                                                    title={`Revision ${rNum}: ${isDone ? `Done (${rev?.date || 'Yes'})` : 'Click to mark complete'}`}
+                                                  >
+                                                    {isDone ? `✓ R${rNum}` : `R${rNum}`}
+                                                  </button>
+                                                );
+                                              })}
+                                            </div>
+
+                                            {/* Study in Focus Mode CTA */}
+                                            <button
+                                              onClick={() => onStartFocusForTopic(topic, subject.name)}
+                                              className="p-1.5 px-2.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs font-bold transition-all flex items-center space-x-1 cursor-pointer active:scale-95"
+                                              title="Launch Focus Mode for this topic"
+                                            >
+                                              <Play className="w-3 h-3 fill-current" />
+                                              <span>Focus</span>
+                                            </button>
+
+                                            {/* Schedule as Daily Task */}
+                                            <button
+                                              onClick={() =>
+                                                setScheduleTopicTarget({
+                                                  topic,
+                                                  subjectName: subject.name,
+                                                })
+                                              }
+                                              className="p-1.5 px-2 rounded-lg bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-750 text-stone-700 dark:text-stone-300 text-xs font-semibold transition-colors cursor-pointer"
+                                              title="Add to Daily Task Schedule"
+                                            >
+                                              <ListTodo className="w-3.5 h-3.5" />
+                                            </button>
+
+                                            {/* Notes Drawer Toggle */}
+                                            {hasNotes && (
+                                              <button
+                                                onClick={() => toggleNotes(topic.id)}
+                                                className={`p-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                                                  isNotesOpen
+                                                    ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300'
+                                                    : 'text-stone-400 hover:text-stone-700 dark:hover:text-stone-200'
+                                                }`}
+                                                title="View topic notes"
+                                              >
+                                                <FileText className="w-3.5 h-3.5" />
+                                              </button>
+                                            )}
+
+                                            {/* Edit Topic */}
+                                            <button
+                                              onClick={() => {
+                                                setEditingTopic({
+                                                  topic,
+                                                  subjectId: subject.id,
+                                                  chapterId: chapter.id,
+                                                  chapterName: chapter.name,
+                                                });
+                                                setIsTopicModalOpen(true);
+                                              }}
+                                              title="Edit Topic"
+                                              className="p-1.5 rounded-lg text-stone-400 hover:text-stone-700 dark:hover:text-stone-200"
+                                            >
+                                              <Edit2 className="w-3 h-3" />
+                                            </button>
+
+                                            {/* Delete Topic */}
+                                            <button
+                                              onClick={() => handleDeleteTopic(subject.id, chapter.id, topic.id, topic.name)}
+                                              title="Delete Topic"
+                                              className="p-1.5 rounded-lg text-stone-400 hover:text-rose-500"
+                                            >
+                                              <Trash2 className="w-3 h-3" />
+                                            </button>
+                                          </div>
+                                        </div>
+
+                                        {/* Expandable Notes Drawer */}
+                                        {hasNotes && isNotesOpen && (
+                                          <div className="px-4 py-2.5 bg-amber-500/5 dark:bg-amber-950/20 border-t border-amber-500/20 text-xs text-stone-700 dark:text-stone-300 leading-relaxed font-sans">
+                                            <span className="font-bold text-amber-700 dark:text-amber-400 mr-1.5">
+                                              📝 Notes:
+                                            </span>
+                                            {topic.notes}
+                                          </div>
+                                        )}
+                                      </div>
+                                    );
+                                  })
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })
+        )}
+      </div>
+        </>
+      )}
+
+      {/* ========================================================
+          7. ALL MODALS
+         ======================================================== */}
+      <PlanModal
+        isOpen={isPlanModalOpen}
+        onClose={() => setIsPlanModalOpen(false)}
+        onSave={handleSavePlan}
+        editingPlan={editingPlan}
+      />
+
+      <SubjectModal
+        isOpen={isSubjectModalOpen}
+        onClose={() => setIsSubjectModalOpen(false)}
+        onSave={handleSaveSubject}
+        editingSubject={editingSubject}
+      />
+
+      <ChapterModal
+        isOpen={isChapterModalOpen}
+        onClose={() => setIsChapterModalOpen(false)}
+        onSave={handleSaveChapter}
+        editingChapter={editingChapter?.chapter}
+        subjectName={editingChapter?.subjectName}
+      />
+
+      <TopicModal
+        isOpen={isTopicModalOpen}
+        onClose={() => setIsTopicModalOpen(false)}
+        onSave={handleSaveTopic}
+        editingTopic={editingTopic?.topic}
+        chapterName={editingTopic?.chapterName}
+      />
+
+      <ScheduleTopicModal
+        isOpen={Boolean(scheduleTopicTarget)}
+        onClose={() => setScheduleTopicTarget(null)}
+        topic={scheduleTopicTarget?.topic || null}
+        subjectName={scheduleTopicTarget?.subjectName || ''}
+        planId={currentPlan?.id || ''}
+        todayDate={todayDate}
+        onSchedule={(taskData) => {
+          onScheduleTopicAsTask(taskData);
+          refreshPlans();
+        }}
+      />
+
+      <SyllabusAnalyticsModal
+        isOpen={isAnalyticsOpen}
+        onClose={() => setIsAnalyticsOpen(false)}
+        plan={currentPlan}
+      />
+
+      <TemplatePickerModal
+        isOpen={isTemplateModalOpen}
+        onClose={() => setIsTemplateModalOpen(false)}
+        onSelectTemplate={handleSelectTemplate}
+      />
+
+      <ImportSyllabusModal
+        isOpen={isImportModalOpen}
+        onClose={() => setIsImportModalOpen(false)}
+        onImport={handleImportPlan}
+      />
+    </div>
+  );
+};

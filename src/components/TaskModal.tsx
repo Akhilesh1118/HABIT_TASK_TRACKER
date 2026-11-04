@@ -22,10 +22,13 @@ interface TaskModalProps {
     isStudySession?: boolean;
     studySubject?: string;
     studyTopic?: string;
+    syllabusTopicId?: string;
+    syllabusPlanId?: string;
     studyDurationMinutes?: number;
     questionsAttempted?: number;
     questionsCorrect?: number;
     accuracy?: number;
+    enableSpacedRevision?: boolean;
     recurringEditScope?: 'this_only' | 'all';
     targetOccurrenceDate?: string;
   }) => void;
@@ -182,6 +185,8 @@ export const TaskModal: React.FC<TaskModalProps> = ({
       isStudySession,
       studySubject: isStudySession ? studySubject : undefined,
       studyTopic: isStudySession ? studyTopic.trim() || undefined : undefined,
+      syllabusTopicId: initialTask?.syllabusTopicId,
+      syllabusPlanId: initialTask?.syllabusPlanId,
       studyDurationMinutes: isStudySession && totalStudyMins > 0 ? totalStudyMins : undefined,
       questionsAttempted: isStudySession ? validAtt : undefined,
       questionsCorrect: isStudySession ? validCorr : undefined,

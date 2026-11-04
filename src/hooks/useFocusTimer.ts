@@ -16,6 +16,8 @@ export interface StartSessionOptions {
   taskTitle: string;
   taskCategory?: TaskCategory;
   isHabit?: boolean;
+  syllabusTopicId?: string;
+  syllabusSubject?: string;
   autoMarkTaskComplete?: boolean;
   mode?: FocusPresetMode;
   customFocusMinutes?: number;
@@ -121,6 +123,7 @@ export function useFocusTimer(
           playFocusChime('focus_complete');
         }
 
+        const totalEarnedFocus = (curr.accumulatedFocusSeconds || 0) + curr.totalSeconds;
         // Record completed focus session in permanent storage
         const sessionDate = curr.startedAt ? getCurrentIST(new Date(curr.startedAt)).dateStr : todayDate;
         const completedRecord: FocusSession = {
@@ -131,7 +134,7 @@ export function useFocusTimer(
           isHabit: curr.isHabit,
           mode: curr.mode,
           targetFocusMinutes: curr.focusMinutes,
-          actualSecondsSpent: curr.totalSeconds,
+          actualSecondsSpent: totalEarnedFocus,
           date: sessionDate,
           startedAt: curr.startedAt,
           completedAt: new Date().toISOString(),
@@ -154,6 +157,8 @@ export function useFocusTimer(
           targetEndTime: null,
           status: 'completed',
           lastTickAt: now,
+          accumulatedFocusSeconds: totalEarnedFocus,
+          savedRemainingFocusSeconds: undefined,
         }));
       } else {
         // Break phase finished!
@@ -225,6 +230,8 @@ export function useFocusTimer(
         taskTitle: options?.taskTitle || prev.taskTitle || '📚 CGL General Awareness',
         taskCategory: options?.taskCategory || prev.taskCategory || 'SSC CGL',
         isHabit: options?.isHabit !== undefined ? options.isHabit : prev.isHabit,
+        syllabusTopicId: options?.syllabusTopicId !== undefined ? options.syllabusTopicId : prev.syllabusTopicId,
+        syllabusSubject: options?.syllabusSubject !== undefined ? options.syllabusSubject : prev.syllabusSubject,
         autoMarkTaskComplete: options?.autoMarkTaskComplete !== undefined ? options.autoMarkTaskComplete : (prev.autoMarkTaskComplete !== undefined ? prev.autoMarkTaskComplete : true),
         mode,
         focusMinutes: focusMins,
@@ -237,6 +244,8 @@ export function useFocusTimer(
         lastTickAt: now,
         elapsedSeconds: 0,
         startedAt: new Date().toISOString(),
+        accumulatedFocusSeconds: 0,
+        savedRemainingFocusSeconds: undefined,
       };
     });
   }, [soundEnabled]);
@@ -281,8 +290,12 @@ export function useFocusTimer(
 
     clearGlobalTimer();
 
-    // If session had meaningful elapsed time spent (>= 10 seconds) and was not a break phase, save the focus session!
-    if (!curr.isBreakPhase && curr.elapsedSeconds >= 10) {
+    // If session had meaningful elapsed time spent (>= 10 seconds), save the focus session!
+    // Break time is strictly never counted!
+    const currentFocusSegment = !curr.isBreakPhase ? curr.elapsedSeconds : 0;
+    const totalFocusSecs = (curr.accumulatedFocusSeconds || 0) + currentFocusSegment;
+
+    if (totalFocusSecs >= 10) {
       const sessionDate = curr.startedAt ? getCurrentIST(new Date(curr.startedAt)).dateStr : todayDate;
       const stoppedRecord: FocusSession = {
         id: curr.sessionId,
@@ -290,9 +303,11 @@ export function useFocusTimer(
         taskTitle: curr.taskTitle,
         taskCategory: curr.taskCategory,
         isHabit: curr.isHabit,
+        syllabusTopicId: curr.syllabusTopicId,
+        syllabusSubject: curr.syllabusSubject,
         mode: curr.mode,
         targetFocusMinutes: curr.focusMinutes,
-        actualSecondsSpent: curr.elapsedSeconds,
+        actualSecondsSpent: totalFocusSecs,
         date: sessionDate,
         startedAt: curr.startedAt,
         completedAt: new Date().toISOString(),
@@ -315,6 +330,8 @@ export function useFocusTimer(
         elapsedSeconds: 0,
         targetEndTime: null,
         lastTickAt: Date.now(),
+        accumulatedFocusSeconds: 0,
+        savedRemainingFocusSeconds: undefined,
       };
     });
     storageService.clearActiveTimerState();
@@ -324,12 +341,16 @@ export function useFocusTimer(
   const complete = useCallback((markTaskDone: boolean = true) => {
     clearGlobalTimer();
     const curr = stateRef.current;
+    if (curr.status === 'completed') return; // Prevent duplicate submissions!
     const now = Date.now();
 
-    const actualSecs = curr.isBreakPhase ? 0 : Math.max(1, curr.elapsedSeconds);
+    // Actual focus seconds: accumulated focus time across prior intervals + current focus segment
+    // Break time is strictly NEVER counted as focus/study time!
+    const currentFocusSegment = curr.isBreakPhase ? 0 : Math.max(0, curr.elapsedSeconds);
+    const totalFocusSecs = (curr.accumulatedFocusSeconds || 0) + currentFocusSegment;
 
-    // Save completed session if not in break phase
-    if (!curr.isBreakPhase && actualSecs > 0) {
+    // Save completed session if any focus time was actually completed
+    if (totalFocusSecs >= 1) {
       const sessionDate = curr.startedAt ? getCurrentIST(new Date(curr.startedAt)).dateStr : todayDate;
       const completedRecord: FocusSession = {
         id: curr.sessionId,
@@ -337,13 +358,15 @@ export function useFocusTimer(
         taskTitle: curr.taskTitle,
         taskCategory: curr.taskCategory,
         isHabit: curr.isHabit,
+        syllabusTopicId: curr.syllabusTopicId,
+        syllabusSubject: curr.syllabusSubject,
         mode: curr.mode,
         targetFocusMinutes: curr.focusMinutes,
-        actualSecondsSpent: actualSecs,
+        actualSecondsSpent: totalFocusSecs,
         date: sessionDate,
         startedAt: curr.startedAt,
         completedAt: new Date().toISOString(),
-        wasCompletedNaturally: curr.remainingSeconds === 0,
+        wasCompletedNaturally: !curr.isBreakPhase && curr.remainingSeconds === 0,
       };
       storageService.saveFocusSession(completedRecord);
       if (onSessionSaved) {
@@ -366,25 +389,58 @@ export function useFocusTimer(
       remainingSeconds: 0,
       targetEndTime: null,
       lastTickAt: now,
+      accumulatedFocusSeconds: totalFocusSecs,
+      savedRemainingFocusSeconds: undefined,
     }));
+    storageService.clearActiveTimerState();
   }, [soundEnabled, todayDate, onTaskCompleteRequested, onSessionSaved]);
 
   // Start break phase
   const startBreak = useCallback(() => {
     clearGlobalTimer();
     setTimerState((prev) => {
+      // If currently in focus phase, accurately accumulate elapsed focus time
+      const currentSegmentElapsed = !prev.isBreakPhase ? prev.elapsedSeconds : 0;
+      const totalAccumulatedFocus = (prev.accumulatedFocusSeconds || 0) + currentSegmentElapsed;
+      const remainingFocus = !prev.isBreakPhase ? prev.remainingSeconds : (prev.savedRemainingFocusSeconds || 0);
+
       const breakSecs = (prev.breakMinutes || 5) * 60;
       const now = Date.now();
       const targetEnd = now + breakSecs * 1000;
       return {
         ...prev,
         isBreakPhase: true,
+        accumulatedFocusSeconds: totalAccumulatedFocus,
+        savedRemainingFocusSeconds: remainingFocus,
         totalSeconds: breakSecs,
         remainingSeconds: breakSecs,
         elapsedSeconds: 0,
         targetEndTime: targetEnd,
         status: 'running',
         lastTickAt: now,
+      };
+    });
+  }, []);
+
+  // Resume focus from break phase
+  const resumeFocus = useCallback(() => {
+    clearGlobalTimer();
+    setTimerState((prev) => {
+      const remainingFocusSecs = prev.savedRemainingFocusSeconds && prev.savedRemainingFocusSeconds > 0
+        ? prev.savedRemainingFocusSeconds
+        : prev.focusMinutes * 60;
+      const now = Date.now();
+      const targetEnd = now + remainingFocusSecs * 1000;
+      return {
+        ...prev,
+        isBreakPhase: false,
+        totalSeconds: remainingFocusSecs,
+        remainingSeconds: remainingFocusSecs,
+        elapsedSeconds: 0,
+        targetEndTime: targetEnd,
+        status: 'running',
+        lastTickAt: now,
+        savedRemainingFocusSeconds: undefined,
       };
     });
   }, []);
@@ -419,6 +475,8 @@ export function useFocusTimer(
           elapsedSeconds: 0,
           status: 'idle',
           targetEndTime: null,
+          accumulatedFocusSeconds: 0,
+          savedRemainingFocusSeconds: undefined,
         };
       }
 
@@ -433,13 +491,22 @@ export function useFocusTimer(
   }, []);
 
   // Associate task with session
-  const setTask = useCallback((task: { id?: string; title: string; category?: TaskCategory; isHabit?: boolean }) => {
+  const setTask = useCallback((task: {
+    id?: string;
+    title: string;
+    category?: TaskCategory;
+    isHabit?: boolean;
+    syllabusTopicId?: string;
+    syllabusSubject?: string;
+  }) => {
     setTimerState((prev) => ({
       ...prev,
       taskId: task.id,
       taskTitle: task.title,
       taskCategory: task.category || prev.taskCategory,
       isHabit: task.isHabit,
+      syllabusTopicId: task.syllabusTopicId,
+      syllabusSubject: task.syllabusSubject,
       autoMarkTaskComplete: true,
     }));
   }, []);
@@ -483,6 +550,7 @@ export function useFocusTimer(
     stop,
     complete,
     startBreak,
+    resumeFocus,
     setMode,
     setTask,
     setAutoMarkTaskComplete,
