@@ -1,5 +1,0 @@
-{
-  "summary": "Mobile Landscape Optimization and Minimal Fullscreen Timer design specification and wireframes for Zen Focus Mode. Details layout transformation on device rotation, dedicated Fullscreen Timer trigger with browser Fullscreen API and immersive CSS fallback, and zero-flicker timer state synchronization.",
-  "updatedAt": "2026-11-03T17:36:36.413829297Z",
-  "userFacing": true
-}
