@@ -1,17 +1,26 @@
-import {StrictMode} from 'react';
-import {createRoot} from 'react-dom/client';
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
+import { registerSW } from 'virtual:pwa-register';
 
-if ((import.meta as any).env?.DEV && typeof window !== 'undefined' && 'serviceWorker' in navigator) {
-  navigator.serviceWorker.getRegistrations().then((registrations) => {
-    for (const reg of registrations) reg.unregister();
+// Register Workbox service worker for offline functionality and seamless auto-updates
+if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
+  registerSW({
+    immediate: true,
+    onNeedRefresh() {
+      console.info('[PWA] New update ready. Refreshing to activate latest version.');
+    },
+    onOfflineReady() {
+      console.info('[PWA] Workbox offline cache initialized. App ready for offline use.');
+    },
+    onRegistered(registration) {
+      console.info('[PWA] Service Worker registered successfully:', registration?.scope);
+    },
+    onRegisterError(error) {
+      console.warn('[PWA] Service Worker registration failed:', error);
+    },
   });
-  if ('caches' in window) {
-    caches.keys().then((names) => {
-      for (const name of names) caches.delete(name);
-    });
-  }
 }
 
 createRoot(document.getElementById('root')!).render(
