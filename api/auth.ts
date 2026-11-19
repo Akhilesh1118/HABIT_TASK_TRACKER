@@ -133,7 +133,8 @@ export default async function handler(req: Request, res: Response) {
 
     let action = (req.query?.action as string) || (lastPart !== 'auth' ? lastPart : '');
     if (!action) {
-      if (rawUrl.includes('login')) action = 'login';
+      if (rawUrl.includes('change-password')) action = 'change-password';
+      else if (rawUrl.includes('login')) action = 'login';
       else if (rawUrl.includes('register')) action = 'register';
       else if (rawUrl.includes('logout')) action = 'logout';
       else if (rawUrl.includes('me')) action = 'me';
@@ -218,22 +219,39 @@ export default async function handler(req: Request, res: Response) {
         });
       }
 
-      const { currentPassword, newPassword } = body;
-      if (!currentPassword || !newPassword) {
+      const { currentPassword, newPassword, confirmPassword } = body;
+      if (
+        typeof currentPassword !== 'string' ||
+        !currentPassword ||
+        typeof newPassword !== 'string' ||
+        !newPassword
+      ) {
         return res.status(400).json({
           success: false,
           error: 'Current password and new password are required.',
         });
       }
 
-      const result = await authService.changePassword(user.userId, currentPassword, newPassword);
+      const result = await authService.changePassword(
+        user.userId,
+        currentPassword,
+        newPassword,
+        user.email,
+        typeof confirmPassword === 'string' ? confirmPassword : undefined
+      );
       if (!result.success) {
         return res.status(400).json(result);
+      }
+
+      if (result.token) {
+        setCookieOnResponse(res, 'auth_token', result.token, getAuthCookieOptions(true));
       }
 
       return res.status(200).json({
         success: true,
         message: 'Password updated successfully.',
+        token: result.token,
+        user: result.user,
       });
     }
 

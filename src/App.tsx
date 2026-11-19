@@ -201,7 +201,7 @@ export default function App() {
         if (isMounted) {
           if (data.authenticated && data.user) {
             setAuthUser(data.user);
-            if (data.user.role === 'admin') {
+            if (data.user.role === 'admin' && sessionStorage.getItem('preferred_view') !== 'student') {
               setIsAdminPortalOpen(true);
             }
             storageService.setCurrentUser({
@@ -674,7 +674,7 @@ export default function App() {
   }
 
   // Master Admin Command Center View
-  if (isAdminPortalOpen && (authUser?.role === 'admin' || (user as any).role === 'admin')) {
+  if (isAdminPortalOpen && authState === 'authenticated' && (authUser?.role === 'admin' || (user as any).role === 'admin')) {
     return (
       <AdminPortal
         currentUser={{
@@ -683,7 +683,10 @@ export default function App() {
           name: authUser?.name || user.name,
           role: authUser?.role || 'admin',
         }}
-        onBackToStudentView={() => setIsAdminPortalOpen(false)}
+        onBackToStudentView={() => {
+          setIsAdminPortalOpen(false);
+          try { sessionStorage.setItem('preferred_view', 'student'); } catch {}
+        }}
         onRefreshSession={triggerRefresh}
         theme={theme}
         onToggleTheme={toggleTheme}

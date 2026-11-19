@@ -117,4 +117,55 @@ describe('Account & Security Settings Modal & Endpoints', () => {
     const userTasks = dbService.getTasks(userId);
     assert.strictEqual(userTasks.length, 0);
   });
+
+  it('authService.changePassword enforces validation, confirmation match, token refresh, and deduplicates stored user records', async () => {
+    const testEmail = `pw_edge_${Date.now()}@test.com`;
+    const signupRes = await authService.register(testEmail, 'InitialPass123!', 'Test User');
+    assert.strictEqual(signupRes.success, true);
+    const userId = signupRes.user!.userId;
+
+    // 1. Rejects wrong current password
+    const wrongCurrent = await authService.changePassword(userId, 'WrongPass999!', 'BetterPass456!', testEmail, 'BetterPass456!');
+    assert.strictEqual(wrongCurrent.success, false);
+    assert.match(wrongCurrent.error || '', /Incorrect current password/i);
+
+    // 2. Rejects whitespace-only new password
+    const spacesOnly = await authService.changePassword(userId, 'InitialPass123!', '      ', testEmail, '      ');
+    assert.strictEqual(spacesOnly.success, false);
+    assert.match(spacesOnly.error || '', /spaces only/i);
+
+    // 3. Rejects new password exceeding 72 UTF-8 bytes
+    const tooLong = 'a'.repeat(73);
+    const overMax = await authService.changePassword(userId, 'InitialPass123!', tooLong, testEmail, tooLong);
+    assert.strictEqual(overMax.success, false);
+    assert.match(overMax.error || '', /72 characters/i);
+
+    // 4. Rejects mismatched confirmPassword
+    const mismatch = await authService.changePassword(userId, 'InitialPass123!', 'ValidPass456!', testEmail, 'DifferentPass789!');
+    assert.strictEqual(mismatch.success, false);
+    assert.match(mismatch.error || '', /do not match/i);
+
+    // 5. Rejects same password as current
+    const samePass = await authService.changePassword(userId, 'InitialPass123!', 'InitialPass123!', testEmail, 'InitialPass123!');
+    assert.strictEqual(samePass.success, false);
+    assert.match(samePass.error || '', /different from your current password/i);
+
+    // 6. Succeeds with valid inputs and returns refreshed JWT token
+    const successRes = await authService.changePassword(userId, 'InitialPass123!', 'UpdatedPass789!', testEmail, 'UpdatedPass789!');
+    assert.strictEqual(successRes.success, true);
+    assert.ok(successRes.token, 'Must issue a refreshed session token after password update');
+
+    // 7. Old password no longer works, new password works
+    const oldLogin = await authService.login(testEmail, 'InitialPass123!');
+    assert.strictEqual(oldLogin.success, false);
+    const newLogin = await authService.login(testEmail, 'UpdatedPass789!');
+    assert.strictEqual(newLogin.success, true);
+
+    // 8. Deduplication check: ensure only one local user record exists for this email
+    const matchingUsers = dbService.getAllUsers().filter((u) => u.email.toLowerCase().trim() === testEmail);
+    assert.strictEqual(matchingUsers.length, 1);
+
+    // Cleanup
+    await authService.deleteAccount(userId, 'UpdatedPass789!');
+  });
 });

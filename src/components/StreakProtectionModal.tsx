@@ -1,21 +1,16 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Flame,
   X,
   AlertTriangle,
   Snowflake,
-  ShieldCheck,
   RotateCcw,
-  CheckCircle2,
-  HelpCircle,
-  Trophy,
-  Target,
-  Sparkles,
-  Award,
+  Check,
   ArrowRight,
   ShieldAlert,
+  CheckCircle2,
 } from 'lucide-react';
-import { StreakStatusInfo, StreakProtectionState, StreakTargetMilestone } from '../types';
+import { StreakStatusInfo } from '../types';
 import { storageService } from '../services/storageService';
 import { triggerConfetti, playCelebrationFanfare } from '../utils/celebration';
 
@@ -34,37 +29,47 @@ export const StreakProtectionModal: React.FC<StreakProtectionModalProps> = ({
   onStreakUpdated,
   onGoToTasks,
 }) => {
-  const [activeTab, setActiveTab] = useState<'targets' | 'status' | 'freeze' | 'recovery' | 'rules'>('targets');
-  const [actionMessage, setActionMessage] = useState<{ type: 'success' | 'error' | 'celebration'; text: string } | null>(null);
-  const [celebratedTargetId, setCelebratedTargetId] = useState<string | null>(null);
+  const [refreshNonce, setRefreshNonce] = useState(0);
+  const [actionMessage, setActionMessage] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+
+  // Close on Escape key and clear transient messages when closed
+  useEffect(() => {
+    if (!isOpen) {
+      setActionMessage(null);
+      return;
+    }
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
-  const streakState: StreakProtectionState = storageService.getStreakProtectionState();
+  // Read live streak status & last 7 days (re-evaluated on refreshNonce updates)
+  void refreshNonce;
   const streakStatus: StreakStatusInfo = storageService.getStreakStatus(todayDate);
-
-  const handleCelebrateTarget = (target: StreakTargetMilestone) => {
-    setCelebratedTargetId(target.id);
-    triggerConfetti(160, 3600);
-    playCelebrationFanfare();
-    setActionMessage({
-      type: 'celebration',
-      text: `🎉 Milestone Achieved! You conquered the ${target.title} (${target.targetDays}-day streak)! ${target.rewardText}`,
-    });
-  };
+  const recentDays = storageService.getRecentStreakDays(todayDate, 7);
 
   const handleEquipFreeze = () => {
     const res = storageService.equipStreakFreeze(todayDate);
     if (res.success) {
       setActionMessage({
         type: 'success',
-        text: `❄️ Streak Freeze equipped for today (${todayDate})! Your streak is protected from breaking at midnight.`,
+        text: `Streak Freeze equipped for today (${todayDate}). Your streak is protected through midnight.`,
       });
-      if (onStreakUpdated) onStreakUpdated();
+      setRefreshNonce((n) => n + 1);
+      onStreakUpdated?.();
     } else {
       setActionMessage({
         type: 'error',
-        text: res.error || 'Failed to equip streak freeze.',
+        text: res.error || 'Could not equip streak freeze.',
       });
     }
   };
@@ -74,13 +79,14 @@ export const StreakProtectionModal: React.FC<StreakProtectionModalProps> = ({
     if (res.success) {
       setActionMessage({
         type: 'success',
-        text: 'Streak freeze removed and refunded to your inventory.',
+        text: 'Streak Freeze removed and returned to your bank.',
       });
-      if (onStreakUpdated) onStreakUpdated();
+      setRefreshNonce((n) => n + 1);
+      onStreakUpdated?.();
     } else {
       setActionMessage({
         type: 'error',
-        text: res.error || 'Failed to unequip streak freeze.',
+        text: res.error || 'Could not remove streak freeze.',
       });
     }
   };
@@ -88,643 +94,391 @@ export const StreakProtectionModal: React.FC<StreakProtectionModalProps> = ({
   const handleRecoverStreak = () => {
     const res = storageService.recoverBrokenStreak(todayDate);
     if (res.success) {
-      triggerConfetti(140, 3000);
+      triggerConfetti(120, 2800);
       playCelebrationFanfare();
       setActionMessage({
         type: 'success',
-        text: `🎉 Streak recovered! Your ${res.newStreak}-day streak is now officially restored.`,
+        text: `Streak restored to ${res.newStreak} ${res.newStreak === 1 ? 'day' : 'days'}.`,
       });
-      if (onStreakUpdated) onStreakUpdated();
+      setRefreshNonce((n) => n + 1);
+      onStreakUpdated?.();
     } else {
       setActionMessage({
         type: 'error',
-        text: res.error || 'Cannot recover streak at this time.',
+        text: res.error || 'Cannot recover streak right now.',
       });
     }
   };
 
-  const handleSaveStreakClick = () => {
+  const handleGoToTasks = () => {
     onClose();
-    if (onGoToTasks) {
-      onGoToTasks();
-    }
+    onGoToTasks?.();
   };
 
+  // Explicit semantic status (always icon + text, never color alone)
+  const statusMeta = streakStatus.isInGracePeriod
+    ? {
+        label: '1-Day Grace Active — Ends Tomorrow',
+        toneClass: 'text-rose-600 dark:text-rose-400',
+        surfaceClass:
+          'bg-rose-50/70 dark:bg-rose-950/30 border-rose-200 dark:border-rose-900/70',
+        icon: <ShieldAlert className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />,
+      }
+    : streakStatus.isTodayFrozen
+    ? {
+        label: 'Protected by Streak Freeze',
+        toneClass: 'text-sky-700 dark:text-sky-400',
+        surfaceClass:
+          'bg-sky-50/70 dark:bg-sky-950/30 border-sky-200 dark:border-sky-900/70',
+        icon: <Snowflake className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />,
+      }
+    : streakStatus.isAtRisk
+    ? {
+        label: 'Today pending — complete 1 task',
+        toneClass: 'text-amber-700 dark:text-amber-400',
+        surfaceClass:
+          'bg-amber-50/70 dark:bg-amber-950/25 border-amber-200 dark:border-amber-900/60',
+        icon: <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />,
+      }
+    : streakStatus.isTodayActive
+    ? {
+        label: 'Active & safe for today',
+        toneClass: 'text-emerald-700 dark:text-emerald-400',
+        surfaceClass:
+          'bg-stone-50 dark:bg-stone-800/60 border-stone-200 dark:border-stone-800',
+        icon: <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />,
+      }
+    : {
+        label: 'No active streak yet',
+        toneClass: 'text-stone-600 dark:text-stone-400',
+        surfaceClass:
+          'bg-stone-50 dark:bg-stone-800/60 border-stone-200 dark:border-stone-800',
+        icon: <Flame className="w-4 h-4 text-orange-500 shrink-0" />,
+      };
+
+  const dayUnit = streakStatus.currentStreak === 1 ? 'day streak' : 'day streak';
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-stone-950/75 backdrop-blur-xs overflow-y-auto">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-stone-950/75 backdrop-blur-xs overflow-y-auto"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="streak-modal-title"
+    >
       <div
         id="streak-protection-modal"
-        className="bg-white dark:bg-stone-900 rounded-3xl border border-stone-200 dark:border-stone-800 shadow-2xl max-w-2xl w-full overflow-hidden flex flex-col my-auto max-h-[92vh] animate-in fade-in zoom-in-95 duration-150"
+        onClick={(e) => e.stopPropagation()}
+        className="bg-white dark:bg-stone-900 text-stone-900 dark:text-stone-100 rounded-2xl border border-stone-200 dark:border-stone-800 shadow-2xl max-w-lg w-full overflow-hidden flex flex-col my-auto max-h-[92vh]"
       >
         {/* Header */}
-        <div className="flex items-center justify-between p-4 sm:p-5 border-b border-stone-100 dark:border-stone-800 bg-gradient-to-r from-orange-50/70 via-white to-amber-50/40 dark:from-stone-900 dark:via-stone-850 dark:to-stone-900">
-          <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-orange-500 to-amber-600 flex items-center justify-center text-white shadow-md shadow-orange-500/20">
-              <Flame className="w-6 h-6 fill-white" />
+        <div className="flex items-center justify-between px-5 sm:px-6 py-4 border-b border-stone-200 dark:border-stone-800">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-orange-500/10 dark:bg-orange-500/15 border border-orange-500/20 flex items-center justify-center text-orange-600 dark:text-orange-400 shrink-0">
+              <Flame className="w-5 h-5 fill-orange-500 text-orange-500" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-lg sm:text-xl font-black text-stone-900 dark:text-stone-100 leading-tight tracking-tight">
-                  Streak Engine & Targets
-                </h2>
-                {streakStatus.isInGracePeriod && (
-                  <span className="px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider bg-rose-600 text-white animate-pulse">
-                    Danger Alert
-                  </span>
-                )}
-              </div>
-              <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
-                7/15/30-day targets, 1-day grace safeguards & consistency milestones
+            <div className="min-w-0">
+              <h2
+                id="streak-modal-title"
+                className="text-base sm:text-lg font-bold tracking-tight text-stone-900 dark:text-stone-100 leading-tight"
+              >
+                Daily Streak
+              </h2>
+              <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5 truncate">
+                Consistency status, 7-day log &amp; streak safeguards
               </p>
             </div>
           </div>
+
           <button
+            type="button"
             onClick={onClose}
-            className="p-2 text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 rounded-xl transition-colors cursor-pointer"
-            aria-label="Close modal"
+            className="p-2 text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 rounded-xl transition-colors cursor-pointer shrink-0"
+            aria-label="Close streak modal"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* ===================================================================== */}
-        {/* CRITICAL DANGER ALERT BANNER (1-DAY GRACE ACTIVE)                      */}
-        {/* ===================================================================== */}
-        {streakStatus.isInGracePeriod && (
-          <div
-            id="streak-danger-popup"
-            className="mx-4 sm:mx-6 mt-4 p-4 rounded-2xl bg-gradient-to-r from-rose-950/90 via-red-900/90 to-rose-950/90 text-white border-2 border-rose-500/80 shadow-lg shadow-rose-950/40 animate-pulse"
-          >
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-start space-x-3">
-                <div className="w-9 h-9 rounded-xl bg-rose-500/30 border border-rose-400/50 flex items-center justify-center shrink-0 mt-0.5">
-                  <ShieldAlert className="w-5 h-5 text-rose-300" />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-black uppercase tracking-wider text-rose-300">
-                      ⚠️ Critical Warning
-                    </span>
-                    <span className="text-[10px] bg-rose-500 text-white font-extrabold px-1.5 py-0.2 rounded">
-                      Ends Tomorrow
-                    </span>
-                  </div>
-                  <h3 className="text-sm sm:text-base font-bold text-white mt-0.5">
-                    Your {streakStatus.currentStreak}-Day Streak Will End Tomorrow!
-                  </h3>
-                  <p className="text-xs text-rose-100/90 mt-1 leading-relaxed">
-                    You missed completing tasks yesterday. Our 1-Day Grace Rule protected your streak today, but if you do not complete at least 1 task before 23:59 IST, your streak breaks and restarts from 0!
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={handleSaveStreakClick}
-                className="px-4 py-2.5 rounded-xl text-xs font-bold bg-white hover:bg-rose-50 text-rose-900 shadow-md transition-all shrink-0 flex items-center justify-center space-x-1.5 cursor-pointer self-start sm:self-auto"
-              >
-                <span>Complete Task Now</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Navigation Tabs */}
-        <div className="flex border-b border-stone-100 dark:border-stone-800 px-4 pt-2 bg-stone-50/70 dark:bg-stone-850 text-xs font-semibold overflow-x-auto gap-2">
-          <button
-            id="tab-streak-targets"
-            onClick={() => setActiveTab('targets')}
-            className={`pb-2.5 px-3 border-b-2 transition-colors whitespace-nowrap flex items-center space-x-1.5 cursor-pointer ${
-              activeTab === 'targets'
-                ? 'border-orange-600 text-orange-700 dark:text-orange-400 font-bold'
-                : 'border-transparent text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200'
-            }`}
-          >
-            <Target className="w-3.5 h-3.5 text-orange-500" />
-            <span>Targets (7, 15, 30 Days)</span>
-          </button>
-          <button
-            id="tab-streak-status"
-            onClick={() => setActiveTab('status')}
-            className={`pb-2.5 px-3 border-b-2 transition-colors whitespace-nowrap flex items-center space-x-1.5 cursor-pointer ${
-              activeTab === 'status'
-                ? 'border-orange-600 text-orange-700 dark:text-orange-400 font-bold'
-                : 'border-transparent text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200'
-            }`}
-          >
-            <Flame className="w-3.5 h-3.5 text-orange-500" />
-            <span>Current Status</span>
-          </button>
-          <button
-            id="tab-streak-freeze"
-            onClick={() => setActiveTab('freeze')}
-            className={`pb-2.5 px-3 border-b-2 transition-colors whitespace-nowrap flex items-center space-x-1.5 cursor-pointer ${
-              activeTab === 'freeze'
-                ? 'border-sky-600 text-sky-700 dark:text-sky-400 font-bold'
-                : 'border-transparent text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200'
-            }`}
-          >
-            <Snowflake className="w-3.5 h-3.5 text-sky-500" />
-            <span>Streak Freeze ({streakStatus.availableFreezes})</span>
-          </button>
-          <button
-            id="tab-streak-recovery"
-            onClick={() => setActiveTab('recovery')}
-            className={`pb-2.5 px-3 border-b-2 transition-colors whitespace-nowrap flex items-center space-x-1.5 cursor-pointer ${
-              activeTab === 'recovery'
-                ? 'border-purple-600 text-purple-700 dark:text-purple-400 font-bold'
-                : 'border-transparent text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200'
-            }`}
-          >
-            <RotateCcw className="w-3.5 h-3.5 text-purple-500" />
-            <span>Recovery {streakStatus.isBrokenStreakDetected && '⚠️'}</span>
-          </button>
-          <button
-            id="tab-streak-rules"
-            onClick={() => setActiveTab('rules')}
-            className={`pb-2.5 px-3 border-b-2 transition-colors whitespace-nowrap flex items-center space-x-1.5 cursor-pointer ${
-              activeTab === 'rules'
-                ? 'border-stone-800 dark:border-stone-200 text-stone-900 dark:text-stone-100 font-bold'
-                : 'border-transparent text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200'
-            }`}
-          >
-            <HelpCircle className="w-3.5 h-3.5 text-stone-500 dark:text-stone-400" />
-            <span>Grace & Break Rules</span>
-          </button>
-        </div>
-
-        {/* Action Message Alert */}
-        {actionMessage && (
-          <div
-            className={`mx-4 sm:mx-6 mt-4 p-3.5 rounded-2xl text-xs border flex items-start justify-between ${
-              actionMessage.type === 'celebration'
-                ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 border-amber-300 dark:border-amber-700 shadow-sm'
-                : actionMessage.type === 'success'
-                ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-200 border-emerald-200 dark:border-emerald-800'
-                : 'bg-rose-50 dark:bg-rose-950/40 text-rose-900 dark:text-rose-200 border-rose-200 dark:border-rose-800'
-            }`}
-          >
-            <div className="flex items-center space-x-2">
-              <Sparkles className="w-4 h-4 text-amber-500 shrink-0" />
-              <span className="font-medium leading-relaxed">{actionMessage.text}</span>
-            </div>
-            <button
-              onClick={() => setActionMessage(null)}
-              className="text-stone-400 hover:text-stone-600 dark:hover:text-stone-200 ml-2 cursor-pointer"
-            >
-              ✕
-            </button>
-          </div>
-        )}
-
-        {/* Modal Body */}
-        <div className="p-4 sm:p-6 overflow-y-auto space-y-5">
-          {/* ===================================================================== */}
-          {/* HERO STREAK CARD                                                      */}
-          {/* ===================================================================== */}
-          <div
-            className={`p-4 sm:p-5 rounded-2xl border transition-all ${
-              streakStatus.isInGracePeriod
-                ? 'bg-gradient-to-br from-rose-950 via-red-900 to-rose-950 text-white border-rose-500 shadow-lg shadow-rose-950/30'
-                : streakStatus.isAtRisk
-                ? 'bg-amber-50/70 dark:bg-amber-950/30 border-amber-300 dark:border-amber-800 ring-2 ring-amber-400/20'
-                : streakStatus.isTodayFrozen
-                ? 'bg-sky-50/70 dark:bg-sky-950/30 border-sky-300 dark:border-sky-800 ring-2 ring-sky-400/20'
-                : 'bg-gradient-to-br from-stone-900 to-stone-850 text-white border-stone-800 shadow-md'
-            }`}
-          >
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="space-y-1">
-                <div className="flex items-center space-x-2">
-                  <span className="text-2xl sm:text-3xl font-extrabold tracking-tight flex items-center space-x-2">
-                    <span className="text-orange-500 animate-pulse text-3xl">🔥</span>
-                    <span
-                      className={
-                        streakStatus.isInGracePeriod
-                          ? 'text-white font-mono'
-                          : streakStatus.isAtRisk || streakStatus.isTodayFrozen
-                          ? 'text-stone-900 dark:text-stone-100 font-mono'
-                          : 'text-white font-mono'
-                      }
-                    >
-                      {streakStatus.currentStreak} DAY STREAK
-                    </span>
-                  </span>
-                </div>
-
-                {/* Status indicator badges */}
-                <div className="flex items-center space-x-2 pt-0.5 flex-wrap gap-y-1">
-                  {streakStatus.isInGracePeriod ? (
-                    <span className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full text-xs font-black bg-rose-500 text-white border border-rose-400 shadow-xs animate-pulse">
-                      <AlertTriangle className="w-3.5 h-3.5" />
-                      <span>Danger: 1-Day Grace Active</span>
-                    </span>
-                  ) : streakStatus.isAtRisk ? (
-                    <span className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-200/90 dark:bg-amber-900/60 text-amber-950 dark:text-amber-200 border border-amber-400/80 dark:border-amber-700 shadow-2xs">
-                      <AlertTriangle className="w-3.5 h-3.5 text-amber-700 dark:text-amber-300" />
-                      <span>Today pending — complete a task!</span>
-                    </span>
-                  ) : streakStatus.isTodayFrozen ? (
-                    <span className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-sky-200/90 dark:bg-sky-900/60 text-sky-950 dark:text-sky-200 border border-sky-400/80 dark:border-sky-700 shadow-2xs">
-                      <Snowflake className="w-3.5 h-3.5 text-sky-700 dark:text-sky-300" />
-                      <span>Today is protected by Streak Freeze.</span>
-                    </span>
-                  ) : streakStatus.isTodayActive ? (
-                    <span className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-900 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 shadow-2xs">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                      <span>Safe & extended for today!</span>
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-stone-200 dark:bg-stone-800 text-stone-800 dark:text-stone-200">
-                      <span>No active streak yet</span>
-                    </span>
-                  )}
-
-                  {/* Target completed count tag */}
-                  <span className="text-[11px] font-semibold text-stone-400 dark:text-stone-400 flex items-center gap-1">
-                    <Trophy className="w-3 h-3 text-amber-400" />
-                    <span>{streakStatus.completedTargetsCount} of 3 Targets Achieved</span>
-                  </span>
-                </div>
-              </div>
-
-              {/* Quick stats box */}
-              <div
-                className={`p-3 rounded-2xl border flex flex-col justify-center min-w-[140px] ${
-                  streakStatus.isInGracePeriod
-                    ? 'bg-rose-900/60 border-rose-700 text-white'
-                    : streakStatus.isAtRisk || streakStatus.isTodayFrozen
-                    ? 'bg-white/80 dark:bg-stone-850 border-stone-200/80 dark:border-stone-700'
-                    : 'bg-stone-800/80 border-stone-700'
-                }`}
-              >
-                <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400">
-                  Freeze Bank
-                </span>
-                <div className="flex items-center space-x-1.5 mt-0.5">
-                  <Snowflake className="w-4 h-4 text-sky-400" />
-                  <span className="text-sm font-bold font-mono">
-                    {streakStatus.availableFreezes} / {streakStatus.maxFreezes} available
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Subtext */}
-            <p
-              className={`mt-3 text-xs leading-relaxed pt-2.5 border-t ${
-                streakStatus.isInGracePeriod
-                  ? 'text-rose-100 border-rose-800/60'
-                  : streakStatus.isAtRisk
-                  ? 'text-amber-900 dark:text-amber-300 border-amber-200 dark:border-amber-800'
-                  : streakStatus.isTodayFrozen
-                  ? 'text-sky-900 dark:text-sky-300 border-sky-200 dark:border-sky-800'
-                  : 'text-stone-300 border-stone-700/60'
+        {/* Unified Single-View Body */}
+        <div className="p-5 sm:p-6 overflow-y-auto space-y-6">
+          {/* Action Feedback Banner */}
+          {actionMessage && (
+            <div
+              role="status"
+              className={`px-3.5 py-2.5 rounded-xl text-xs border flex items-center justify-between gap-3 ${
+                actionMessage.type === 'success'
+                  ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-200 border-emerald-200 dark:border-emerald-800'
+                  : 'bg-rose-50 dark:bg-rose-950/40 text-rose-900 dark:text-rose-200 border-rose-200 dark:border-rose-800'
               }`}
             >
-              {streakStatus.riskMessage}
-            </p>
-          </div>
+              <span className="font-medium leading-relaxed">{actionMessage.text}</span>
+              <button
+                type="button"
+                onClick={() => setActionMessage(null)}
+                className="text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 cursor-pointer shrink-0"
+                aria-label="Dismiss message"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
 
-          {/* ===================================================================== */}
-          {/* TAB 1: STREAK TARGET MILESTONES (7, 15, 30 DAYS)                      */}
-          {/* ===================================================================== */}
-          {activeTab === 'targets' && (
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="text-sm font-bold text-stone-900 dark:text-stone-100 flex items-center gap-1.5">
-                    <Target className="w-4 h-4 text-orange-500" />
-                    <span>Streak Milestone Targets</span>
-                  </h3>
-                  <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
-                    Hit 7, 15, and 30-day targets to unlock celebrations, streak freezes & elite status
-                  </p>
+          {/* 1. Primary Streak Focal Anchor */}
+          <div className={`p-5 rounded-xl border ${statusMeta.surfaceClass}`}>
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <div className="flex items-baseline gap-2.5">
+                  <span
+                    id="streak-modal-current-count"
+                    className="text-4xl sm:text-5xl font-extrabold font-mono tabular-nums tracking-tight text-stone-900 dark:text-stone-50 leading-none"
+                  >
+                    {streakStatus.currentStreak}
+                  </span>
+                  <span className="text-sm font-semibold text-stone-500 dark:text-stone-400">
+                    {dayUnit}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-1.5 mt-2.5">
+                  {statusMeta.icon}
+                  <span className={`text-xs font-semibold ${statusMeta.toneClass}`}>
+                    {statusMeta.label}
+                  </span>
                 </div>
               </div>
 
-              {/* 3 Milestone Cards */}
-              <div className="space-y-3">
-                {streakStatus.targets.map((target) => {
-                  const isAchieved = target.isCompleted;
+              {streakStatus.isInGracePeriod && onGoToTasks && (
+                <button
+                  type="button"
+                  onClick={handleGoToTasks}
+                  className="px-3.5 py-2 rounded-lg text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <span>Complete Task</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
 
-                  return (
-                    <div
-                      key={target.id}
-                      id={`streak-target-card-${target.targetDays}`}
-                      className={`p-4 rounded-2xl border transition-all ${
-                        isAchieved
-                          ? 'bg-gradient-to-r from-amber-50/70 via-white to-orange-50/40 dark:from-stone-900 dark:via-stone-850 dark:to-stone-900 border-amber-300 dark:border-amber-700/80 shadow-xs'
-                          : 'bg-white dark:bg-stone-850 border-stone-200 dark:border-stone-800'
-                      }`}
-                    >
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <div className="flex items-start space-x-3.5">
-                          <div
-                            className={`w-12 h-12 rounded-2xl flex items-center justify-center text-2xl shadow-sm shrink-0 ${
-                              isAchieved
-                                ? 'bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-amber-500/20'
-                                : 'bg-stone-100 dark:bg-stone-800 text-stone-400 border border-stone-200 dark:border-stone-700'
-                            }`}
-                          >
-                            <span>{target.badgeIcon}</span>
-                          </div>
+            <p className="text-xs text-stone-600 dark:text-stone-300 leading-relaxed mt-3">
+              {streakStatus.riskMessage}
+            </p>
 
-                          <div className="space-y-1">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <h4 className="text-sm font-bold text-stone-900 dark:text-stone-100">
-                                {target.title} ({target.targetDays} Days)
-                              </h4>
-                              {isAchieved ? (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800">
-                                  <CheckCircle2 className="w-3 h-3" />
-                                  <span>Achieved</span>
-                                </span>
-                              ) : (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300">
-                                  <span>{target.daysRemaining} days left</span>
-                                </span>
-                              )}
-                            </div>
-
-                            <p className="text-xs text-stone-500 dark:text-stone-400 leading-relaxed">
-                              {target.description}
-                            </p>
-
-                            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-700 dark:text-amber-400 pt-0.5">
-                              <Award className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                              <span>Perk: {target.rewardText}</span>
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Right Action / Celebration Button */}
-                        <div className="shrink-0 flex items-center sm:flex-col sm:items-end justify-between sm:justify-center gap-2 pt-2 sm:pt-0 border-t border-stone-100 dark:border-stone-800 sm:border-0">
-                          {isAchieved ? (
-                            <button
-                              type="button"
-                              onClick={() => handleCelebrateTarget(target)}
-                              className="px-3.5 py-2 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 shadow-sm shadow-orange-500/20 transition-all flex items-center space-x-1.5 cursor-pointer"
-                              title="Celebrate milestone achievement"
-                            >
-                              <Sparkles className="w-3.5 h-3.5" />
-                              <span>Celebrate 🎉</span>
-                            </button>
-                          ) : (
-                            <span className="text-xs font-mono font-bold text-stone-700 dark:text-stone-300">
-                              {target.progressDays} / {target.targetDays} Days ({target.progressPercent}%)
-                            </span>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* Progress Bar */}
-                      <div className="mt-3 w-full bg-stone-100 dark:bg-stone-800 rounded-full h-2 overflow-hidden">
-                        <div
-                          className={`h-full transition-all duration-500 rounded-full ${
-                            isAchieved
-                              ? 'bg-gradient-to-r from-amber-400 to-orange-500'
-                              : 'bg-orange-500'
-                          }`}
-                          style={{ width: `${target.progressPercent}%` }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
+            {/* Hairline-divided key metrics (no nested boxes) */}
+            <div className="grid grid-cols-3 gap-4 mt-4 pt-4 border-t border-stone-200/80 dark:border-stone-700/70">
+              <div>
+                <span className="block text-[11px] font-medium text-stone-500 dark:text-stone-400">
+                  Current
+                </span>
+                <span className="block text-base font-bold font-mono tabular-nums text-stone-900 dark:text-stone-100 mt-0.5">
+                  {streakStatus.currentStreak}d
+                </span>
               </div>
-
-              {/* Informative footer card */}
-              <div className="p-3.5 rounded-2xl bg-stone-50 dark:bg-stone-850/60 border border-stone-200 dark:border-stone-800 text-xs text-stone-600 dark:text-stone-300 leading-relaxed flex items-center gap-2.5">
-                <Flame className="w-4 h-4 text-orange-500 shrink-0" />
-                <span>
-                  Every active day increments your target progress. Reaching 7 days automatically rewards you with an extra banked streak freeze!
+              <div>
+                <span className="block text-[11px] font-medium text-stone-500 dark:text-stone-400">
+                  All-Time Best
+                </span>
+                <span className="block text-base font-bold font-mono tabular-nums text-stone-900 dark:text-stone-100 mt-0.5">
+                  {streakStatus.longestStreak}d
+                </span>
+              </div>
+              <div>
+                <span className="block text-[11px] font-medium text-stone-500 dark:text-stone-400">
+                  Done Today
+                </span>
+                <span className="block text-base font-bold font-mono tabular-nums text-stone-900 dark:text-stone-100 mt-0.5">
+                  {streakStatus.todayCompletedCount}
                 </span>
               </div>
             </div>
-          )}
+          </div>
 
-          {/* ===================================================================== */}
-          {/* TAB 2: CURRENT STATUS                                                 */}
-          {/* ===================================================================== */}
-          {activeTab === 'status' && (
-            <div className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="p-4 rounded-2xl bg-stone-50 dark:bg-stone-850 border border-stone-200 dark:border-stone-800 flex items-start space-x-3">
-                  <div className="p-2 rounded-xl bg-orange-100 dark:bg-orange-950/60 text-orange-600 dark:text-orange-400 shrink-0">
-                    <Flame className="w-4 h-4 fill-orange-500 text-orange-500" />
-                  </div>
-                  <div>
-                    <h4 className="text-xs font-bold text-stone-900 dark:text-stone-100">Streak Metric</h4>
-                    <p className="text-xs text-stone-600 dark:text-stone-300 mt-0.5">
-                      Current: <strong className="text-stone-900 dark:text-stone-100 font-mono">{streakStatus.currentStreak} days</strong> • Longest: <strong className="text-stone-900 dark:text-stone-100 font-mono">{streakStatus.longestStreak} days</strong>
-                    </p>
-                    <p className="text-[11px] text-stone-500 dark:text-stone-400 mt-1">
-                      Active days require at least 1 completed task or habit before 23:59 IST.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="p-4 rounded-2xl bg-stone-50 dark:bg-stone-850 border border-stone-200 dark:border-stone-800 flex items-start space-x-3">
-                  <div className="p-2 rounded-xl bg-sky-100 dark:bg-sky-950/60 text-sky-600 dark:text-sky-400 shrink-0">
-                    <Snowflake className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <h4 className="text-xs font-bold text-stone-900 dark:text-stone-100">Freeze Inventory</h4>
-                    <p className="text-xs text-stone-600 dark:text-stone-300 mt-0.5">
-                      <strong className="text-stone-900 dark:text-stone-100 font-mono">{streakStatus.availableFreezes} of {streakStatus.maxFreezes}</strong> freezes banked
-                    </p>
-                    <p className="text-[11px] text-stone-500 dark:text-stone-400 mt-1">
-                      Freezes pause your streak without artificially inflating it.
-                    </p>
-                  </div>
-                </div>
+          {/* 2. Last 7 Days Consistency Strip */}
+          <div>
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <h3 className="text-xs font-semibold text-stone-900 dark:text-stone-100">
+                Last 7 Days
+              </h3>
+              <div className="flex items-center gap-2 text-[11px] text-stone-500 dark:text-stone-400">
+                <span>Done</span>
+                <span aria-hidden="true">·</span>
+                <span>Frozen</span>
+                <span aria-hidden="true">·</span>
+                <span>Missed</span>
               </div>
+            </div>
 
-              {/* Grace rule reminder card */}
-              <div className="p-4 rounded-2xl bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-850 space-y-2">
+            <div className="grid grid-cols-7 gap-2">
+              {recentDays.map((day) => {
+                const isDone = day.status === 'completed' || day.status === 'recovered';
+                const isFrozen = day.status === 'frozen';
+                const isPending = day.status === 'pending';
+
+                return (
+                  <div
+                    key={day.date}
+                    title={`${day.date} — ${day.status}`}
+                    className="flex flex-col items-center gap-1.5"
+                  >
+                    <span
+                      className={`text-[11px] font-medium ${
+                        day.isToday
+                          ? 'text-stone-900 dark:text-stone-100 font-semibold'
+                          : 'text-stone-500 dark:text-stone-400'
+                      }`}
+                    >
+                      {day.shortDay}
+                    </span>
+
+                    <div
+                      className={`w-9 h-9 rounded-xl flex items-center justify-center transition-colors border ${
+                        isDone
+                          ? 'bg-emerald-600 border-emerald-600 text-white'
+                          : isFrozen
+                          ? 'bg-sky-500/15 border-sky-400 dark:border-sky-600 text-sky-600 dark:text-sky-400'
+                          : isPending
+                          ? 'bg-amber-50/70 dark:bg-amber-950/30 border-dashed border-amber-400 dark:border-amber-600 text-amber-700 dark:text-amber-300'
+                          : 'bg-stone-100 dark:bg-stone-800/80 border-stone-200 dark:border-stone-700 text-stone-400 dark:text-stone-500'
+                      }`}
+                    >
+                      {isDone ? (
+                        <Check className="w-4 h-4 stroke-[2.5]" />
+                      ) : isFrozen ? (
+                        <Snowflake className="w-4 h-4" />
+                      ) : (
+                        <span className="text-xs font-mono tabular-nums font-medium">
+                          {day.dayNum}
+                        </span>
+                      )}
+                    </div>
+
+                    <span className="text-[10px] font-mono tabular-nums text-stone-400 dark:text-stone-500">
+                      {day.isToday ? 'Today' : day.dayNum}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 3. Streak Safeguards (Freeze & Recovery) */}
+          <div className="border-t border-stone-200 dark:border-stone-800 pt-5 space-y-4">
+            {/* Streak Freeze Row */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <ShieldCheck className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                  <span className="text-xs font-bold uppercase tracking-wider text-amber-900 dark:text-amber-200">
-                    Built-in Grace Protection Active
-                  </span>
+                  <Snowflake className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
+                  <h3 className="text-sm font-semibold text-stone-900 dark:text-stone-100">
+                    Streak Freeze
+                  </h3>
                 </div>
-                <p className="text-xs text-stone-600 dark:text-stone-300 leading-relaxed">
-                  If you forget to complete a task for 1 day, your streak is safely protected and you will see a danger alert. Only if 2 consecutive days pass with no activity does your streak break.
+                <p className="text-xs text-stone-500 dark:text-stone-400 mt-1">
+                  <span className="font-mono tabular-nums text-stone-700 dark:text-stone-300 font-medium">
+                    {streakStatus.availableFreezes} / {streakStatus.maxFreezes}
+                  </span>{' '}
+                  banked
+                  <span aria-hidden="true" className="mx-1.5">
+                    ·
+                  </span>
+                  <span>
+                    {streakStatus.isTodayFrozen ? 'Equipped for today' : 'Protects your streak for 1 missed day'}
+                  </span>
                 </p>
               </div>
 
-              {/* Action Needed button if pending */}
-              {streakStatus.isAtRisk && (
-                <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="flex items-start space-x-2.5">
-                    <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-                    <div>
-                      <h4 className="text-xs font-bold text-amber-950 dark:text-amber-200">Action Needed Today</h4>
-                      <p className="text-xs text-amber-800 dark:text-amber-300 mt-0.5">
-                        Complete any task or habit today, or equip your available Streak Freeze to protect your {streakStatus.currentStreak}-day streak.
-                      </p>
-                    </div>
-                  </div>
-                  {streakStatus.availableFreezes > 0 && !streakStatus.isTodayFrozen && (
-                    <button
-                      onClick={handleEquipFreeze}
-                      className="px-3.5 py-2 rounded-xl text-xs font-bold text-white bg-sky-600 hover:bg-sky-700 shadow-xs transition-colors shrink-0 flex items-center space-x-1.5 self-start sm:self-auto cursor-pointer"
-                    >
-                      <Snowflake className="w-3.5 h-3.5" />
-                      <span>Equip Streak Freeze</span>
-                    </button>
-                  )}
-                </div>
+              {streakStatus.isTodayFrozen ? (
+                <button
+                  type="button"
+                  onClick={handleUnequipFreeze}
+                  className="px-4 py-2 rounded-lg text-xs font-semibold bg-stone-200 hover:bg-stone-300 dark:bg-stone-800 dark:hover:bg-stone-700 text-stone-800 dark:text-stone-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer self-start sm:self-auto"
+                >
+                  Unequip Freeze
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleEquipFreeze}
+                  disabled={streakStatus.availableFreezes <= 0}
+                  className="px-4 py-2 rounded-lg text-xs font-semibold bg-sky-600 hover:bg-sky-700 disabled:opacity-50 disabled:cursor-not-allowed text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer self-start sm:self-auto"
+                >
+                  Equip for Today
+                </button>
               )}
             </div>
-          )}
 
-          {/* ===================================================================== */}
-          {/* TAB 3: STREAK FREEZE                                                  */}
-          {/* ===================================================================== */}
-          {activeTab === 'freeze' && (
-            <div className="space-y-4">
-              <div className="p-4 rounded-2xl bg-sky-50/50 dark:bg-sky-950/20 border border-sky-200 dark:border-sky-800">
-                <div className="flex items-center justify-between mb-3">
-                  <div className="flex items-center space-x-2">
-                    <Snowflake className="w-5 h-5 text-sky-600 dark:text-sky-400" />
-                    <h3 className="text-sm font-bold text-stone-900 dark:text-stone-100">Optional Streak Freeze</h3>
-                  </div>
-                  <span className="text-xs font-bold text-sky-900 dark:text-sky-300 bg-sky-100 dark:bg-sky-900/60 px-2.5 py-1 rounded-full border border-sky-200 dark:border-sky-700">
-                    {streakStatus.availableFreezes} / {streakStatus.maxFreezes} Banked
-                  </span>
+            {/* Streak Recovery Row */}
+            <div className="pt-4 border-t border-stone-200/80 dark:border-stone-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <RotateCcw className="w-4 h-4 text-stone-500 dark:text-stone-400 shrink-0" />
+                  <h3 className="text-sm font-semibold text-stone-900 dark:text-stone-100">
+                    Streak Recovery
+                  </h3>
                 </div>
-
-                <p className="text-xs text-stone-600 dark:text-stone-300 leading-relaxed">
-                  A Streak Freeze shields your streak for 1 day if you are unable to complete tasks due to rest, travel, or illness. When active, your streak does not reset to 0 at midnight.
-                </p>
-
-                <div className="mt-4 pt-3 border-t border-sky-200/60 dark:border-sky-800/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div>
-                    <span className="text-xs font-semibold text-stone-700 dark:text-stone-200 block">
-                      Today's Freeze Status:
-                    </span>
-                    <span className="text-xs text-stone-500 dark:text-stone-400">
-                      {streakStatus.isTodayFrozen ? 'Active for today' : 'Not equipped'}
-                    </span>
-                  </div>
-
-                  {streakStatus.isTodayFrozen ? (
-                    <button
-                      onClick={handleUnequipFreeze}
-                      className="px-4 py-2 bg-stone-200 hover:bg-stone-300 dark:bg-stone-800 dark:hover:bg-stone-700 text-stone-800 dark:text-stone-200 rounded-xl text-xs font-bold transition-colors cursor-pointer"
-                    >
-                      Unequip Freeze
-                    </button>
+                <p className="text-xs text-stone-500 dark:text-stone-400 mt-1">
+                  {streakStatus.isBrokenStreakDetected ? (
+                    <>
+                      Restore your{' '}
+                      <span className="font-mono tabular-nums font-medium text-stone-800 dark:text-stone-200">
+                        {streakStatus.brokenStreakDays}-day
+                      </span>{' '}
+                      streak
+                      <span aria-hidden="true" className="mx-1.5">
+                        ·
+                      </span>
+                      <span className="font-mono tabular-nums">
+                        {streakStatus.todayCompletedCount}/{streakStatus.requiredCompletedCount}
+                      </span>{' '}
+                      tasks completed today
+                    </>
                   ) : (
-                    <button
-                      onClick={handleEquipFreeze}
-                      disabled={streakStatus.availableFreezes <= 0}
-                      className="px-4 py-2 bg-sky-600 hover:bg-sky-700 disabled:opacity-50 text-white rounded-xl text-xs font-bold transition-colors shadow-xs cursor-pointer"
-                    >
-                      Equip Freeze for Today
-                    </button>
+                    'No broken streak to recover · Finish 2 tasks on a recovery day if a 2-day gap happens'
                   )}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* ===================================================================== */}
-          {/* TAB 4: RECOVERY ENGINE                                                */}
-          {/* ===================================================================== */}
-          {activeTab === 'recovery' && (
-            <div className="space-y-4">
-              <div className="p-4 rounded-2xl bg-purple-50/50 dark:bg-purple-950/20 border border-purple-200 dark:border-purple-800">
-                <div className="flex items-center space-x-2 mb-2">
-                  <RotateCcw className="w-5 h-5 text-purple-600 dark:text-purple-400" />
-                  <h3 className="text-sm font-bold text-stone-900 dark:text-stone-100">Streak Recovery Challenge</h3>
-                </div>
-                <p className="text-xs text-stone-600 dark:text-stone-300 leading-relaxed">
-                  If an accidental 2-day gap broke your streak, you can earn your streak back by completing a real-world recovery challenge: finish 2 tasks today.
                 </p>
-
-                <div className="mt-4 pt-3 border-t border-purple-200/60 dark:border-purple-800/60 space-y-3">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-stone-600 dark:text-stone-400">Progress Today:</span>
-                    <span className="font-bold font-mono text-purple-700 dark:text-purple-300">
-                      {streakStatus.todayCompletedCount} / {streakStatus.requiredCompletedCount} tasks completed
-                    </span>
-                  </div>
-
-                  {streakStatus.canRecover ? (
-                    <button
-                      onClick={handleRecoverStreak}
-                      className="w-full py-2.5 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-bold transition-colors shadow-xs cursor-pointer"
-                    >
-                      Recover {streakStatus.brokenStreakDays}-Day Streak Now 🎉
-                    </button>
-                  ) : (
-                    <p className="text-[11px] text-stone-500 dark:text-stone-400 italic">
-                      {streakStatus.reasonNotRecoverable}
-                    </p>
-                  )}
-                </div>
               </div>
+
+              {streakStatus.canRecover && (
+                <button
+                  type="button"
+                  onClick={handleRecoverStreak}
+                  className="px-4 py-2 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer self-start sm:self-auto"
+                >
+                  Recover {streakStatus.brokenStreakDays}d Streak
+                </button>
+              )}
             </div>
-          )}
+          </div>
 
-          {/* ===================================================================== */}
-          {/* TAB 5: HOW STREAKS WORK & RULES                                       */}
-          {/* ===================================================================== */}
-          {activeTab === 'rules' && (
-            <div className="space-y-4 text-xs text-stone-600 dark:text-stone-300 leading-relaxed">
-              <div className="p-4 rounded-2xl bg-stone-50 dark:bg-stone-850 border border-stone-200 dark:border-stone-800 space-y-3">
-                <h4 className="text-sm font-bold text-stone-900 dark:text-stone-100">
-                  How Streaks, Grace Periods & Breaks Work
-                </h4>
-
-                <div className="space-y-2">
-                  <div className="flex items-start space-x-2">
-                    <span className="text-emerald-500 font-bold shrink-0">1.</span>
-                    <p>
-                      <strong>Active Day:</strong> Complete at least 1 task or habit before 23:59 IST to extend your streak by +1 day.
-                    </p>
-                  </div>
-
-                  <div className="flex items-start space-x-2">
-                    <span className="text-amber-500 font-bold shrink-0">2.</span>
-                    <p>
-                      <strong>1-Day Miss Grace Period:</strong> If you forget to complete any tasks for 1 day, your streak does <em>not</em> break immediately. You will receive a high-visibility danger warning giving you today to complete a task and save your streak!
-                    </p>
-                  </div>
-
-                  <div className="flex items-start space-x-2">
-                    <span className="text-rose-500 font-bold shrink-0">3.</span>
-                    <p>
-                      <strong>2-Day Break Rule:</strong> If 2 consecutive days pass with 0 tasks completed, your streak permanently breaks and starts again from 0.
-                    </p>
-                  </div>
-
-                  <div className="flex items-start space-x-2">
-                    <span className="text-sky-500 font-bold shrink-0">4.</span>
-                    <p>
-                      <strong>Milestone Targets:</strong> Reach 7 days, 15 days, and 30 days to claim milestone celebrations, streak freezes, and legend badges!
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
+          {/* 4. Concise Rules Reference */}
+          <div className="border-t border-stone-200 dark:border-stone-800 pt-4 text-xs text-stone-500 dark:text-stone-400 leading-relaxed">
+            <span className="font-semibold text-stone-700 dark:text-stone-300">How it works:</span>{' '}
+            Complete at least 1 task or habit daily to extend your streak. Missing 1 day activates a 1-day grace period; missing 2 consecutive days resets the streak to 0.
+          </div>
         </div>
 
         {/* Footer */}
-        <div className="p-4 border-t border-stone-100 dark:border-stone-800 flex items-center justify-between bg-stone-50/50 dark:bg-stone-900">
-          <span className="text-[11px] text-stone-400">
-            Streak system operates in your local timezone ({todayDate})
+        <div className="px-5 sm:px-6 py-3.5 border-t border-stone-200 dark:border-stone-800 bg-stone-50/70 dark:bg-stone-900 flex items-center justify-between">
+          <span className="text-xs font-mono tabular-nums text-stone-500 dark:text-stone-400">
+            {todayDate}
           </span>
-          <button
-            onClick={onClose}
-            className="px-5 py-2 text-xs font-bold text-white dark:text-stone-950 bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white rounded-xl transition-colors cursor-pointer"
-          >
-            Close
-          </button>
+          <div className="flex items-center gap-2">
+            {!streakStatus.isTodayActive && onGoToTasks && (
+              <button
+                type="button"
+                onClick={handleGoToTasks}
+                className="px-4 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+              >
+                Go to Today&apos;s Tasks
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 text-xs font-semibold text-white dark:text-stone-950 bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+            >
+              Close
+            </button>
+          </div>
         </div>
       </div>
     </div>

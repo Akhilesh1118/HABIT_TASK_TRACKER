@@ -2098,6 +2098,77 @@ class StorageService {
     return { success: true, state };
   }
 
+  public getRecentStreakDays(
+    todayStr: string,
+    daysCount: number = 7
+  ): Array<{
+    date: string;
+    shortDay: string;
+    dayNum: number;
+    status: 'completed' | 'frozen' | 'recovered' | 'pending' | 'missed';
+    isToday: boolean;
+  }> {
+    const streakState = this.getStreakProtectionState();
+    const tasks = this.getTasks();
+    const completions = this.getHabitCompletions();
+    const activeDateSet = new Set<string>();
+
+    tasks.forEach((t) => {
+      const isRecurring = Boolean(t.recurringSchedule && t.recurringSchedule !== 'none');
+      if (!isRecurring && (t.completed || t.status === 'completed')) {
+        const compDate = this.getTaskCompletionDate(t);
+        if (compDate) activeDateSet.add(compDate);
+      }
+    });
+    this.getTaskCompletions().forEach((tc) => {
+      if (tc.completed && tc.date) activeDateSet.add(tc.date);
+    });
+    completions.forEach((c) => {
+      if (c.completed && c.date) activeDateSet.add(c.date);
+    });
+
+    const frozenSet = new Set(streakState.frozenDates || []);
+    if (streakState.activeFreezeDate) frozenSet.add(streakState.activeFreezeDate);
+    const recoveredSet = new Set(streakState.recoveredDates || []);
+    const dayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    const todayObj = parseDateKey(todayStr);
+    const result: Array<{
+      date: string;
+      shortDay: string;
+      dayNum: number;
+      status: 'completed' | 'frozen' | 'recovered' | 'pending' | 'missed';
+      isToday: boolean;
+    }> = [];
+
+    for (let offset = daysCount - 1; offset >= 0; offset--) {
+      const d = new Date(todayObj);
+      d.setDate(d.getDate() - offset);
+      const dKey = formatDateKey(d);
+      const isToday = offset === 0;
+
+      let status: 'completed' | 'frozen' | 'recovered' | 'pending' | 'missed' = 'missed';
+      if (activeDateSet.has(dKey)) {
+        status = 'completed';
+      } else if (frozenSet.has(dKey)) {
+        status = 'frozen';
+      } else if (recoveredSet.has(dKey)) {
+        status = 'recovered';
+      } else if (isToday) {
+        status = 'pending';
+      }
+
+      result.push({
+        date: dKey,
+        shortDay: dayLabels[d.getDay()],
+        dayNum: d.getDate(),
+        status,
+        isToday,
+      });
+    }
+
+    return result;
+  }
+
   public getStreakStatus(todayStr: string, passedCurrentStreak?: number, passedLongestStreak?: number): StreakStatusInfo {
     const streakState = this.getStreakProtectionState();
     const tasks = this.getTasks();
@@ -2180,8 +2251,8 @@ class StorageService {
           }
         } else if (wasDayBeforeYesterdayCompleted) {
           // 1-Day Miss Grace Period: preserve streak from day before yesterday!
-          consecutiveMissedDays = 1;
-          isInGracePeriod = true;
+          consecutiveMissedDays = isTodayFrozen ? 0 : 1;
+          isInGracePeriod = !isTodayFrozen;
           const checkDate = new Date(dayBeforeYesterdayDate);
           while (true) {
             const dKey = formatDateKey(checkDate);
@@ -2201,8 +2272,39 @@ class StorageService {
           isInGracePeriod = false;
         }
       }
+
+      // Compute real all-time longest streak across all historical active/recovered/frozen dates
+      const frozenSet = new Set(streakState.frozenDates || []);
+      const recoveredSet = new Set(streakState.recoveredDates || []);
+      const allKnownDates = new Set([...activeDateSet, ...recoveredSet, ...frozenSet]);
+      let computedLongest = 0;
+      if (allKnownDates.size > 0) {
+        const sortedDates = Array.from(allKnownDates).sort();
+        let tempStreak = 0;
+        let prevDate: Date | null = null;
+        for (const dStr of sortedDates) {
+          const dObj = parseDateKey(dStr);
+          if (!prevDate) {
+            tempStreak = activeDateSet.has(dStr) || recoveredSet.has(dStr) ? 1 : 0;
+          } else {
+            const diffDays = Math.round((dObj.getTime() - prevDate.getTime()) / (1000 * 60 * 60 * 24));
+            if (diffDays === 1) {
+              if (activeDateSet.has(dStr) || recoveredSet.has(dStr)) {
+                tempStreak++;
+              }
+            } else if (diffDays > 1) {
+              tempStreak = activeDateSet.has(dStr) || recoveredSet.has(dStr) ? 1 : 0;
+            }
+          }
+          prevDate = dObj;
+          if (tempStreak > computedLongest) {
+            computedLongest = tempStreak;
+          }
+        }
+      }
+
       currentStreak = streak;
-      longestStreak = streak;
+      longestStreak = Math.max(computedLongest, streak);
     } else {
       if (!isTodayActive && !isTodayFrozen) {
         if (!wasYesterdayCompleted && wasDayBeforeYesterdayCompleted && currentStreak > 0) {
@@ -3720,8 +3822,36 @@ class StorageService {
   private syncDebounceTimer: any = null;
   private lastSyncedPayloadHash: string = '';
   private syncRequestQueue: Promise<void> = Promise.resolve();
+  private currentSyncStatus: 'synced' | 'syncing' | 'offline_pending' | 'offline' | 'error' = 'synced';
+  private syncStatusListeners: Set<(status: 'synced' | 'syncing' | 'offline_pending' | 'offline' | 'error') => void> = new Set();
+
+  public getSyncStatus(): 'synced' | 'syncing' | 'offline_pending' | 'offline' | 'error' {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      return 'offline_pending';
+    }
+    return this.currentSyncStatus;
+  }
+
+  public addSyncStatusListener(cb: (status: 'synced' | 'syncing' | 'offline_pending' | 'offline' | 'error') => void): () => void {
+    this.syncStatusListeners.add(cb);
+    return () => {
+      this.syncStatusListeners.delete(cb);
+    };
+  }
+
+  public notifySyncStatus(status: 'synced' | 'syncing' | 'offline_pending' | 'offline' | 'error'): void {
+    this.currentSyncStatus = status;
+    this.syncStatusListeners.forEach((cb) => {
+      try {
+        cb(status);
+      } catch {}
+    });
+  }
 
   public syncWithServer(immediate: boolean = false): void {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      this.currentSyncStatus = 'offline_pending';
+    }
     if (typeof window === 'undefined') return;
 
     if (this.syncDebounceTimer) {
@@ -3755,9 +3885,12 @@ class StorageService {
 
           // If device is offline, avoid failed fetch; changes remain saved safely in localStorage
           if (typeof navigator !== 'undefined' && !navigator.onLine) {
+            this.notifySyncStatus('offline_pending');
             console.info('[StorageService] Device offline; data preserved locally in browser storage.');
             return;
           }
+
+          this.notifySyncStatus('syncing');
 
           const syncStartTime = performance.now();
           const res = await authenticatedFetch('/api/sync', {
@@ -3771,11 +3904,14 @@ class StorageService {
 
           if (res.ok) {
             this.lastSyncedPayloadHash = serialized;
+            this.notifySyncStatus('synced');
             console.info(`[StorageService] Background sync persisted to server in ${syncDuration}ms.`);
           } else {
+            this.notifySyncStatus('error');
             console.warn(`[StorageService] Background sync failed with HTTP ${res.status} (${syncDuration}ms).`);
           }
         } catch (err: any) {
+          this.notifySyncStatus('error');
           console.warn('[StorageService] Background sync network error (handled):', err?.message || err);
         }
       };

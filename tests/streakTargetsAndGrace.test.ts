@@ -232,4 +232,64 @@ describe('Streak Target Milestones (7, 15, 30 Days) & 1-Day Miss Grace Period', 
     assert.ok(status.currentStreak >= 2, 'Streak was saved and continues');
     assert.equal(status.isInGracePeriod, false, 'Grace period is successfully cleared when today is completed');
   });
+
+  it('computes real all-time longestStreak in getStreakStatus even when currentStreak is 0 and returns 7 recent days', () => {
+    const today = getCurrentIST().dateStr;
+    const todayObj = parseDateKey(today);
+
+    // Seed a 4-day streak from 10 days ago to 7 days ago (so currentStreak is 0, longestStreak is 4)
+    const tasks = [10, 9, 8, 7].map((daysAgo) => {
+      const d = new Date(todayObj);
+      d.setDate(d.getDate() - daysAgo);
+      const dStr = formatDateKey(d);
+      return {
+        id: `t_hist_${daysAgo}`,
+        userId: 'usr_test',
+        title: `Historical Task ${daysAgo}`,
+        category: 'Personal Learning',
+        date: dStr,
+        scheduledDate: dStr,
+        status: 'completed',
+        completed: true,
+        completedAt: `${dStr}T10:00:00.000Z`,
+        createdAt: `${dStr}T10:00:00.000Z`,
+        updatedAt: `${dStr}T10:00:00.000Z`,
+      };
+    });
+    localStorageMock.setItem('habits_app_tasks', JSON.stringify(tasks));
+
+    const status = storageService.getStreakStatus(today);
+    assert.equal(status.currentStreak, 0, 'Current streak should be 0');
+    assert.equal(status.longestStreak, 4, 'All-time longest streak must reflect historical 4-day run');
+
+    const recent = storageService.getRecentStreakDays(today, 7);
+    assert.equal(recent.length, 7, 'Must return exactly 7 days');
+    assert.equal(recent[6].date, today, 'Last item must be today');
+    assert.equal(recent[6].isToday, true, 'Last item must be marked isToday');
+    assert.equal(recent[6].status, 'pending', 'Incomplete today must be pending');
+  });
+
+  it('StreakProtectionModal renders unified single-view Daily Streak without 15-day or 30-day target cards', async () => {
+    const React = (await import('react')).default;
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const { StreakProtectionModal } = await import('../src/components/StreakProtectionModal.tsx');
+    const today = getCurrentIST().dateStr;
+
+    const html = renderToStaticMarkup(
+      React.createElement(StreakProtectionModal, {
+        isOpen: true,
+        onClose: () => {},
+        todayDate: today,
+      })
+    );
+
+    assert.ok(html.includes('Daily Streak'), 'Must render unified Daily Streak heading');
+    assert.ok(html.includes('Last 7 Days'), 'Must render Last 7 Days consistency strip');
+    assert.ok(html.includes('Streak Freeze'), 'Must render Streak Freeze control');
+    assert.ok(html.includes('All-Time Best'), 'Must render All-Time Best metric');
+    assert.equal(html.includes('15-Day Iron Will'), false, 'Must NOT render 15-Day target card');
+    assert.equal(html.includes('30-Day Master Habit'), false, 'Must NOT render 30-Day target card');
+    assert.equal(html.includes('7-Day Foundation'), false, 'Must NOT render 7-Day target card');
+    assert.equal(html.includes('Targets (7, 15, 30 Days)'), false, 'Must NOT render legacy targets tab');
+  });
 });

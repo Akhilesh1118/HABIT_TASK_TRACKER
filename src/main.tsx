@@ -4,8 +4,8 @@ import App from './App.tsx';
 import './index.css';
 import { registerSW } from 'virtual:pwa-register';
 
-// Register Workbox service worker for offline functionality and seamless auto-updates
-if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
+// Register Workbox service worker in production builds for offline functionality and auto-updates
+if (import.meta.env.PROD && typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   registerSW({
     immediate: true,
     onNeedRefresh() {

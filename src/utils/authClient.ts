@@ -37,8 +37,11 @@ export function clearAuthToken(): void {
   }
 }
 
+let isVerifyingSession = false;
+
 /**
  * Standard authenticated fetch helper that attaches credentials and Bearer token automatically.
+ * Includes resilience against transient errors to prevent session drop / reload loops.
  */
 export async function authenticatedFetch(
   input: RequestInfo | URL,
@@ -57,10 +60,35 @@ export async function authenticatedFetch(
     headers,
   });
 
-  if (response.status === 401 && typeof window !== 'undefined') {
-    // Session has expired or token is invalid
-    clearAuthToken();
-    window.dispatchEvent(new CustomEvent('auth:session_expired'));
+  const urlStr = typeof input === 'string' ? input : (input as any)?.url || '';
+  const isAuthEndpoint =
+    urlStr.includes('/api/auth/login') ||
+    urlStr.includes('/api/auth/register') ||
+    urlStr.includes('/api/auth/google');
+
+  if (response.status === 401 && !isAuthEndpoint && typeof window !== 'undefined') {
+    if (!isVerifyingSession) {
+      isVerifyingSession = true;
+      // Confirm with /api/auth/me before tearing down user session
+      setTimeout(async () => {
+        try {
+          const freshToken = getAuthToken();
+          const checkRes = await fetch('/api/auth/me', {
+            credentials: 'include',
+            headers: freshToken ? { Authorization: `Bearer ${freshToken}` } : {},
+          });
+          const checkData = await checkRes.json().catch(() => null);
+          if (!checkRes.ok || !checkData?.authenticated) {
+            clearAuthToken();
+            window.dispatchEvent(new CustomEvent('auth:session_expired'));
+          }
+        } catch {
+          // Network fluctuation: preserve session
+        } finally {
+          isVerifyingSession = false;
+        }
+      }, 500);
+    }
   }
 
   return response;

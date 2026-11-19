@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   ShieldCheck,
   Users,
@@ -153,9 +153,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   theme: propTheme,
   onToggleTheme: propToggleTheme,
 }) => {
-  const themeHook = useTheme();
-  const currentTheme = propTheme || themeHook.theme;
-  const handleToggleTheme = propToggleTheme || themeHook.toggleTheme;
+  const currentTheme = propTheme || 'dark';
+  const handleToggleTheme = propToggleTheme || (() => {});
 
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
 
@@ -227,8 +226,13 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     setTimeout(() => setStatusMessage(null), 5000);
   };
 
+  // Guard to prevent overlapping concurrent telemetry syncs
+  const isFetchingRef = useRef(false);
+
   // Fetch all administrative telemetry & records
   const fetchAllData = useCallback(async () => {
+    if (isFetchingRef.current) return;
+    isFetchingRef.current = true;
     setIsLoading(true);
     try {
       const [
@@ -293,6 +297,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       showNotification('Failed to sync administration data: ' + err.message, 'error');
     } finally {
       setIsLoading(false);
+      isFetchingRef.current = false;
     }
   }, [analyticsDays]);
 

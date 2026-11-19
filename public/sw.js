@@ -11,7 +11,7 @@
  * - Robust Fallback for offline resilience
  */
 
-const CACHE_VERSION = 'v3-workbox';
+const CACHE_VERSION = 'v4-workbox';
 const SHELL_CACHE = `tracker-shell-${CACHE_VERSION}`;
 const STATIC_CACHE = `tracker-static-${CACHE_VERSION}`;
 const API_CACHE = `tracker-api-${CACHE_VERSION}`;
@@ -22,6 +22,47 @@ const PRECACHE_ASSETS = [
   '/manifest.json',
   '/favicon.svg'
 ];
+
+// Never cache Vite dev server modules, source TS/TSX files, or pre-bundled node_modules deps.
+// Serving stale /src/*.tsx or /node_modules/.vite/deps/* with mismatched ?v= hashes loads duplicate React instances.
+function isDevServerModuleRequest(url) {
+  const p = url.pathname;
+  return (
+    p.startsWith('/src/') ||
+    p.startsWith('/node_modules/') ||
+    p.includes('/@vite/') ||
+    p.includes('/@fs/') ||
+    p.includes('/@id/') ||
+    p.includes('/@react-refresh') ||
+    p === '/sw.js' ||
+    p === '/dev-sw.js' ||
+    p.endsWith('.ts') ||
+    p.endsWith('.tsx') ||
+    p.endsWith('.jsx') ||
+    url.searchParams.has('t') ||
+    url.searchParams.has('v') ||
+    url.searchParams.has('import')
+  );
+}
+
+// Always purge outdated caches on activation (both Workbox and native fallback modes)
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys().then((keys) =>
+      Promise.all(
+        keys
+          .filter(
+            (k) =>
+              k.startsWith('tracker-') &&
+              k !== SHELL_CACHE &&
+              k !== STATIC_CACHE &&
+              k !== API_CACHE
+          )
+          .map((k) => caches.delete(k))
+      )
+    )
+  );
+});
 
 // Try loading Workbox from CDN
 let workboxLoaded = false;
@@ -86,16 +127,11 @@ if (workboxLoaded) {
     })
   );
 
-  // 3. Static Assets: JS, CSS, Images, Icons, SVGs (Stale-While-Revalidate)
+  // 3. Static Assets: Production JS, CSS, Images, Icons, SVGs (Stale-While-Revalidate)
   workbox.routing.registerRoute(
     ({ request, url }) => {
-      // Do not cache dev websocket / HMR requests
-      if (
-        url.pathname.includes('/@vite/') ||
-        url.pathname.includes('/@fs/') ||
-        url.pathname.includes('/@id/') ||
-        url.searchParams.has('v') && url.pathname.includes('node_modules')
-      ) {
+      // Do not cache Vite dev modules, source files, HMR requests, or third-party scripts
+      if (url.origin !== self.location.origin || isDevServerModuleRequest(url)) {
         return false;
       }
 
@@ -131,8 +167,7 @@ if (workboxLoaded) {
       request.method === 'GET' &&
       (url.pathname.startsWith('/api/announcements') ||
        url.pathname.startsWith('/api/system/public-flow') ||
-       url.pathname.startsWith('/api/health') ||
-       url.pathname === '/api/auth/me'),
+       url.pathname.startsWith('/api/health')),
     new workbox.strategies.NetworkFirst({
       cacheName: API_CACHE,
       networkTimeoutSeconds: 3,
@@ -256,6 +291,14 @@ if (workboxLoaded) {
           fetch(event.request).catch(() => caches.match(event.request))
         );
       }
+      return;
+    }
+
+    if (
+      event.request.method !== 'GET' ||
+      url.origin !== self.location.origin ||
+      isDevServerModuleRequest(url)
+    ) {
       return;
     }
 

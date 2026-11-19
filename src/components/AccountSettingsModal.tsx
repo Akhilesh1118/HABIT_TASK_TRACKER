@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   User as UserIcon,
   Lock,
@@ -78,7 +78,50 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
+  // Sync profile name and clear sensitive/transient form state on modal close or tab change
+  useEffect(() => {
+    if (isOpen) {
+      setDisplayName(initialName);
+    } else {
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      setShowCurrentPassword(false);
+      setShowNewPassword(false);
+      setShowConfirmPassword(false);
+      setPasswordMessage(null);
+      setNameMessage(null);
+      setDeleteError(null);
+      setDeleteConfirmText('');
+      setDeletePassword('');
+      setShowDeleteConfirm(false);
+      setShowDeactivateConfirm(false);
+    }
+  }, [isOpen, initialName]);
+
+  useEffect(() => {
+    if (activeTab !== 'password') {
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      setShowCurrentPassword(false);
+      setShowNewPassword(false);
+      setShowConfirmPassword(false);
+      setPasswordMessage(null);
+    }
+  }, [activeTab]);
+
   if (!isOpen) return null;
+
+  const newPasswordByteLength = new TextEncoder().encode(newPassword).length;
+  const isNewPasswordMinLength = newPassword.length >= 6 && newPassword.trim().length > 0;
+  const isNewPasswordWithinMax = newPasswordByteLength <= 72;
+  const isSameAsCurrent = Boolean(currentPassword && newPassword && newPassword === currentPassword);
+  const doPasswordsMatch = Boolean(newPassword && confirmPassword && newPassword === confirmPassword);
+  const hasConfirmMismatch = Boolean(confirmPassword.length > 0 && newPassword !== confirmPassword);
+  const isPasswordFormValid = Boolean(
+    currentPassword && isNewPasswordMinLength && isNewPasswordWithinMax && !isSameAsCurrent && doPasswordsMatch
+  );
 
   const initials = displayName
     .trim()
@@ -137,6 +180,25 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
       setPasswordMessage({ type: 'error', text: 'New password must be at least 6 characters long.' });
       return;
     }
+    if (newPassword.trim().length === 0) {
+      setPasswordMessage({ type: 'error', text: 'New password cannot consist of spaces only.' });
+      return;
+    }
+    if (newPasswordByteLength > 72) {
+      setPasswordMessage({ type: 'error', text: 'New password must be 72 characters or fewer.' });
+      return;
+    }
+    if (newPassword === currentPassword) {
+      setPasswordMessage({
+        type: 'error',
+        text: 'New password must be different from your current password.',
+      });
+      return;
+    }
+    if (!confirmPassword) {
+      setPasswordMessage({ type: 'error', text: 'Please confirm your new password.' });
+      return;
+    }
     if (newPassword !== confirmPassword) {
       setPasswordMessage({ type: 'error', text: 'New password and confirmation do not match.' });
       return;
@@ -148,13 +210,16 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
       const res = await authenticatedFetch('/api/auth/change-password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ currentPassword, newPassword }),
+        body: JSON.stringify({ currentPassword, newPassword, confirmPassword }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
 
       if (!res.ok || !data.success) {
         setPasswordMessage({ type: 'error', text: data.error || 'Failed to update password.' });
       } else {
+        if (data.token) {
+          setAuthToken(data.token);
+        }
         setPasswordMessage({
           type: 'success',
           text: 'Password updated successfully! Your account is now secured with the new password.',
@@ -162,6 +227,9 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
         setCurrentPassword('');
         setNewPassword('');
         setConfirmPassword('');
+        setShowCurrentPassword(false);
+        setShowNewPassword(false);
+        setShowConfirmPassword(false);
       }
     } catch {
       setPasswordMessage({ type: 'error', text: 'Network error while updating password.' });
@@ -429,7 +497,19 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
           {/* TAB 2: Update Current Password                                */}
           {/* ============================================================= */}
           {activeTab === 'password' && (
-            <form onSubmit={handleUpdatePassword} className="space-y-4">
+            <form onSubmit={handleUpdatePassword} noValidate className="space-y-4">
+              {/* Hidden username hint so browser password managers associate autofill/updates with this account */}
+              <input
+                type="email"
+                name="username"
+                autoComplete="username"
+                value={displayEmail}
+                readOnly
+                tabIndex={-1}
+                aria-hidden="true"
+                className="sr-only"
+              />
+
               <div className="bg-stone-50 dark:bg-stone-850 p-3.5 rounded-2xl border border-stone-200/80 dark:border-stone-800 text-xs text-stone-600 dark:text-stone-400 flex items-start space-x-2.5">
                 <KeyRound className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
                 <p>
@@ -439,6 +519,7 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
 
               {passwordMessage && (
                 <div
+                  role="alert"
                   className={`p-3 rounded-xl text-xs flex items-center space-x-2 ${
                     passwordMessage.type === 'success'
                       ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800'
@@ -456,23 +537,33 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
 
               {/* 1. Current Password */}
               <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-stone-700 dark:text-stone-300">
+                <label
+                  htmlFor="current-password-input"
+                  className="block text-xs font-bold text-stone-700 dark:text-stone-300"
+                >
                   Current Password <span className="text-rose-500">*</span>
                 </label>
                 <div className="relative">
                   <input
                     id="current-password-input"
+                    name="currentPassword"
                     type={showCurrentPassword ? 'text' : 'password'}
+                    autoComplete="current-password"
                     required
                     value={currentPassword}
-                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    onChange={(e) => {
+                      setCurrentPassword(e.target.value);
+                      if (passwordMessage) setPasswordMessage(null);
+                    }}
                     placeholder="Enter current password"
                     className="w-full pl-3.5 pr-10 py-2.5 rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
                   />
                   <button
                     type="button"
+                    tabIndex={-1}
+                    aria-label={showCurrentPassword ? 'Hide current password' : 'Show current password'}
                     onClick={() => setShowCurrentPassword(!showCurrentPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-600 dark:hover:text-stone-300 p-1"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-600 dark:hover:text-stone-300 p-1 cursor-pointer"
                     title={showCurrentPassword ? 'Hide password' : 'Show password'}
                   >
                     {showCurrentPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -482,79 +573,187 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
 
               {/* 2. New Password */}
               <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-stone-700 dark:text-stone-300">
+                <label
+                  htmlFor="new-password-input"
+                  className="block text-xs font-bold text-stone-700 dark:text-stone-300"
+                >
                   New Password <span className="text-rose-500">*</span>
                 </label>
                 <div className="relative">
                   <input
                     id="new-password-input"
+                    name="newPassword"
                     type={showNewPassword ? 'text' : 'password'}
+                    autoComplete="new-password"
                     required
                     minLength={6}
+                    maxLength={72}
                     value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
+                    onChange={(e) => {
+                      setNewPassword(e.target.value);
+                      if (passwordMessage) setPasswordMessage(null);
+                    }}
                     placeholder="Create new password (min. 6 characters)"
-                    className="w-full pl-3.5 pr-10 py-2.5 rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    className={`w-full pl-3.5 pr-10 py-2.5 rounded-xl border bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 text-sm focus:outline-none focus:ring-2 ${
+                      isSameAsCurrent || !isNewPasswordWithinMax
+                        ? 'border-rose-400 dark:border-rose-600 focus:ring-rose-500'
+                        : 'border-stone-300 dark:border-stone-700 focus:ring-emerald-500'
+                    }`}
                   />
                   <button
                     type="button"
+                    tabIndex={-1}
+                    aria-label={showNewPassword ? 'Hide new password' : 'Show new password'}
                     onClick={() => setShowNewPassword(!showNewPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-600 dark:hover:text-stone-300 p-1"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-600 dark:hover:text-stone-300 p-1 cursor-pointer"
                     title={showNewPassword ? 'Hide password' : 'Show password'}
                   >
                     {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
+                {isSameAsCurrent && (
+                  <p className="text-[11px] font-medium text-rose-600 dark:text-rose-400">
+                    New password must be different from your current password.
+                  </p>
+                )}
+                {!isNewPasswordWithinMax && (
+                  <p className="text-[11px] font-medium text-rose-600 dark:text-rose-400">
+                    New password must be 72 characters or fewer.
+                  </p>
+                )}
               </div>
 
               {/* 3. Confirm New Password */}
               <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-stone-700 dark:text-stone-300">
+                <label
+                  htmlFor="confirm-new-password-input"
+                  className="block text-xs font-bold text-stone-700 dark:text-stone-300"
+                >
                   Confirm New Password <span className="text-rose-500">*</span>
                 </label>
                 <div className="relative">
                   <input
                     id="confirm-new-password-input"
+                    name="confirmNewPassword"
                     type={showConfirmPassword ? 'text' : 'password'}
+                    autoComplete="new-password"
                     required
                     minLength={6}
+                    maxLength={72}
                     value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    onChange={(e) => {
+                      setConfirmPassword(e.target.value);
+                      if (passwordMessage) setPasswordMessage(null);
+                    }}
                     placeholder="Repeat new password"
-                    className="w-full pl-3.5 pr-10 py-2.5 rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    aria-invalid={hasConfirmMismatch}
+                    className={`w-full pl-3.5 pr-10 py-2.5 rounded-xl border bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 text-sm focus:outline-none focus:ring-2 ${
+                      hasConfirmMismatch
+                        ? 'border-rose-400 dark:border-rose-600 focus:ring-rose-500'
+                        : doPasswordsMatch
+                        ? 'border-emerald-400 dark:border-emerald-600 focus:ring-emerald-500'
+                        : 'border-stone-300 dark:border-stone-700 focus:ring-emerald-500'
+                    }`}
                   />
                   <button
                     type="button"
+                    tabIndex={-1}
+                    aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
                     onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-600 dark:hover:text-stone-300 p-1"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-600 dark:hover:text-stone-300 p-1 cursor-pointer"
                     title={showConfirmPassword ? 'Hide password' : 'Show password'}
                   >
                     {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
+                {hasConfirmMismatch && (
+                  <p className="text-[11px] font-medium text-rose-600 dark:text-rose-400">
+                    Passwords do not match.
+                  </p>
+                )}
               </div>
 
               {/* Validation helper checklist */}
               <div className="text-[11px] space-y-1 text-stone-500 dark:text-stone-400 pt-1">
                 <div className="flex items-center space-x-1.5">
-                  <span className={newPassword.length >= 6 ? 'text-emerald-500' : 'text-stone-400'}>
-                    {newPassword.length >= 6 ? '✓' : '•'}
+                  <span
+                    className={
+                      isNewPasswordMinLength && isNewPasswordWithinMax
+                        ? 'text-emerald-500 font-bold'
+                        : newPassword.length > 0 && !isNewPasswordWithinMax
+                        ? 'text-rose-500 font-bold'
+                        : 'text-stone-400'
+                    }
+                  >
+                    {isNewPasswordMinLength && isNewPasswordWithinMax
+                      ? '✓'
+                      : newPassword.length > 0 && !isNewPasswordWithinMax
+                      ? '✗'
+                      : '•'}
                   </span>
-                  <span>Minimum 6 characters</span>
+                  <span className={isNewPasswordMinLength && isNewPasswordWithinMax ? 'text-emerald-600 dark:text-emerald-400' : ''}>
+                    Minimum 6 characters (not spaces only)
+                  </span>
                 </div>
                 <div className="flex items-center space-x-1.5">
-                  <span className={newPassword && newPassword === confirmPassword ? 'text-emerald-500' : 'text-stone-400'}>
-                    {newPassword && newPassword === confirmPassword ? '✓' : '•'}
+                  <span
+                    className={
+                      isSameAsCurrent
+                        ? 'text-rose-500 font-bold'
+                        : newPassword.length > 0 && currentPassword.length > 0
+                        ? 'text-emerald-500 font-bold'
+                        : 'text-stone-400'
+                    }
+                  >
+                    {isSameAsCurrent ? '✗' : newPassword.length > 0 && currentPassword.length > 0 ? '✓' : '•'}
                   </span>
-                  <span>Passwords must match</span>
+                  <span
+                    className={
+                      isSameAsCurrent
+                        ? 'text-rose-600 dark:text-rose-400 font-medium'
+                        : newPassword.length > 0 && currentPassword.length > 0
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : ''
+                    }
+                  >
+                    Different from current password
+                  </span>
+                </div>
+                <div className="flex items-center space-x-1.5">
+                  <span
+                    className={
+                      doPasswordsMatch
+                        ? 'text-emerald-500 font-bold'
+                        : hasConfirmMismatch
+                        ? 'text-rose-500 font-bold'
+                        : 'text-stone-400'
+                    }
+                  >
+                    {doPasswordsMatch ? '✓' : hasConfirmMismatch ? '✗' : '•'}
+                  </span>
+                  <span
+                    className={
+                      doPasswordsMatch
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : hasConfirmMismatch
+                        ? 'text-rose-600 dark:text-rose-400 font-medium'
+                        : ''
+                    }
+                  >
+                    {hasConfirmMismatch ? 'Passwords do not match' : 'Passwords must match'}
+                  </span>
                 </div>
               </div>
 
               <button
                 id="submit-change-password-btn"
                 type="submit"
-                disabled={isUpdatingPassword || !currentPassword || newPassword.length < 6 || newPassword !== confirmPassword}
-                className="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center space-x-2 shadow-md shadow-emerald-600/20 transition-all disabled:opacity-50 cursor-pointer"
+                disabled={isUpdatingPassword}
+                className={`w-full py-3 px-4 rounded-xl font-bold text-xs flex items-center justify-center space-x-2 transition-all disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer ${
+                  isPasswordFormValid
+                    ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-md shadow-emerald-600/20'
+                    : 'bg-emerald-600/60 hover:bg-emerald-600/75 text-white'
+                }`}
               >
                 {isUpdatingPassword ? (
                   <>
@@ -564,7 +763,7 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
                 ) : (
                   <>
                     <Lock className="w-4 h-4" />
-                    <span>Update Current Password</span>
+                    <span>Update Password</span>
                   </>
                 )}
               </button>

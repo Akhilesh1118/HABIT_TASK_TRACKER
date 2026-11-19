@@ -139,22 +139,40 @@ authRouter.get('/me', (req: Request, res: Response) => {
 authRouter.post('/change-password', requireAuth, async (req: Request, res: Response) => {
   try {
     const userId = (req as any).user.userId;
-    const { currentPassword, newPassword } = req.body || {};
-    if (!currentPassword || !newPassword) {
+    const userEmail = (req as any).user.email;
+    const { currentPassword, newPassword, confirmPassword } = req.body || {};
+    if (
+      typeof currentPassword !== 'string' ||
+      !currentPassword ||
+      typeof newPassword !== 'string' ||
+      !newPassword
+    ) {
       return res.status(400).json({
         success: false,
         error: 'Current password and new password are required.',
       });
     }
 
-    const result = await authService.changePassword(userId, currentPassword, newPassword);
+    const result = await authService.changePassword(
+      userId,
+      currentPassword,
+      newPassword,
+      userEmail,
+      typeof confirmPassword === 'string' ? confirmPassword : undefined
+    );
     if (!result.success) {
       return res.status(400).json(result);
+    }
+
+    if (result.token) {
+      res.cookie('auth_token', result.token, getAuthCookieOptions(true));
     }
 
     return res.json({
       success: true,
       message: 'Password updated successfully.',
+      token: result.token,
+      user: result.user,
     });
   } catch (err: any) {
     return res.status(500).json({

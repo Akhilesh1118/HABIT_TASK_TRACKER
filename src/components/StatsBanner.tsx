@@ -265,7 +265,7 @@ export const StatsBanner: React.FC<StatsBannerProps> = ({
               ? 'bg-sky-50/80 dark:bg-sky-950/40 border-sky-300 dark:border-sky-700/80 ring-1 ring-sky-400/30'
               : 'bg-white dark:bg-stone-900 border-stone-200/80 dark:border-stone-800 hover:border-orange-500/40 hover:bg-orange-50/10 dark:hover:bg-orange-950/10'
           }`}
-          title="Streak Protection & Targets — Click to inspect and manage"
+          title="Streak & Protection — Click to view and manage"
         >
           <div className="flex items-center justify-between text-stone-500 dark:text-stone-400">
             <span className="text-[11px] font-bold uppercase tracking-wider group-hover:text-orange-600 dark:group-hover:text-orange-400 transition-colors truncate">

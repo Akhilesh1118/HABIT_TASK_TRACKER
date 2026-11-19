@@ -84,10 +84,10 @@ export default defineConfig(() => {
               },
             },
             {
-              urlPattern: /\/api\/auth\/me/,
+              urlPattern: /\/api\/announcements/,
               handler: 'NetworkFirst',
               options: {
-                cacheName: 'api-auth-cache',
+                cacheName: 'api-announcements-cache',
                 networkTimeoutSeconds: 3,
                 cacheableResponse: {
                   statuses: [0, 200],
@@ -119,8 +119,7 @@ export default defineConfig(() => {
           ],
         },
         devOptions: {
-          enabled: true,
-          type: 'module',
+          enabled: false,
         },
       }),
     ],
@@ -137,7 +136,10 @@ export default defineConfig(() => {
         'react-dom/client',
         'react/jsx-runtime',
         'react/jsx-dev-runtime',
+        'lucide-react',
+        'recharts',
         'canvas-confetti',
+        'workbox-window',
       ],
     },
     server: {

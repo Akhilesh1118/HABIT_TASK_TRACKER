@@ -967,13 +967,38 @@ export class DbService {
     if (!this.data.users) {
       this.data.users = [];
     }
-    const idx = this.data.users.findIndex(
-      (u) => u.id === user.id || u.email.toLowerCase().trim() === user.email.toLowerCase().trim()
+    const normalizedEmail = user.email.toLowerCase().trim();
+    const matchingUsers = this.data.users.filter(
+      (u) => u.id === user.id || u.email.toLowerCase().trim() === normalizedEmail
     );
-    if (idx >= 0) {
-      this.data.users[idx] = { ...this.data.users[idx], ...user };
-    } else {
-      this.data.users.push(user);
+    const otherUsers = this.data.users.filter(
+      (u) => u.id !== user.id && u.email.toLowerCase().trim() !== normalizedEmail
+    );
+
+    const mergedBase = matchingUsers.reduce<Partial<DbUserAuth>>(
+      (acc, existing) => ({ ...acc, ...existing }),
+      {}
+    );
+    const mergedUser: DbUserAuth = {
+      ...(mergedBase as DbUserAuth),
+      ...user,
+      email: normalizedEmail,
+    };
+
+    this.data.users = [...otherUsers, mergedUser];
+
+    if (
+      this.data.userAuth &&
+      (this.data.userAuth.id === user.id ||
+        this.data.userAuth.email.toLowerCase().trim() === normalizedEmail)
+    ) {
+      this.data.userAuth = {
+        ...this.data.userAuth,
+        id: mergedUser.id,
+        email: normalizedEmail,
+        passwordHash: mergedUser.passwordHash,
+        role: mergedUser.role || this.data.userAuth.role,
+      };
     }
     this.persistData();
   }
