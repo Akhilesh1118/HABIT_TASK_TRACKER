@@ -181,6 +181,8 @@ export interface TopicRevisionSchedule {
   nextRevisionDate?: string; // YYYY-MM-DD
   status: 'active' | 'completed' | 'paused';
   totalRevisionsCompleted: number;
+  syllabusPlanId?: string;
+  syllabusTopicId?: string;
   createdAt: string;
   updatedAt: string;
 }

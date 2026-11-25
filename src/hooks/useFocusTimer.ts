@@ -280,13 +280,9 @@ export function useFocusTimer(
     });
   }, []);
 
-  // Actions: Stop
-  const stop = useCallback((confirmPrompt: boolean = false) => {
+  // Actions: Stop (in-app confirmation handled by ZenFocusMode ConfirmDialog)
+  const stop = useCallback((_confirmPrompt: boolean = false) => {
     const curr = stateRef.current;
-    if (confirmPrompt && timerState.status === 'running') {
-      const ok = window.confirm('Are you sure you want to stop this focus session?');
-      if (!ok) return;
-    }
 
     clearGlobalTimer();
 

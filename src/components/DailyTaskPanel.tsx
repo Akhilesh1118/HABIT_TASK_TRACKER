@@ -17,7 +17,7 @@ import {
   History,
   Trophy,
 } from 'lucide-react';
-import { DailySummaryItem, TaskCategory, StreakStatusInfo } from '../types';
+import { DailySummaryItem, Task, TaskCategory, StreakStatusInfo } from '../types';
 import { CATEGORY_DETAILS, formatFriendlyDate } from '../utils/calendarUtils';
 import { storageService } from '../services/storageService';
 import {
@@ -26,6 +26,7 @@ import {
   evaluateTaskScheduleStatus,
 } from '../utils/timeUtils';
 import { QuoteCard } from './QuoteCard';
+import { MorningCarryForwardBanner } from './MorningCarryForwardBanner';
 import { triggerConfetti, playCelebrationFanfare } from '../utils/celebration';
 
 interface DailyTaskPanelProps {
@@ -48,6 +49,10 @@ interface DailyTaskPanelProps {
   onDeleteTask: (id: string, targetDate?: string) => void;
   onStartFocus?: (item: DailySummaryItem) => void;
   onAutoPickTop3?: () => void;
+  yesterdayDate?: string;
+  yesterdayUnfinishedTasks?: Task[];
+  onMoveYesterdayTasksToToday?: (taskIds: string[]) => void;
+  onDismissCarryForward?: () => void;
 }
 
 export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
@@ -70,6 +75,10 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
   onDeleteTask,
   onStartFocus,
   onAutoPickTop3,
+  yesterdayDate,
+  yesterdayUnfinishedTasks = [],
+  onMoveYesterdayTasksToToday,
+  onDismissCarryForward,
 }) => {
   const [categoryFilter, setCategoryFilter] = useState<'all' | TaskCategory>('all');
   const [priorityAlert, setPriorityAlert] = useState<string | null>(null);
@@ -105,30 +114,9 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
     ];
   }, [userCategories]);
 
-  // User-configurable daily study target (defaults to 5 hours as requested)
+  // User-configurable daily study target (defaults to 5 hours, synced across devices)
   const getSavedTargetHours = useCallback((dateKey: string) => {
-    try {
-      const user = storageService.getUser();
-      const userKey = (user?.email || user?.id || 'default').toLowerCase().trim();
-      const savedDate = localStorage.getItem(`daily_study_target_hours_${userKey}_${dateKey}`);
-      if (savedDate) {
-        const parsed = parseFloat(savedDate);
-        if (!isNaN(parsed) && parsed > 0) return parsed;
-      }
-      const savedUser = localStorage.getItem(`daily_study_target_hours_${userKey}`);
-      if (savedUser) {
-        const parsed = parseFloat(savedUser);
-        if (!isNaN(parsed) && parsed > 0) return parsed;
-      }
-      const legacy = localStorage.getItem('ssc_cgl_daily_study_target_hours');
-      if (legacy) {
-        const parsed = parseFloat(legacy);
-        if (!isNaN(parsed) && parsed > 0) return parsed;
-      }
-    } catch {
-      // Fallback
-    }
-    return 5;
+    return storageService.getDailyStudyTargetHours(dateKey);
   }, []);
 
   const [targetHours, setTargetHours] = useState<number>(() => getSavedTargetHours(selectedDate));
@@ -137,20 +125,19 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
     setTargetHours(getSavedTargetHours(selectedDate));
   }, [selectedDate, getSavedTargetHours]);
 
+  useEffect(() => {
+    const handleStudyTargetSync = () => {
+      setTargetHours(storageService.getDailyStudyTargetHours(selectedDate));
+    };
+    window.addEventListener('habits:study_target_updated', handleStudyTargetSync);
+    return () => window.removeEventListener('habits:study_target_updated', handleStudyTargetSync);
+  }, [selectedDate]);
+
   const [isAdjustTargetModalOpen, setIsAdjustTargetModalOpen] = useState(false);
 
   const handleSetTargetHours = (hours: number) => {
-    const sanitized = Math.max(1, Math.min(16, hours));
+    const sanitized = storageService.setDailyStudyTargetHours(hours, selectedDate);
     setTargetHours(sanitized);
-    try {
-      const user = storageService.getUser();
-      const userKey = (user?.email || user?.id || 'default').toLowerCase().trim();
-      localStorage.setItem(`daily_study_target_hours_${userKey}_${selectedDate}`, String(sanitized));
-      localStorage.setItem(`daily_study_target_hours_${userKey}`, String(sanitized));
-      localStorage.setItem('ssc_cgl_daily_study_target_hours', String(sanitized));
-    } catch {
-      // Ignore storage error
-    }
   };
 
   // Safe filtering: ensure items is an array and filter out any null/undefined entries
@@ -352,6 +339,23 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
       {/* Daily Quote Section (Prominent Header) */}
       <QuoteCard selectedDate={selectedDate} userName={userName} className="mb-3.5 sm:mb-4" />
 
+      {/* Morning Carry-Forward Banner (Today only) */}
+      {isToday &&
+        yesterdayDate &&
+        yesterdayUnfinishedTasks.length > 0 &&
+        onMoveYesterdayTasksToToday &&
+        onDismissCarryForward && (
+          <div className="mb-4">
+            <MorningCarryForwardBanner
+              todayDate={todayDate}
+              yesterdayDate={yesterdayDate}
+              unfinishedTasks={yesterdayUnfinishedTasks}
+              onMoveTasksToToday={onMoveYesterdayTasksToToday}
+              onDismissForToday={onDismissCarryForward}
+            />
+          </div>
+        )}
+
       {/* Header & Date */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3.5 sm:pb-4 border-b border-stone-100 dark:border-stone-800">
         <div>
@@ -388,9 +392,9 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
 
         {/* FOR PAST DATES: ONLY ACTUAL STUDIED & PLANNED STUDY CARDS (NO TODAY'S STUDY TARGET TITLE) */}
         {isPast && (
-          <div className="flex items-center space-x-2.5 mt-2 sm:mt-0">
+          <div className="grid grid-cols-2 sm:flex sm:items-center gap-2.5 mt-2 sm:mt-0 w-full sm:w-auto">
             {/* 1. ACTUAL STUDIED */}
-            <div className="p-2.5 sm:p-3 rounded-2xl bg-white dark:bg-stone-900 border border-blue-200/90 dark:border-blue-900/50 shadow-2xs min-w-[125px] sm:min-w-[140px] transition-colors">
+            <div className="p-2.5 sm:p-3 rounded-2xl bg-white dark:bg-stone-900 border border-blue-200/90 dark:border-blue-900/50 shadow-2xs min-w-0 sm:min-w-[140px] transition-colors">
               <span className="text-[10px] sm:text-[11px] uppercase font-bold text-stone-500 dark:text-stone-400 flex items-center space-x-1">
                 <span>🔥</span>
                 <span>ACTUAL STUDIED</span>
@@ -404,7 +408,7 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
             </div>
 
             {/* 2. PLANNED STUDY (NOT "PLANNED TODAY" ON PAST DATES) */}
-            <div className="p-2.5 sm:p-3 rounded-2xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 shadow-2xs min-w-[125px] sm:min-w-[140px] transition-colors">
+            <div className="p-2.5 sm:p-3 rounded-2xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 shadow-2xs min-w-0 sm:min-w-[140px] transition-colors">
               <span className="text-[10px] sm:text-[11px] uppercase font-bold text-stone-500 dark:text-stone-400 flex items-center space-x-1">
                 <span>📋</span>
                 <span>PLANNED STUDY</span>
@@ -426,10 +430,10 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
       {!isPast && (
         <div id="today-study-target-container" className="my-3.5 space-y-2.5">
           {/* Header Row with Adjust Target Button */}
-          <div className="flex items-center justify-between px-0.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
             <div className="flex items-center space-x-2">
               <span className="text-xs sm:text-sm font-extrabold uppercase tracking-wide text-stone-800 dark:text-stone-200 flex items-center gap-1.5">
-                <Target className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                <Target className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
                 <span>Today's Study Target: {targetHours}h</span>
               </span>
             </div>
@@ -437,7 +441,7 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
               type="button"
               id="adjust-target-btn"
               onClick={() => setIsAdjustTargetModalOpen(true)}
-              className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-white dark:bg-stone-900 hover:bg-stone-50 dark:hover:bg-stone-800 text-stone-700 dark:text-stone-200 border border-stone-200 dark:border-stone-800 rounded-xl text-xs font-bold shadow-2xs transition-all active:scale-98 cursor-pointer"
+              className="inline-flex items-center space-x-1.5 px-3 py-1.5 min-h-[36px] bg-white dark:bg-stone-900 hover:bg-stone-50 dark:hover:bg-stone-800 text-stone-700 dark:text-stone-200 border border-stone-200 dark:border-stone-800 rounded-xl text-xs font-bold shadow-2xs transition-all active:scale-98 cursor-pointer"
             >
               <Edit2 className="w-3.5 h-3.5 text-stone-500" />
               <span>Adjust Target</span>
@@ -445,7 +449,7 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
           </div>
 
           {/* Exact 3 Cards from Image 2 with Dark Mode Support */}
-          <div className="grid grid-cols-1 min-[440px]:grid-cols-3 gap-2 sm:gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3">
             {/* 1. ACTUAL STUDIED */}
             <div className="p-3 sm:p-4 rounded-xl sm:rounded-2xl bg-white dark:bg-stone-900 border border-blue-200/80 dark:border-blue-900/50 shadow-2xs transition-colors">
               <span className="text-[10px] min-[440px]:text-[11px] uppercase font-bold text-stone-500 dark:text-stone-400 flex items-center space-x-1.5">
@@ -977,7 +981,7 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
           </div>
 
       {/* Category Filter Pills */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-2 mb-3.5 sm:mb-4 scrollbar-none text-xs -mx-0.5 px-0.5">
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-2 mb-3.5 sm:mb-4 scrollbar-none text-xs -mx-0.5 px-0.5 whitespace-nowrap">
         <div className="flex items-center text-stone-400 dark:text-stone-500 mr-0.5 shrink-0 select-none">
           <Filter className="w-3.5 h-3.5 mr-1" />
           <span>Filter:</span>
@@ -989,7 +993,7 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
               key={cat.key}
               id={`filter-${cat.key.replace(/\s+/g, '-').toLowerCase()}`}
               onClick={() => setCategoryFilter(cat.key)}
-              className={`shrink-0 inline-flex items-center space-x-1 px-2.5 py-1 rounded-full font-medium transition-all cursor-pointer ${
+              className={`shrink-0 inline-flex items-center space-x-1 px-3 py-1.5 min-h-[34px] sm:min-h-0 sm:py-1 rounded-full font-medium transition-all cursor-pointer whitespace-nowrap ${
                 isSelected
                   ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 shadow-xs'
                   : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700'
@@ -1170,17 +1174,7 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
                         id={`checkbox-priority-${item.id}`}
                         onClick={() => !isFuture && !isPast && onToggleTask(item.id, item.isHabit, item.habitId)}
                         disabled={isFuture || isPast}
-                        className={`w-5 h-5 rounded-md flex items-center justify-center transition-colors shrink-0 ${
-                          isPast
-                            ? item.completed
-                              ? 'bg-emerald-600/85 text-white cursor-default'
-                              : 'border-2 border-stone-300 dark:border-stone-700 bg-stone-100 dark:bg-stone-800 text-stone-400 cursor-not-allowed opacity-75'
-                            : isFuture
-                            ? 'border-2 border-stone-200 dark:border-stone-700 bg-stone-100 dark:bg-stone-800 text-stone-300 dark:text-stone-600 cursor-not-allowed opacity-60'
-                            : item.completed
-                            ? 'bg-emerald-600 dark:bg-emerald-500 text-white shadow-2xs'
-                            : 'border-2 border-stone-300 dark:border-stone-600 hover:border-stone-500 dark:hover:border-stone-400 bg-white dark:bg-stone-800'
-                        }`}
+                        className="min-w-[38px] min-h-[38px] sm:min-w-0 sm:min-h-0 -m-2 sm:m-0 flex items-center justify-center shrink-0"
                         title={
                           isPast
                             ? item.completed
@@ -1202,7 +1196,21 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
                             : 'Mark completed'
                         }
                       >
-                        {item.completed && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                        <span
+                          className={`w-5 h-5 rounded-md flex items-center justify-center transition-colors ${
+                            isPast
+                              ? item.completed
+                                ? 'bg-emerald-600/85 text-white cursor-default'
+                                : 'border-2 border-stone-300 dark:border-stone-700 bg-stone-100 dark:bg-stone-800 text-stone-400 cursor-not-allowed opacity-75'
+                              : isFuture
+                              ? 'border-2 border-stone-200 dark:border-stone-700 bg-stone-100 dark:bg-stone-800 text-stone-300 dark:text-stone-600 cursor-not-allowed opacity-60'
+                              : item.completed
+                              ? 'bg-emerald-600 dark:bg-emerald-500 text-white shadow-2xs'
+                              : 'border-2 border-stone-300 dark:border-stone-600 hover:border-stone-500 dark:hover:border-stone-400 bg-white dark:bg-stone-800'
+                          }`}
+                        >
+                          {item.completed && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                        </span>
                       </button>
 
                       {/* Title & Metadata */}
@@ -1366,11 +1374,11 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
                         <button
                           id={`focus-priority-task-${item.id}`}
                           onClick={() => onStartFocus(item)}
-                          className="inline-flex items-center space-x-1 px-2 py-1 rounded-md text-[11px] font-semibold bg-stone-100 dark:bg-stone-800 hover:bg-stone-900 dark:hover:bg-stone-100 text-stone-700 dark:text-stone-200 hover:text-emerald-400 dark:hover:text-stone-900 border border-stone-200 dark:border-stone-700 transition-all shadow-2xs cursor-pointer"
+                          className="inline-flex items-center space-x-1 px-2.5 py-1.5 sm:px-2 sm:py-1 min-h-[34px] sm:min-h-0 rounded-lg sm:rounded-md text-[11px] font-semibold bg-stone-100 dark:bg-stone-800 hover:bg-stone-900 dark:hover:bg-stone-100 text-stone-700 dark:text-stone-200 hover:text-emerald-400 dark:hover:text-stone-900 border border-stone-200 dark:border-stone-700 transition-all shadow-2xs cursor-pointer"
                           title={`Launch Focus Mode for ${item.title}`}
                         >
                           <Play className="w-2.5 h-2.5 fill-current" />
-                          <span className="hidden sm:inline">Focus</span>
+                          <span>Focus</span>
                         </button>
                       )}
 
@@ -1379,11 +1387,11 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
 
                       {/* Edit/Delete if custom task and not a past historical record */}
                       {!item.isHabit && !isPast && (
-                        <div className="flex items-center space-x-1 opacity-70 group-hover:opacity-100 transition-opacity">
+                        <div className="flex items-center space-x-1 opacity-100 sm:opacity-75 sm:group-hover:opacity-100 transition-opacity">
                           <button
                             id={`edit-priority-task-${item.id}`}
                             onClick={() => onEditTask(item.id, selectedDate)}
-                            className="p-1.5 text-stone-400 hover:text-stone-800 dark:hover:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 rounded-md transition-colors cursor-pointer"
+                            className="min-w-[36px] min-h-[36px] sm:min-w-0 sm:min-h-0 p-1.5 flex items-center justify-center text-stone-500 sm:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 rounded-lg sm:rounded-md transition-colors cursor-pointer"
                             title="Edit task"
                           >
                             <Edit2 className="w-3.5 h-3.5" />
@@ -1391,7 +1399,7 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
                           <button
                             id={`delete-priority-task-${item.id}`}
                             onClick={() => onDeleteTask(item.id, selectedDate)}
-                            className="p-1.5 text-stone-400 hover:text-red-600 dark:hover:text-rose-400 hover:bg-red-50 dark:hover:bg-rose-950/40 rounded-md transition-colors cursor-pointer"
+                            className="min-w-[36px] min-h-[36px] sm:min-w-0 sm:min-h-0 p-1.5 flex items-center justify-center text-stone-500 sm:text-stone-400 hover:text-red-600 dark:hover:text-rose-400 hover:bg-red-50 dark:hover:bg-rose-950/40 rounded-lg sm:rounded-md transition-colors cursor-pointer"
                             title="Delete task"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -1509,17 +1517,7 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
                         id={`checkbox-${item.id}`}
                         onClick={() => !isFuture && !isPast && onToggleTask(item.id, item.isHabit, item.habitId)}
                         disabled={isFuture || isPast}
-                        className={`w-5 h-5 rounded-md flex items-center justify-center transition-colors shrink-0 ${
-                          isPast
-                            ? item.completed
-                              ? 'bg-emerald-600/85 text-white cursor-default'
-                              : 'border-2 border-stone-300 dark:border-stone-700 bg-stone-100 dark:bg-stone-800 text-stone-400 cursor-not-allowed opacity-75'
-                            : isFuture
-                            ? 'border-2 border-stone-200 dark:border-stone-700 bg-stone-100 dark:bg-stone-800 text-stone-300 dark:text-stone-600 cursor-not-allowed opacity-60'
-                            : item.completed
-                            ? 'bg-emerald-600 dark:bg-emerald-500 text-white shadow-2xs'
-                            : 'border-2 border-stone-300 dark:border-stone-600 hover:border-stone-500 dark:hover:border-stone-400 bg-white dark:bg-stone-800'
-                        }`}
+                        className="min-w-[38px] min-h-[38px] sm:min-w-0 sm:min-h-0 -m-2 sm:m-0 flex items-center justify-center shrink-0"
                         title={
                           isPast
                             ? item.completed
@@ -1541,7 +1539,21 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
                             : 'Mark completed'
                         }
                       >
-                        {item.completed && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                        <span
+                          className={`w-5 h-5 rounded-md flex items-center justify-center transition-colors ${
+                            isPast
+                              ? item.completed
+                                ? 'bg-emerald-600/85 text-white cursor-default'
+                                : 'border-2 border-stone-300 dark:border-stone-700 bg-stone-100 dark:bg-stone-800 text-stone-400 cursor-not-allowed opacity-75'
+                              : isFuture
+                              ? 'border-2 border-stone-200 dark:border-stone-700 bg-stone-100 dark:bg-stone-800 text-stone-300 dark:text-stone-600 cursor-not-allowed opacity-60'
+                              : item.completed
+                              ? 'bg-emerald-600 dark:bg-emerald-500 text-white shadow-2xs'
+                              : 'border-2 border-stone-300 dark:border-stone-600 hover:border-stone-500 dark:hover:border-stone-400 bg-white dark:bg-stone-800'
+                          }`}
+                        >
+                          {item.completed && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                        </span>
                       </button>
 
                       <div className="flex-1 min-w-0">
@@ -1704,11 +1716,11 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
                         <button
                           id={`focus-other-task-${item.id}`}
                           onClick={() => onStartFocus(item)}
-                          className="inline-flex items-center space-x-1 px-2 py-1 rounded-md text-[11px] font-semibold bg-stone-100 dark:bg-stone-800 hover:bg-stone-900 dark:hover:bg-stone-100 text-stone-700 dark:text-stone-200 hover:text-emerald-400 dark:hover:text-stone-900 border border-stone-200 dark:border-stone-700 transition-all shadow-2xs cursor-pointer"
+                          className="inline-flex items-center space-x-1 px-2.5 py-1.5 sm:px-2 sm:py-1 min-h-[34px] sm:min-h-0 rounded-lg sm:rounded-md text-[11px] font-semibold bg-stone-100 dark:bg-stone-800 hover:bg-stone-900 dark:hover:bg-stone-100 text-stone-700 dark:text-stone-200 hover:text-emerald-400 dark:hover:text-stone-900 border border-stone-200 dark:border-stone-700 transition-all shadow-2xs cursor-pointer"
                           title={`Launch Focus Mode for ${item.title}`}
                         >
                           <Play className="w-2.5 h-2.5 fill-current" />
-                          <span className="hidden sm:inline">Focus</span>
+                          <span>Focus</span>
                         </button>
                       )}
 
@@ -1717,11 +1729,11 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
 
                       {/* Actions (hidden for past historical records) */}
                       {!item.isHabit && !isPast && (
-                        <div className="flex items-center space-x-1 opacity-80 group-hover:opacity-100 transition-opacity">
+                        <div className="flex items-center space-x-1 opacity-100 sm:opacity-80 sm:group-hover:opacity-100 transition-opacity">
                           <button
                             id={`edit-task-${item.id}`}
                             onClick={() => onEditTask(item.id, selectedDate)}
-                            className="p-1.5 text-stone-400 hover:text-stone-800 dark:hover:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 rounded-md transition-colors cursor-pointer"
+                            className="min-w-[36px] min-h-[36px] sm:min-w-0 sm:min-h-0 p-1.5 flex items-center justify-center text-stone-500 sm:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 rounded-lg sm:rounded-md transition-colors cursor-pointer"
                             title="Edit task"
                           >
                             <Edit2 className="w-3.5 h-3.5" />
@@ -1729,7 +1741,7 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
                           <button
                             id={`delete-task-${item.id}`}
                             onClick={() => onDeleteTask(item.id, selectedDate)}
-                            className="p-1.5 text-stone-400 hover:text-red-600 dark:hover:text-rose-400 hover:bg-red-50 dark:hover:bg-rose-950/40 rounded-md transition-colors cursor-pointer"
+                            className="min-w-[36px] min-h-[36px] sm:min-w-0 sm:min-h-0 p-1.5 flex items-center justify-center text-stone-500 sm:text-stone-400 hover:text-red-600 dark:hover:text-rose-400 hover:bg-red-50 dark:hover:bg-rose-950/40 rounded-lg sm:rounded-md transition-colors cursor-pointer"
                             title="Delete task"
                           >
                             <Trash2 className="w-3.5 h-3.5" />

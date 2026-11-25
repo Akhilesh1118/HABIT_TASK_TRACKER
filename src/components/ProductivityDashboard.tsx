@@ -41,6 +41,7 @@ import { WeeklyReviewSummaryCard } from './WeeklyReviewSummaryCard';
 import { WeeklyReviewModal } from './WeeklyReviewModal';
 import { AICoachCard } from './AICoachCard';
 import { TaskVsStudyBarChart } from './TaskVsStudyBarChart';
+import { PeakHourAnalyticsCard } from './PeakHourAnalyticsCard';
 
 interface ProductivityDashboardProps {
   selectedDate: string;
@@ -1151,17 +1152,17 @@ export const ProductivityDashboard: React.FC<ProductivityDashboardProps> = ({
           {/* Charts Row: Planned vs Completed & Subject Focus Distribution */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             {/* Chart 2: Planned vs Completed Tasks Bar Chart (7 cols) */}
-            <div className="lg:col-span-7 bg-white rounded-2xl border border-stone-200 p-5 sm:p-6 shadow-xs">
+            <div className="lg:col-span-7 bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 p-5 sm:p-6 shadow-xs">
               <div className="flex items-center justify-between mb-4">
                 <div>
-                  <h3 className="text-sm font-bold text-stone-900 tracking-tight">
+                  <h3 className="text-sm font-bold text-stone-900 dark:text-stone-100 tracking-tight">
                     Planned vs. Completed Tasks Comparison
                   </h3>
-                  <p className="text-xs text-stone-500">
+                  <p className="text-xs text-stone-500 dark:text-stone-400">
                     Fulfillment rates day-by-day across the active week.
                   </p>
                 </div>
-                <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-stone-100 text-stone-700">
+                <span className="text-xs font-semibold tabular-nums px-2 py-0.5 rounded-lg bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300">
                   {weeklyData.totalTasksCompleted} / {weeklyData.totalTasksPlanned} Total
                 </span>
               </div>
@@ -1169,9 +1170,9 @@ export const ProductivityDashboard: React.FC<ProductivityDashboardProps> = ({
               <div className="w-full h-64">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={plannedVsCompletedData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                    <XAxis dataKey="name" tickLine={false} stroke="#64748b" fontSize={12} />
-                    <YAxis allowDecimals={false} fontSize={11} stroke="#64748b" />
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e7e5e4" strokeOpacity={0.45} />
+                    <XAxis dataKey="name" tickLine={false} stroke="#78716c" fontSize={12} />
+                    <YAxis allowDecimals={false} fontSize={11} stroke="#78716c" />
                     <Tooltip
                       content={({ active, payload }) => {
                         if (active && payload && payload.length) {
@@ -1192,20 +1193,20 @@ export const ProductivityDashboard: React.FC<ProductivityDashboardProps> = ({
                     />
                     <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '8px' }} />
                     <Bar dataKey="Completed" fill="#059669" radius={[4, 4, 0, 0]} />
-                    <Bar dataKey="Pending" fill="#e2e8f0" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="Pending" fill="#d6d3d1" radius={[4, 4, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
             </div>
 
             {/* Chart 3: Weekly Category & Balance Distribution (5 cols) */}
-            <div className="lg:col-span-5 bg-white rounded-2xl border border-stone-200 p-5 sm:p-6 shadow-xs">
+            <div className="lg:col-span-5 bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 p-5 sm:p-6 shadow-xs">
               <div className="flex items-center justify-between mb-4">
                 <div>
-                  <h3 className="text-sm font-bold text-stone-900 tracking-tight">
-                    Weekly Category & Balance Distribution
+                  <h3 className="text-sm font-bold text-stone-900 dark:text-stone-100 tracking-tight">
+                    Weekly Category &amp; Balance Distribution
                   </h3>
-                  <p className="text-xs text-stone-500">
+                  <p className="text-xs text-stone-500 dark:text-stone-400">
                     Distribution of focus time across categories.
                   </p>
                 </div>
@@ -1220,12 +1221,12 @@ export const ProductivityDashboard: React.FC<ProductivityDashboardProps> = ({
                   return (
                     <div key={cat.category} className="space-y-1">
                       <div className="flex items-center justify-between text-xs">
-                        <span className="font-semibold text-stone-800">{cat.category}</span>
-                        <span className="text-stone-500 font-mono">
+                        <span className="font-semibold text-stone-800 dark:text-stone-200">{cat.category}</span>
+                        <span className="text-stone-500 dark:text-stone-400 font-mono tabular-nums">
                           {totalHrs}h ({pct}%) • {cat.tasksCompleted}/{cat.tasksTotal} tasks
                         </span>
                       </div>
-                      <div className="w-full bg-stone-100 rounded-full h-2.5 overflow-hidden">
+                      <div className="w-full bg-stone-100 dark:bg-stone-800 rounded-full h-2.5 overflow-hidden">
                         <div
                           className="h-2.5 rounded-full transition-all"
                           style={{
@@ -1240,8 +1241,8 @@ export const ProductivityDashboard: React.FC<ProductivityDashboardProps> = ({
               </div>
 
               {/* 7-Day Top 3 Execution Matrix */}
-              <div className="mt-6 pt-5 border-t border-stone-100">
-                <h4 className="text-xs font-bold text-stone-700 uppercase tracking-wider mb-2.5">
+              <div className="mt-6 pt-5 border-t border-stone-100 dark:border-stone-800">
+                <h4 className="text-xs font-bold text-stone-700 dark:text-stone-300 uppercase tracking-wider mb-2.5">
                   Top 3 Execution Grid
                 </h4>
                 <div className="grid grid-cols-7 gap-1.5 text-center">
@@ -1254,17 +1255,19 @@ export const ProductivityDashboard: React.FC<ProductivityDashboardProps> = ({
                           onSelectDate(d.date);
                           setViewMode('daily');
                         }}
-                        className={`p-2 rounded-lg border text-center transition-all ${
+                        className={`p-2 rounded-lg border text-center transition-all cursor-pointer ${
                           d.isToday
-                            ? 'ring-2 ring-emerald-500/50 border-emerald-500 bg-emerald-50/50'
-                            : 'border-stone-200 hover:bg-stone-50'
+                            ? 'ring-2 ring-emerald-500/50 border-emerald-500 bg-emerald-50/50 dark:bg-emerald-950/30'
+                            : 'border-stone-200 dark:border-stone-800 hover:bg-stone-50 dark:hover:bg-stone-800'
                         }`}
                         title={`${d.fullDateLabel}: ${d.top3Completed}/${d.top3Total} Top 3 items completed`}
                       >
-                        <div className="text-[10px] font-bold text-stone-500">{d.dayName}</div>
+                        <div className="text-[10px] font-bold text-stone-500 dark:text-stone-400">{d.dayName}</div>
                         <div
-                          className={`text-xs font-bold mt-0.5 ${
-                            isPerfect ? 'text-emerald-700' : 'text-stone-700'
+                          className={`text-xs font-bold tabular-nums mt-0.5 ${
+                            isPerfect
+                              ? 'text-emerald-700 dark:text-emerald-400'
+                              : 'text-stone-700 dark:text-stone-300'
                           }`}
                         >
                           {d.top3Completed}/{d.top3Total}
@@ -1278,6 +1281,13 @@ export const ProductivityDashboard: React.FC<ProductivityDashboardProps> = ({
           </div>
         </div>
       )}
+
+      {/* Peak-Hour Focus & Output Analytics (IST, 7d / 14d / 30d) */}
+      <PeakHourAnalyticsCard
+        referenceDate={selectedDate}
+        refreshTrigger={refreshTrigger}
+        onStartFocusSession={onStartFocusSession}
+      />
 
       {/* Weekly Review Deep Drilldown Modal */}
       <WeeklyReviewModal

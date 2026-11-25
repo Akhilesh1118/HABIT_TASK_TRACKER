@@ -70,6 +70,7 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
   // Deactivate state
   const [isDeactivating, setIsDeactivating] = useState(false);
   const [showDeactivateConfirm, setShowDeactivateConfirm] = useState(false);
+  const [deactivateError, setDeactivateError] = useState<string | null>(null);
 
   // Delete state
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
@@ -96,6 +97,7 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
       setDeletePassword('');
       setShowDeleteConfirm(false);
       setShowDeactivateConfirm(false);
+      setDeactivateError(null);
     }
   }, [isOpen, initialName]);
 
@@ -241,6 +243,7 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
   // Handle Account Deactivation
   const handleDeactivate = async () => {
     setIsDeactivating(true);
+    setDeactivateError(null);
     try {
       const res = await authenticatedFetch('/api/auth/deactivate', {
         method: 'POST',
@@ -253,10 +256,10 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
           window.location.reload();
         }
       } else {
-        alert(data.error || 'Could not deactivate account.');
+        setDeactivateError(data.error || 'Could not deactivate account.');
       }
     } catch {
-      alert('Network error during account deactivation.');
+      setDeactivateError('Network error during account deactivation.');
     } finally {
       setIsDeactivating(false);
     }
@@ -805,6 +808,11 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
                     <p className="text-xs font-bold text-amber-950 dark:text-amber-200">
                       Are you sure you want to deactivate your account now?
                     </p>
+                    {deactivateError && (
+                      <div className="p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/70 text-xs font-medium text-rose-700 dark:text-rose-300">
+                        {deactivateError}
+                      </div>
+                    )}
                     <div className="flex items-center space-x-2">
                       <button
                         id="confirm-deactivate-btn"

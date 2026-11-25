@@ -58,6 +58,26 @@ const UserSchema: Schema = new Schema(
       type: Schema.Types.Mixed,
       default: {},
     },
+    // Per-user spaced revision subject list synced across devices.
+    revisionSubjects: {
+      type: [String],
+      default: undefined,
+    },
+    // Per-user streak freeze bank, frozen dates, and recovery cooldown state.
+    streakProtection: {
+      type: Schema.Types.Mixed,
+      default: null,
+    },
+    // Per-user daily study target hours keyed by 'default' or YYYY-MM-DD.
+    dailyStudyTargets: {
+      type: Schema.Types.Mixed,
+      default: {},
+    },
+    // Marks whether study modules (mocks/revisions/streak/targets) have synced to cloud at least once.
+    studyModulesPersisted: {
+      type: Boolean,
+      default: false,
+    },
     isDeactivated: {
       type: Boolean,
       default: false,

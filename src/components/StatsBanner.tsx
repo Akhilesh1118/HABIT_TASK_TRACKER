@@ -35,7 +35,7 @@ export const StatsBannerSkeleton: React.FC = () => {
       id="stats-banner-skeleton"
       aria-label="Loading productivity statistics"
       aria-busy="true"
-      className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-2.5 sm:gap-3.5 mb-6 sm:mb-8"
+      className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5 sm:gap-3.5 mb-5 sm:mb-7"
     >
       {/* 1. Productivity Score Skeleton */}
       <div className="bg-white dark:bg-stone-900 rounded-2xl p-3 sm:p-4 border border-stone-200/80 dark:border-stone-800 shadow-2xs flex flex-col justify-between min-h-[102px] sm:min-h-[112px] animate-skeleton-shimmer">
@@ -118,7 +118,7 @@ export const StatsBannerSkeleton: React.FC = () => {
       </div>
 
       {/* 7. Most Consistent Habit Skeleton */}
-      <div className="bg-white dark:bg-stone-900 rounded-2xl p-3 sm:p-4 border border-stone-200/80 dark:border-stone-800 shadow-2xs flex flex-col justify-between col-span-2 sm:col-span-1 lg:col-span-1 min-h-[102px] sm:min-h-[112px] animate-skeleton-shimmer">
+      <div className="bg-white dark:bg-stone-900 rounded-2xl p-3 sm:p-4 border border-stone-200/80 dark:border-stone-800 shadow-2xs flex flex-col justify-between col-span-2 sm:col-span-2 lg:col-span-1 min-h-[102px] sm:min-h-[112px] animate-skeleton-shimmer">
         <div className="flex items-center justify-between">
           <div className="h-3 w-16 rounded bg-stone-200/80 dark:bg-stone-800" />
           <div className="w-3.5 h-3.5 rounded bg-stone-200/70 dark:bg-stone-800 shrink-0" />
@@ -191,7 +191,7 @@ export const StatsBanner: React.FC<StatsBannerProps> = ({
 
       <section
         aria-label="Productivity Statistics Overview"
-        className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-2.5 sm:gap-3.5"
+        className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5 sm:gap-3.5"
       >
         {/* 1. Productivity Score */}
         <div
@@ -373,7 +373,7 @@ export const StatsBanner: React.FC<StatsBannerProps> = ({
       {/* 7. Most Consistent Habit */}
       <div
         id="stat-top-habit"
-        className="bg-white dark:bg-stone-900 rounded-2xl p-3 sm:p-4 border border-stone-200/80 dark:border-stone-800 shadow-2xs flex flex-col justify-between col-span-2 sm:col-span-1 lg:col-span-1 min-h-[102px] sm:min-h-[112px] transition-colors"
+        className="bg-white dark:bg-stone-900 rounded-2xl p-3 sm:p-4 border border-stone-200/80 dark:border-stone-800 shadow-2xs flex flex-col justify-between col-span-2 sm:col-span-2 lg:col-span-1 min-h-[102px] sm:min-h-[112px] transition-colors"
       >
         <div className="flex items-center justify-between text-stone-500 dark:text-stone-400">
           <span className="text-[11px] font-bold uppercase tracking-wider truncate">Top Habit</span>

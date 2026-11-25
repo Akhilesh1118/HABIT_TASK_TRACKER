@@ -9,7 +9,11 @@ import {
   TaskModel,
   HabitCompletionModel,
   TaskCompletionModel,
+  FocusSessionModel,
+  MockTestModel,
+  RevisionScheduleModel,
 } from '../models/HabitData.ts';
+import { SyllabusPlanModel } from '../models/Syllabus.ts';
 import { dbService } from './dbService.ts';
 import type { CategoryItem } from '../../src/types.ts';
 
@@ -904,19 +908,25 @@ class AuthService {
     // Delete from MongoDB
     try {
       if (isMongoConnected()) {
-        await (UserModel as any).findByIdAndDelete(userId);
-        await TaskModel.deleteMany({ userId });
-        await HabitModel.deleteMany({ userId });
-        await HabitCompletionModel.deleteMany({ userId });
-        await TaskCompletionModel.deleteMany({ userId });
-        await UserCategoryModel.deleteMany({ userId });
+        await Promise.all([
+          (UserModel as any).findByIdAndDelete(userId),
+          TaskModel.deleteMany({ userId }),
+          HabitModel.deleteMany({ userId }),
+          HabitCompletionModel.deleteMany({ userId }),
+          TaskCompletionModel.deleteMany({ userId }),
+          FocusSessionModel.deleteMany({ userId }),
+          UserCategoryModel.deleteMany({ userId }),
+          SyllabusPlanModel.deleteMany({ $or: [{ userId }, { ownerUserId: userId }] }),
+          MockTestModel.deleteMany({ userId }),
+          RevisionScheduleModel.deleteMany({ userId }),
+        ]);
       }
     } catch (err: any) {
       console.warn('[AuthService] Error deleting user in MongoDB:', err?.message);
     }
 
-    // Delete from local db
-    dbService.deleteUserById(userId);
+    // Delete from local db (prune by both userId and email)
+    dbService.cascadePruneUserData([userId, user.email].filter(Boolean));
 
     return { success: true };
   }

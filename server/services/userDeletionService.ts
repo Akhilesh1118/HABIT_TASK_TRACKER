@@ -7,7 +7,10 @@ import {
   TaskCompletionModel,
   FocusSessionModel,
   UserCategoryModel,
+  MockTestModel,
+  RevisionScheduleModel,
 } from '../models/HabitData.ts';
+import { SyllabusPlanModel } from '../models/Syllabus.ts';
 import { AuditLogModel } from '../models/AuditLog.ts';
 import { dbService } from './dbService.ts';
 import { isMongoConnected } from './mongoService.ts';
@@ -23,6 +26,9 @@ export interface DeletionCounts {
   categories: number;
   dailyPriorities: number;
   dailyNotes: number;
+  syllabusPlans: number;
+  mockTests: number;
+  revisionSchedules: number;
 }
 
 export interface CascadeDeletionResult {
@@ -164,6 +170,9 @@ export class UserDeletionService {
       categories: 0,
       dailyPriorities: 0,
       dailyNotes: 0,
+      syllabusPlans: 0,
+      mockTests: 0,
+      revisionSchedules: 0,
     };
 
     let mongoTransactionSuccessful = false;
@@ -182,7 +191,14 @@ export class UserDeletionService {
               ? { _id: new mongoose.Types.ObjectId(cleanTargetId) }
               : { id: { $in: userIdsArray } };
 
-            const [uRes, tRes, hRes, hcRes, tcRes, fRes, cRes] = await Promise.all([
+            const syllabusDeleteFilter = {
+              $or: [
+                { userId: { $in: userIdsArray } },
+                { ownerUserId: { $in: userIdsArray } },
+              ],
+            };
+
+            const [uRes, tRes, hRes, hcRes, tcRes, fRes, cRes, spRes, mtRes, rsRes] = await Promise.all([
               UserModel.deleteMany(userDeleteFilter, { session }),
               TaskModel.deleteMany({ userId: { $in: userIdsArray } }, { session }),
               HabitModel.deleteMany({ userId: { $in: userIdsArray } }, { session }),
@@ -190,6 +206,9 @@ export class UserDeletionService {
               TaskCompletionModel.deleteMany({ userId: { $in: userIdsArray } }, { session }),
               FocusSessionModel.deleteMany({ userId: { $in: userIdsArray } }, { session }),
               UserCategoryModel.deleteMany({ userId: { $in: userIdsArray } }, { session }),
+              SyllabusPlanModel.deleteMany(syllabusDeleteFilter, { session }),
+              MockTestModel.deleteMany({ userId: { $in: userIdsArray } }, { session }),
+              RevisionScheduleModel.deleteMany({ userId: { $in: userIdsArray } }, { session }),
             ]);
 
             deletedCounts.user += uRes.deletedCount || 0;
@@ -199,6 +218,9 @@ export class UserDeletionService {
             deletedCounts.taskCompletions += tcRes.deletedCount || 0;
             deletedCounts.focusSessions += fRes.deletedCount || 0;
             deletedCounts.categories += cRes.deletedCount || 0;
+            deletedCounts.syllabusPlans += spRes.deletedCount || 0;
+            deletedCounts.mockTests += mtRes.deletedCount || 0;
+            deletedCounts.revisionSchedules += rsRes.deletedCount || 0;
           });
           mongoTransactionSuccessful = true;
         } catch (transErr: any) {
@@ -210,7 +232,14 @@ export class UserDeletionService {
             ? { _id: new mongoose.Types.ObjectId(cleanTargetId) }
             : { id: { $in: userIdsArray } };
 
-          const [uRes, tRes, hRes, hcRes, tcRes, fRes, cRes] = await Promise.all([
+          const syllabusDeleteFilter = {
+            $or: [
+              { userId: { $in: userIdsArray } },
+              { ownerUserId: { $in: userIdsArray } },
+            ],
+          };
+
+          const [uRes, tRes, hRes, hcRes, tcRes, fRes, cRes, spRes, mtRes, rsRes] = await Promise.all([
             UserModel.deleteMany(userDeleteFilter),
             TaskModel.deleteMany({ userId: { $in: userIdsArray } }),
             HabitModel.deleteMany({ userId: { $in: userIdsArray } }),
@@ -218,6 +247,9 @@ export class UserDeletionService {
             TaskCompletionModel.deleteMany({ userId: { $in: userIdsArray } }),
             FocusSessionModel.deleteMany({ userId: { $in: userIdsArray } }),
             UserCategoryModel.deleteMany({ userId: { $in: userIdsArray } }),
+            SyllabusPlanModel.deleteMany(syllabusDeleteFilter),
+            MockTestModel.deleteMany({ userId: { $in: userIdsArray } }),
+            RevisionScheduleModel.deleteMany({ userId: { $in: userIdsArray } }),
           ]);
 
           deletedCounts.user += uRes.deletedCount || 0;
@@ -227,6 +259,9 @@ export class UserDeletionService {
           deletedCounts.taskCompletions += tcRes.deletedCount || 0;
           deletedCounts.focusSessions += fRes.deletedCount || 0;
           deletedCounts.categories += cRes.deletedCount || 0;
+          deletedCounts.syllabusPlans += spRes.deletedCount || 0;
+          deletedCounts.mockTests += mtRes.deletedCount || 0;
+          deletedCounts.revisionSchedules += rsRes.deletedCount || 0;
           mongoTransactionSuccessful = true;
         } finally {
           await session.endSession();
@@ -253,6 +288,9 @@ export class UserDeletionService {
         deletedCounts.taskCompletions += localResult.deletedTaskCompletions;
         deletedCounts.focusSessions += localResult.deletedFocusSessions;
         deletedCounts.categories += localResult.deletedCategories;
+        deletedCounts.syllabusPlans += localResult.deletedSyllabusPlans;
+        deletedCounts.mockTests += localResult.deletedMockTests;
+        deletedCounts.revisionSchedules += localResult.deletedRevisionSchedules;
       }
       deletedCounts.dailyPriorities += localResult.deletedDailyPriorities;
       deletedCounts.dailyNotes += localResult.deletedDailyNotes;
@@ -268,7 +306,7 @@ export class UserDeletionService {
     // 6. Record Administrative Audit Log (Durable across both MongoDB and dbService)
     const auditId = `audit_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
     const nowIso = new Date().toISOString();
-    const auditDetails = `Permanently deleted user: ${targetEmail || cleanTargetId} (Name: ${targetName || 'N/A'}, Role: ${targetRole}). Associated records purged: ${deletedCounts.tasks} tasks, ${deletedCounts.habits} habits, ${deletedCounts.focusSessions} focus sessions, ${deletedCounts.habitCompletions} habit completions.`;
+    const auditDetails = `Permanently deleted user: ${targetEmail || cleanTargetId} (Name: ${targetName || 'N/A'}, Role: ${targetRole}). Associated records purged: ${deletedCounts.tasks} tasks, ${deletedCounts.habits} habits, ${deletedCounts.focusSessions} focus sessions, ${deletedCounts.habitCompletions} habit completions, ${deletedCounts.syllabusPlans} syllabus plans, ${deletedCounts.mockTests} mock tests, ${deletedCounts.revisionSchedules} revision schedules.`;
 
     // Durable MongoDB Audit Log
     if (isMongoConnected()) {

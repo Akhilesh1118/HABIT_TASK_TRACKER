@@ -31,6 +31,7 @@ import {
 import { ambientAudio, AmbientSoundType } from '../utils/ambientAudio';
 import { screenWakeLock } from '../utils/screenWakeLock';
 import { storageService } from '../services/storageService';
+import { ConfirmDialog } from './ConfirmDialog';
 
 export type ZenTheme = 'obsidian' | 'forest' | 'indigo' | 'candle';
 
@@ -177,6 +178,15 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
 
   // Custom task input
   const [customTaskInput, setCustomTaskInput] = useState<string>('');
+  const [showStopConfirm, setShowStopConfirm] = useState<boolean>(false);
+
+  const handleRequestStop = useCallback(() => {
+    if (timerState.status === 'running') {
+      setShowStopConfirm(true);
+    } else {
+      onStop();
+    }
+  }, [timerState.status, onStop]);
 
   // Drawer / Side Panel States (Checklist & History)
   const [showChecklist, setShowChecklist] = useState<boolean>(false);
@@ -1433,7 +1443,7 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
           <div className="landscape-actions-dock">
             {/* Reset / Stop Button */}
             <button
-              onClick={onStop}
+              onClick={handleRequestStop}
               className="w-11 h-11 landscape-icon-btn rounded-xl bg-stone-900/90 hover:bg-stone-850 border border-stone-800 text-stone-400 hover:text-stone-200 transition-colors flex items-center justify-center shrink-0 active:scale-90 cursor-pointer shadow-xs"
               title="Reset timer"
               aria-label="Reset timer"
@@ -1512,7 +1522,7 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
         <div className="w-full flex items-center justify-center space-x-2.5 px-1">
           {/* Reset / Stop Button */}
           <button
-            onClick={onStop}
+            onClick={handleRequestStop}
             className="w-12 h-12 rounded-2xl bg-stone-900/90 hover:bg-stone-800 border border-stone-800 text-stone-400 hover:text-stone-200 transition-colors flex items-center justify-center shrink-0 active:scale-90 cursor-pointer shadow-xs"
             title="Reset timer"
             aria-label="Reset timer"
@@ -1590,7 +1600,7 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
         <div className="flex items-center space-x-4">
           {/* Reset / Stop Button */}
           <button
-            onClick={onStop}
+            onClick={handleRequestStop}
             className="p-3 sm:p-3.5 rounded-2xl bg-stone-900/80 hover:bg-stone-800 border border-stone-800 text-stone-400 hover:text-stone-200 transition-colors cursor-pointer"
             title="Reset timer"
           >
@@ -1745,6 +1755,20 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        isOpen={showStopConfirm}
+        title="Stop active focus session?"
+        description="Your elapsed focus time (if 10 seconds or more) will still be saved before resetting the timer."
+        confirmLabel="Stop & Save Time"
+        cancelLabel="Keep Focusing"
+        tone="warning"
+        onConfirm={() => {
+          setShowStopConfirm(false);
+          onStop();
+        }}
+        onCancel={() => setShowStopConfirm(false)}
+      />
     </div>
   );
 };

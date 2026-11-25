@@ -9,12 +9,31 @@ import {
   TaskCompletionModel,
   FocusSessionModel,
   UserCategoryModel,
+  MockTestModel,
+  RevisionScheduleModel,
 } from '../server/models/HabitData.ts';
 import { verifyRequestAuth } from '../server/middleware/authMiddleware.ts';
 import { UserModel } from '../server/models/User.ts';
 import { isValidDateKey, validateSyncCompletionDates, validateTaskCompletionSync } from '../server/utils/dateValidation.ts';
 import { isValidDailyPriorities } from '../server/utils/dailyPriorities.ts';
-import type { Task, Habit, HabitCompletion, TaskCompletion, FocusSession, CategoryItem } from '../src/types.ts';
+import {
+  validateAndSanitizeMockTests,
+  validateAndSanitizeRevisionSchedules,
+  validateAndSanitizeRevisionSubjects,
+  validateAndSanitizeStreakProtection,
+  validateAndSanitizeDailyStudyTargets,
+} from '../server/utils/studySyncValidation.ts';
+import type {
+  Task,
+  Habit,
+  HabitCompletion,
+  TaskCompletion,
+  FocusSession,
+  CategoryItem,
+  MockTestRecord,
+  TopicRevisionSchedule,
+  StreakProtectionState,
+} from '../src/types.ts';
 
 // Helper to safely and robustly parse request body across Vercel serverless and Express environments
 async function parseRequestBody(req: any): Promise<{ parsed: any; error?: string }> {
@@ -101,6 +120,12 @@ export default async function handler(req: Request, res: Response) {
       let dailyPriorities: Record<string, string[]> = {};
       let dailyNotes: Record<string, string> = {};
       let categories: CategoryItem[] = [];
+      let mockTests: MockTestRecord[] = [];
+      let revisionSchedules: TopicRevisionSchedule[] = [];
+      let revisionSubjects: string[] | undefined = undefined;
+      let streakProtection: StreakProtectionState | null = null;
+      let dailyStudyTargets: Record<string, number> = {};
+      let studyModulesPersisted = false;
 
       if (isMongoConnected()) {
         try {
@@ -115,13 +140,15 @@ export default async function handler(req: Request, res: Response) {
               }
             : { userId };
 
-          const [mTasks, mHabits, mCompletions, mTaskCompletions, mFocus, mCategories] = await Promise.all([
+          const [mTasks, mHabits, mCompletions, mTaskCompletions, mFocus, mCategories, mMocks, mRevs] = await Promise.all([
             TaskModel.find(userFilter).sort({ createdAt: -1 }).lean(),
             HabitModel.find(userFilter).sort({ createdAt: 1 }).lean(),
             HabitCompletionModel.find(userFilter).lean(),
             TaskCompletionModel.find(userFilter).lean(),
             FocusSessionModel.find(userFilter).sort({ startedAt: -1 }).lean(),
             UserCategoryModel.find({ userId }).sort({ createdAt: 1 }).lean(),
+            MockTestModel.find({ userId }).sort({ date: -1, createdAt: -1 }).lean(),
+            RevisionScheduleModel.find({ userId }).sort({ updatedAt: -1 }).lean(),
           ]);
 
           tasks = (mTasks as any[]).map((t) => ({
@@ -135,6 +162,8 @@ export default async function handler(req: Request, res: Response) {
           habitCompletions = mCompletions as any[];
           taskCompletions = mTaskCompletions as any[];
           focusSessions = mFocus as any[];
+          mockTests = (mMocks as any[]).map(({ _id, __v, ...rest }) => rest);
+          revisionSchedules = (mRevs as any[]).map(({ _id, __v, ...rest }) => rest);
           if (mCategories.length > 0) {
             categories = mCategories.map((category) => ({
               id: category.id,
@@ -214,6 +243,8 @@ export default async function handler(req: Request, res: Response) {
           taskCompletions = dbService.getTaskCompletions(userId);
           focusSessions = dbService.getFocusSessions(userId);
           categories = dbService.getCategories(userId);
+          mockTests = dbService.getMockTests(userId);
+          revisionSchedules = dbService.getRevisionSchedules(userId);
         }
       } else {
         tasks = dbService.getTasks(userId);
@@ -222,13 +253,25 @@ export default async function handler(req: Request, res: Response) {
         taskCompletions = dbService.getTaskCompletions(userId);
         focusSessions = dbService.getFocusSessions(userId);
         categories = dbService.getCategories(userId);
+        mockTests = dbService.getMockTests(userId);
+        revisionSchedules = dbService.getRevisionSchedules(userId);
       }
 
       let userDailyNotes = dbService.getUserDailyNotes(userId);
+      revisionSubjects = dbService.getUserRevisionSubjects(userId);
+      streakProtection = dbService.getUserStreakProtection(userId);
+      dailyStudyTargets = dbService.getUserDailyStudyTargets(userId);
+      studyModulesPersisted =
+        dbService.hasUserPersistedStudyModules(userId) ||
+        mockTests.length > 0 ||
+        revisionSchedules.length > 0;
+
       if (isMongoConnected()) {
         try {
           const filter = mongoose.Types.ObjectId.isValid(userId) ? { _id: userId } : { id: userId };
-          const priorityOwner = await UserModel.findOne(filter).select('dailyPriorities dailyNotes').lean() as any;
+          const priorityOwner = await UserModel.findOne(filter)
+            .select('dailyPriorities dailyNotes revisionSubjects streakProtection dailyStudyTargets studyModulesPersisted')
+            .lean() as any;
           if (priorityOwner?.dailyPriorities && typeof priorityOwner.dailyPriorities === 'object') {
             dailyPriorities = { ...dbService.getUserDailyPriorities(userId), ...priorityOwner.dailyPriorities };
           } else {
@@ -244,8 +287,20 @@ export default async function handler(req: Request, res: Response) {
             }
             dbService.syncUserDailyNotes(userId, userDailyNotes);
           }
+          if (Array.isArray(priorityOwner?.revisionSubjects)) {
+            revisionSubjects = priorityOwner.revisionSubjects;
+          }
+          if (priorityOwner?.streakProtection && typeof priorityOwner.streakProtection === 'object') {
+            streakProtection = priorityOwner.streakProtection as StreakProtectionState;
+          }
+          if (priorityOwner?.dailyStudyTargets && typeof priorityOwner.dailyStudyTargets === 'object') {
+            dailyStudyTargets = { ...dailyStudyTargets, ...priorityOwner.dailyStudyTargets };
+          }
+          if (priorityOwner?.studyModulesPersisted) {
+            studyModulesPersisted = true;
+          }
         } catch (err: any) {
-          console.warn('[Vercel Sync GET] Non-fatal: error loading notes from MongoDB:', err?.message);
+          console.warn('[Vercel Sync GET] Non-fatal: error loading notes/study state from MongoDB:', err?.message);
           dailyPriorities = dbService.getUserDailyPriorities(userId);
         }
       } else {
@@ -265,6 +320,12 @@ export default async function handler(req: Request, res: Response) {
         dailyPrioritiesPersisted: true,
         dailyNotesPersisted: true,
         categories,
+        mockTests,
+        revisionSchedules,
+        revisionSubjects,
+        streakProtection,
+        dailyStudyTargets,
+        studyModulesPersisted,
         source: isMongoConnected() ? 'mongodb_atlas' : 'local_fallback',
       });
     } catch (err: any) {
@@ -298,7 +359,21 @@ export default async function handler(req: Request, res: Response) {
       });
     }
 
-    const { tasks, habits, habitCompletions, taskCompletions, focusSessions, dailyPriorities, dailyNotes, categories } = body;
+    const {
+      tasks,
+      habits,
+      habitCompletions,
+      taskCompletions,
+      focusSessions,
+      dailyPriorities,
+      dailyNotes,
+      categories,
+      mockTests,
+      revisionSchedules,
+      revisionSubjects,
+      streakProtection,
+      dailyStudyTargets,
+    } = body;
 
     const hasTasks = Array.isArray(tasks);
     const hasHabits = Array.isArray(habits);
@@ -308,9 +383,28 @@ export default async function handler(req: Request, res: Response) {
     const hasPriorities = dailyPriorities !== undefined && typeof dailyPriorities === 'object' && !Array.isArray(dailyPriorities);
     const hasNotes = dailyNotes !== undefined && typeof dailyNotes === 'object' && !Array.isArray(dailyNotes);
     const hasCategories = Array.isArray(categories);
+    const hasMockTests = mockTests !== undefined;
+    const hasRevisionSchedules = revisionSchedules !== undefined;
+    const hasRevisionSubjects = revisionSubjects !== undefined;
+    const hasStreakProtection = streakProtection !== undefined && streakProtection !== null;
+    const hasDailyStudyTargets = dailyStudyTargets !== undefined && dailyStudyTargets !== null;
 
     // Protect against payloads that have no recognizable sync fields
-    if (!hasTasks && !hasHabits && !hasCompletions && !hasTaskCompletions && !hasFocus && !hasPriorities && !hasNotes && !hasCategories) {
+    if (
+      !hasTasks &&
+      !hasHabits &&
+      !hasCompletions &&
+      !hasTaskCompletions &&
+      !hasFocus &&
+      !hasPriorities &&
+      !hasNotes &&
+      !hasCategories &&
+      !hasMockTests &&
+      !hasRevisionSchedules &&
+      !hasRevisionSubjects &&
+      !hasStreakProtection &&
+      !hasDailyStudyTargets
+    ) {
       const safeUserId = userId ? `${userId.slice(0, 8)}...` : 'unknown';
       console.warn('[Sync API POST Validation Failed: No recognized sync fields]', {
         method: req.method,
@@ -321,7 +415,7 @@ export default async function handler(req: Request, res: Response) {
 
       return res.status(400).json({
         success: false,
-        error: 'Malformed sync payload: at least one valid array/field (tasks, habits, habitCompletions, taskCompletions, focusSessions, dailyPriorities, dailyNotes, categories) must be provided.',
+        error: 'Malformed sync payload: at least one valid sync field must be provided.',
       });
     }
     if (hasPriorities && !isValidDailyPriorities(dailyPriorities)) {
@@ -329,6 +423,41 @@ export default async function handler(req: Request, res: Response) {
     }
     if (hasNotes && !Object.entries(dailyNotes).every(([date, notes]) => isValidDateKey(date) && typeof notes === 'string')) {
       return res.status(400).json({ success: false, error: 'Daily notes must map valid YYYY-MM-DD dates to text.' });
+    }
+
+    let sanitizedMockTests: MockTestRecord[] = [];
+    if (hasMockTests) {
+      const check = validateAndSanitizeMockTests(mockTests, userId);
+      if (!check.valid) return res.status(400).json({ success: false, error: check.error });
+      sanitizedMockTests = check.items;
+    }
+
+    let sanitizedRevisionSchedules: TopicRevisionSchedule[] = [];
+    if (hasRevisionSchedules) {
+      const check = validateAndSanitizeRevisionSchedules(revisionSchedules, userId);
+      if (!check.valid) return res.status(400).json({ success: false, error: check.error });
+      sanitizedRevisionSchedules = check.items;
+    }
+
+    let sanitizedRevisionSubjects: string[] = [];
+    if (hasRevisionSubjects) {
+      const check = validateAndSanitizeRevisionSubjects(revisionSubjects);
+      if (!check.valid) return res.status(400).json({ success: false, error: check.error });
+      sanitizedRevisionSubjects = check.items;
+    }
+
+    let sanitizedStreakProtection: StreakProtectionState | undefined;
+    if (hasStreakProtection) {
+      const check = validateAndSanitizeStreakProtection(streakProtection);
+      if (!check.valid) return res.status(400).json({ success: false, error: check.error });
+      sanitizedStreakProtection = check.state;
+    }
+
+    let sanitizedDailyStudyTargets: Record<string, number> | undefined;
+    if (hasDailyStudyTargets) {
+      const check = validateAndSanitizeDailyStudyTargets(dailyStudyTargets);
+      if (!check.valid) return res.status(400).json({ success: false, error: check.error });
+      sanitizedDailyStudyTargets = check.targets;
     }
 
     const todayIST = getTodayISTStr();
@@ -464,6 +593,36 @@ export default async function handler(req: Request, res: Response) {
           }
         }
 
+        if (hasMockTests) {
+          const incomingIds = sanitizedMockTests.map((m) => m.id);
+          if (sanitizedMockTests.length > 0) {
+            const mockOps = sanitizedMockTests.map((mock) => ({
+              updateOne: {
+                filter: { id: mock.id, userId },
+                update: { $set: { ...mock, userId } },
+                upsert: true,
+              },
+            }));
+            await (MockTestModel as any).bulkWrite(mockOps, { ordered: false });
+          }
+          await MockTestModel.deleteMany({ userId, id: { $nin: incomingIds } });
+        }
+
+        if (hasRevisionSchedules) {
+          const incomingIds = sanitizedRevisionSchedules.map((r) => r.id);
+          if (sanitizedRevisionSchedules.length > 0) {
+            const revOps = sanitizedRevisionSchedules.map((sched) => ({
+              updateOne: {
+                filter: { id: sched.id, userId },
+                update: { $set: { ...sched, userId } },
+                upsert: true,
+              },
+            }));
+            await (RevisionScheduleModel as any).bulkWrite(revOps, { ordered: false });
+          }
+          await RevisionScheduleModel.deleteMany({ userId, id: { $nin: incomingIds } });
+        }
+
       } catch (mongoErr: any) {
         console.warn('[Vercel Sync POST Warning] MongoDB sync:', mongoErr?.message);
       }
@@ -529,6 +688,46 @@ export default async function handler(req: Request, res: Response) {
       }
     }
 
+    const hasAnyStudyModuleUpdate =
+      hasMockTests ||
+      hasRevisionSchedules ||
+      hasRevisionSubjects ||
+      hasStreakProtection ||
+      hasDailyStudyTargets;
+
+    if (hasMockTests) dbService.syncUserMockTests(userId, sanitizedMockTests);
+    if (hasRevisionSchedules) dbService.syncUserRevisionSchedules(userId, sanitizedRevisionSchedules);
+    if (hasRevisionSubjects) dbService.syncUserRevisionSubjects(userId, sanitizedRevisionSubjects);
+    if (hasStreakProtection && sanitizedStreakProtection) {
+      dbService.syncUserStreakProtection(userId, sanitizedStreakProtection);
+    }
+    if (hasDailyStudyTargets && sanitizedDailyStudyTargets) {
+      dbService.syncUserDailyStudyTargets(userId, sanitizedDailyStudyTargets);
+    }
+
+    if (hasAnyStudyModuleUpdate && isMongoConnected()) {
+      try {
+        const filter = mongoose.Types.ObjectId.isValid(userId)
+          ? { _id: new mongoose.Types.ObjectId(userId) }
+          : { id: userId };
+        const userSetFields: Record<string, unknown> = {
+          studyModulesPersisted: true,
+        };
+        if (hasRevisionSubjects) userSetFields.revisionSubjects = sanitizedRevisionSubjects;
+        if (hasStreakProtection && sanitizedStreakProtection) {
+          userSetFields.streakProtection = sanitizedStreakProtection;
+        }
+        if (hasDailyStudyTargets && sanitizedDailyStudyTargets) {
+          for (const [k, v] of Object.entries(sanitizedDailyStudyTargets)) {
+            userSetFields[`dailyStudyTargets.${k}`] = v;
+          }
+        }
+        await UserModel.updateOne(filter, { $set: userSetFields });
+      } catch (studyErr: any) {
+        console.warn('[Vercel Sync API] Notice: Failed to mirror study module state to MongoDB:', studyErr?.message);
+      }
+    }
+
     if (hasPriorities && dailyPrioritiesPersisted) syncPayload.dailyPriorities = dailyPriorities;
 
     if (hasFocus) dbService.syncFocusSessions(focusSessions, userId);
@@ -542,6 +741,7 @@ export default async function handler(req: Request, res: Response) {
       changed: result.changed,
       dailyPrioritiesPersisted,
       dailyNotesPersisted,
+      studyModulesPersisted: hasAnyStudyModuleUpdate || dbService.hasUserPersistedStudyModules(userId),
       counts: {
         tasks: result.tasksCount,
         habits: result.habitsCount,
@@ -549,6 +749,8 @@ export default async function handler(req: Request, res: Response) {
         taskCompletions: result.taskCompletionsCount,
         focusSessions: Array.isArray(focusSessions) ? focusSessions.length : 0,
         categories: hasCategories ? categories.length : undefined,
+        mockTests: hasMockTests ? sanitizedMockTests.length : undefined,
+        revisionSchedules: hasRevisionSchedules ? sanitizedRevisionSchedules.length : undefined,
       },
       categories: dbService.getCategories(userId),
     });

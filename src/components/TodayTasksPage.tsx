@@ -17,10 +17,11 @@ import {
   Flame,
   Award,
 } from 'lucide-react';
-import { DailySummaryItem, TaskCategory, StreakStatusInfo } from '../types';
+import { DailySummaryItem, Task, TaskCategory, StreakStatusInfo } from '../types';
 import { CATEGORY_DETAILS, formatFriendlyDate } from '../utils/calendarUtils';
 import { formatTime12Hour } from '../utils/timeUtils';
 import { storageService } from '../services/storageService';
+import { MorningCarryForwardBanner } from './MorningCarryForwardBanner';
 
 export interface TodayTasksPageProps {
   todayDate: string;
@@ -37,6 +38,10 @@ export interface TodayTasksPageProps {
   onAutoPickTop3?: () => void;
   onOpenFocusModal?: () => void;
   onSwitchToCalendar: () => void;
+  yesterdayDate?: string;
+  yesterdayUnfinishedTasks?: Task[];
+  onMoveYesterdayTasksToToday?: (taskIds: string[]) => void;
+  onDismissCarryForward?: () => void;
 }
 
 export const TodayTasksPage: React.FC<TodayTasksPageProps> = ({
@@ -54,6 +59,10 @@ export const TodayTasksPage: React.FC<TodayTasksPageProps> = ({
   onAutoPickTop3,
   onOpenFocusModal,
   onSwitchToCalendar,
+  yesterdayDate,
+  yesterdayUnfinishedTasks = [],
+  onMoveYesterdayTasksToToday,
+  onDismissCarryForward,
 }) => {
   const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'completed' | 'top3'>('all');
   const [categoryFilter, setCategoryFilter] = useState<'all' | TaskCategory>('all');
@@ -154,11 +163,11 @@ export const TodayTasksPage: React.FC<TodayTasksPageProps> = ({
         </div>
 
         {/* Switch to Full Calendar button */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 w-full sm:w-auto">
           <button
             type="button"
             onClick={onSwitchToCalendar}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold text-stone-700 dark:text-stone-300 bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-750 border border-stone-200 dark:border-stone-700 transition-colors cursor-pointer shadow-2xs"
+            className="w-full sm:w-auto min-h-[40px] inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold text-stone-700 dark:text-stone-300 bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-750 border border-stone-200 dark:border-stone-700 transition-colors cursor-pointer shadow-2xs whitespace-nowrap"
             title="Open Full Calendar Schedule"
           >
             <Calendar className="w-3.5 h-3.5 text-stone-500" />
@@ -167,6 +176,20 @@ export const TodayTasksPage: React.FC<TodayTasksPageProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Morning Carry-Forward Prompt for Yesterday's Unfinished Tasks */}
+      {yesterdayDate &&
+        yesterdayUnfinishedTasks.length > 0 &&
+        onMoveYesterdayTasksToToday &&
+        onDismissCarryForward && (
+          <MorningCarryForwardBanner
+            todayDate={todayDate}
+            yesterdayDate={yesterdayDate}
+            unfinishedTasks={yesterdayUnfinishedTasks}
+            onMoveTasksToToday={onMoveYesterdayTasksToToday}
+            onDismissForToday={onDismissCarryForward}
+          />
+        )}
 
       {/* ===================================================================== */}
       {/* 2. Progress & Focus Bar                                               */}
@@ -194,12 +217,12 @@ export const TodayTasksPage: React.FC<TodayTasksPageProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 w-full sm:w-auto">
             <button
               type="button"
               id="today-add-task-btn"
               onClick={onAddTask}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition-colors cursor-pointer"
+              className="flex-1 sm:flex-none min-h-[42px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition-colors cursor-pointer whitespace-nowrap"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Add Task</span>
@@ -210,7 +233,7 @@ export const TodayTasksPage: React.FC<TodayTasksPageProps> = ({
                 type="button"
                 id="today-zen-focus-btn"
                 onClick={onOpenFocusModal}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-950 shadow-xs transition-colors cursor-pointer"
+                className="flex-1 sm:flex-none min-h-[42px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-950 shadow-xs transition-colors cursor-pointer whitespace-nowrap"
               >
                 <Play className="w-3 h-3 fill-current" />
                 <span>Focus</span>
@@ -252,7 +275,7 @@ export const TodayTasksPage: React.FC<TodayTasksPageProps> = ({
             )}
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {priorityItems.map((item, idx) => {
               const catDetails = CATEGORY_DETAILS[item.category] || CATEGORY_DETAILS.Other;
               return (
@@ -325,14 +348,14 @@ export const TodayTasksPage: React.FC<TodayTasksPageProps> = ({
       )}
 
       {/* ===================================================================== */}
-      {/* 4. Filter Strip                                                       */}
+      {/* 4. Filter Strip (horizontally scrollable on narrow mobile screens)    */}
       {/* ===================================================================== */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">
-        <div className="flex items-center gap-1.5 p-1 bg-stone-100 dark:bg-stone-800/80 rounded-xl text-xs font-semibold">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-1">
+        <div className="flex items-center gap-1 p-1 bg-stone-100 dark:bg-stone-800/80 rounded-xl text-xs font-semibold overflow-x-auto scrollbar-none whitespace-nowrap w-full sm:w-auto">
           <button
             type="button"
             onClick={() => setStatusFilter('all')}
-            className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
+            className={`min-h-[36px] sm:min-h-0 px-3 py-1.5 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               statusFilter === 'all'
                 ? 'bg-white dark:bg-stone-900 text-stone-900 dark:text-white shadow-xs font-bold'
                 : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-white'
@@ -343,7 +366,7 @@ export const TodayTasksPage: React.FC<TodayTasksPageProps> = ({
           <button
             type="button"
             onClick={() => setStatusFilter('pending')}
-            className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
+            className={`min-h-[36px] sm:min-h-0 px-3 py-1.5 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               statusFilter === 'pending'
                 ? 'bg-white dark:bg-stone-900 text-stone-900 dark:text-white shadow-xs font-bold'
                 : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-white'
@@ -354,7 +377,7 @@ export const TodayTasksPage: React.FC<TodayTasksPageProps> = ({
           <button
             type="button"
             onClick={() => setStatusFilter('completed')}
-            className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
+            className={`min-h-[36px] sm:min-h-0 px-3 py-1.5 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               statusFilter === 'completed'
                 ? 'bg-white dark:bg-stone-900 text-stone-900 dark:text-white shadow-xs font-bold'
                 : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-white'
@@ -366,7 +389,7 @@ export const TodayTasksPage: React.FC<TodayTasksPageProps> = ({
             <button
               type="button"
               onClick={() => setStatusFilter('top3')}
-              className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
+              className={`min-h-[36px] sm:min-h-0 px-3 py-1.5 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 statusFilter === 'top3'
                   ? 'bg-white dark:bg-stone-900 text-amber-600 dark:text-amber-400 shadow-xs font-bold'
                   : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-white'
@@ -378,12 +401,12 @@ export const TodayTasksPage: React.FC<TodayTasksPageProps> = ({
         </div>
 
         {/* Category Filter Select */}
-        <div className="flex items-center gap-1.5">
-          <Filter className="w-3.5 h-3.5 text-stone-400" />
+        <div className="flex items-center gap-1.5 w-full sm:w-auto">
+          <Filter className="w-3.5 h-3.5 text-stone-400 shrink-0" />
           <select
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value as any)}
-            className="text-xs bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-xl px-2.5 py-1.5 text-stone-700 dark:text-stone-300 focus:outline-none focus:ring-1 focus:ring-emerald-500 cursor-pointer shadow-2xs"
+            className="w-full sm:w-auto min-h-[40px] sm:min-h-0 text-xs bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-xl px-3 py-2 sm:py-1.5 text-stone-700 dark:text-stone-300 focus:outline-none focus:ring-1 focus:ring-emerald-500 cursor-pointer shadow-2xs"
           >
             <option value="all">All Categories</option>
             {userCategories.map((c) => (
@@ -431,25 +454,29 @@ export const TodayTasksPage: React.FC<TodayTasksPageProps> = ({
             return (
               <div
                 key={item.id}
-                className={`group flex items-center justify-between gap-3 p-3.5 sm:p-4 rounded-2xl border bg-white dark:bg-stone-900 transition-all shadow-2xs hover:shadow-xs ${
+                className={`group flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 sm:p-4 rounded-2xl border bg-white dark:bg-stone-900 transition-all shadow-2xs hover:shadow-xs ${
                   item.completed
                     ? 'border-emerald-200/60 dark:border-emerald-900/40 bg-emerald-50/20 dark:bg-emerald-950/10'
                     : 'border-stone-200/80 dark:border-stone-800 hover:border-stone-300 dark:hover:border-stone-700'
                 }`}
               >
-                {/* Left: Checkbox + Content */}
-                <div className="flex items-start gap-3 min-w-0 flex-1">
+                {/* Left: Checkbox (40px mobile tap area) + Content */}
+                <div className="flex items-start gap-2.5 sm:gap-3 min-w-0 flex-1">
                   <button
                     type="button"
                     onClick={() => onToggleTask(item.id, Boolean(item.isHabit), item.habitId)}
-                    className={`w-5 h-5 rounded-lg border flex items-center justify-center shrink-0 mt-0.5 transition-colors cursor-pointer ${
-                      item.completed
-                        ? 'bg-emerald-600 border-emerald-600 text-white shadow-2xs'
-                        : 'border-stone-300 dark:border-stone-600 hover:border-emerald-500 text-transparent'
-                    }`}
+                    className="min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 -m-2 sm:m-0 flex items-center justify-center shrink-0 cursor-pointer"
                     aria-label={item.completed ? 'Mark uncompleted' : 'Mark completed'}
                   >
-                    <Check className="w-3.5 h-3.5 stroke-[3]" />
+                    <span
+                      className={`w-5 h-5 rounded-lg border flex items-center justify-center transition-colors ${
+                        item.completed
+                          ? 'bg-emerald-600 border-emerald-600 text-white shadow-2xs'
+                          : 'border-stone-300 dark:border-stone-600 hover:border-emerald-500 text-transparent'
+                      }`}
+                    >
+                      <Check className="w-3.5 h-3.5 stroke-[3]" />
+                    </span>
                   </button>
 
                   <div className="min-w-0 flex-1">
@@ -459,7 +486,7 @@ export const TodayTasksPage: React.FC<TodayTasksPageProps> = ({
                         <button
                           type="button"
                           onClick={() => onTogglePriority(item.id)}
-                          className={`cursor-pointer transition-colors ${
+                          className={`p-1 -m-1 cursor-pointer transition-colors ${
                             item.isTopPriority
                               ? 'text-amber-500 fill-amber-500'
                               : 'text-stone-300 dark:text-stone-600 hover:text-amber-400'
@@ -501,7 +528,7 @@ export const TodayTasksPage: React.FC<TodayTasksPageProps> = ({
 
                     {/* Task Title */}
                     <h3
-                      className={`text-sm font-semibold text-stone-900 dark:text-stone-100 transition-colors ${
+                      className={`text-sm font-semibold text-stone-900 dark:text-stone-100 transition-colors break-words ${
                         item.completed ? 'line-through text-stone-400 dark:text-stone-500' : ''
                       }`}
                     >
@@ -510,7 +537,7 @@ export const TodayTasksPage: React.FC<TodayTasksPageProps> = ({
 
                     {/* Optional Description / Study Topic */}
                     {item.description && (
-                      <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5 line-clamp-1">
+                      <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5 line-clamp-2 sm:line-clamp-1">
                         {item.description}
                       </p>
                     )}
@@ -523,44 +550,48 @@ export const TodayTasksPage: React.FC<TodayTasksPageProps> = ({
                   </div>
                 </div>
 
-                {/* Right: Quick Action Controls */}
-                <div className="flex items-center space-x-1 shrink-0">
-                  {onStartFocus && !item.completed && (
-                    <button
-                      type="button"
-                      onClick={() => onStartFocus(item)}
-                      className="p-1.5 sm:px-2.5 sm:py-1 rounded-xl text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-850 flex items-center gap-1 transition-colors cursor-pointer"
-                      title="Launch Zen Focus for this task"
-                    >
-                      <Play className="w-3 h-3 fill-current" />
-                      <span className="hidden sm:inline">Focus</span>
-                    </button>
-                  )}
-
-                  {!item.isHabit && (
-                    <>
+                {/* Right / Mobile Bottom Action Bar */}
+                {((onStartFocus && !item.completed) || !item.isHabit) && (
+                  <div className="flex items-center justify-end gap-1.5 pt-2.5 sm:pt-0 border-t sm:border-0 border-stone-100 dark:border-stone-800 shrink-0">
+                    {onStartFocus && !item.completed && (
                       <button
                         type="button"
-                        onClick={() => onEditTask(item.id, todayDate)}
-                        className="p-1.5 rounded-lg text-stone-400 hover:text-stone-600 dark:hover:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors cursor-pointer"
-                        title="Edit task"
-                        aria-label="Edit task"
+                        onClick={() => onStartFocus(item)}
+                        className="min-h-[36px] sm:min-h-0 px-3 py-1.5 sm:px-2.5 sm:py-1 rounded-xl text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-850 flex items-center gap-1.5 transition-colors cursor-pointer"
+                        title="Launch Zen Focus for this task"
                       >
-                        <Edit2 className="w-3.5 h-3.5" />
+                        <Play className="w-3 h-3 fill-current" />
+                        <span>Focus</span>
                       </button>
+                    )}
 
-                      <button
-                        type="button"
-                        onClick={() => onDeleteTask(item.id, todayDate)}
-                        className="p-1.5 rounded-lg text-stone-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors cursor-pointer"
-                        title="Delete task"
-                        aria-label="Delete task"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </>
-                  )}
-                </div>
+                    {!item.isHabit && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => onEditTask(item.id, todayDate)}
+                          className="min-h-[36px] min-w-[36px] sm:min-h-0 sm:min-w-0 px-2.5 sm:p-1.5 rounded-xl sm:rounded-lg text-xs text-stone-500 hover:text-stone-700 dark:text-stone-400 dark:hover:text-stone-200 bg-stone-50 sm:bg-transparent hover:bg-stone-100 dark:bg-stone-800/60 sm:dark:bg-transparent dark:hover:bg-stone-800 inline-flex items-center justify-center gap-1 transition-colors cursor-pointer"
+                          title="Edit task"
+                          aria-label="Edit task"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                          <span className="sm:hidden text-[11px] font-medium">Edit</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => onDeleteTask(item.id, todayDate)}
+                          className="min-h-[36px] min-w-[36px] sm:min-h-0 sm:min-w-0 px-2.5 sm:p-1.5 rounded-xl sm:rounded-lg text-xs text-stone-500 hover:text-rose-600 dark:text-stone-400 dark:hover:text-rose-400 bg-stone-50 sm:bg-transparent hover:bg-rose-50 dark:bg-stone-800/60 sm:dark:bg-transparent dark:hover:bg-rose-950/30 inline-flex items-center justify-center gap-1 transition-colors cursor-pointer"
+                          title="Delete task"
+                          aria-label="Delete task"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span className="sm:hidden text-[11px] font-medium">Delete</span>
+                        </button>
+                      </>
+                    )}
+                  </div>
+                )}
               </div>
             );
           })

@@ -19,6 +19,9 @@ import type {
   AdminSubjectDistributionPoint,
   AdminAnalyticsReport,
   SyllabusPlan,
+  MockTestRecord,
+  TopicRevisionSchedule,
+  StreakProtectionState,
 } from '../../src/types.ts';
 import { isMongoConnected } from './mongoService.ts';
 import { mergeDailyPriorities } from '../utils/dailyPriorities.ts';
@@ -68,6 +71,12 @@ interface DatabaseSchema {
   studentSuggestions?: PlatformSuggestionItem[];
   dismissedSmartSuggestionIds?: string[];
   syllabusPlans?: SyllabusPlan[];
+  mockTests?: MockTestRecord[];
+  revisionSchedules?: TopicRevisionSchedule[];
+  revisionSubjectsByUser?: Record<string, string[]>;
+  streakProtectionByUser?: Record<string, StreakProtectionState>;
+  dailyStudyTargetsByUser?: Record<string, Record<string, number>>;
+  studyModulesPersistedByUser?: Record<string, boolean>;
 }
 
 // In Vercel serverless functions, process.cwd() is read-only (/var/task).
@@ -820,6 +829,87 @@ export class DbService {
     this.persistData();
   }
 
+  // --- CLOUD-SYNCED STUDY MODULES (MOCK TESTS, SPACED REVISIONS, STREAK PROTECTION, STUDY TARGETS) ---
+  public getMockTests(userId: string): MockTestRecord[] {
+    this.reloadIfDiskExists();
+    return (this.data.mockTests || []).filter((m) => m.userId === userId);
+  }
+
+  public syncUserMockTests(userId: string, tests: MockTestRecord[]): void {
+    this.reloadIfDiskExists();
+    const others = (this.data.mockTests || []).filter((m) => m.userId !== userId);
+    const scoped = tests.map((t) => ({ ...t, userId }));
+    this.data.mockTests = [...scoped, ...others];
+    if (!this.data.studyModulesPersistedByUser) this.data.studyModulesPersistedByUser = {};
+    this.data.studyModulesPersistedByUser[userId] = true;
+    this.persistData();
+  }
+
+  public getRevisionSchedules(userId: string): TopicRevisionSchedule[] {
+    this.reloadIfDiskExists();
+    return (this.data.revisionSchedules || []).filter((r) => r.userId === userId);
+  }
+
+  public syncUserRevisionSchedules(userId: string, schedules: TopicRevisionSchedule[]): void {
+    this.reloadIfDiskExists();
+    const others = (this.data.revisionSchedules || []).filter((r) => r.userId !== userId);
+    const scoped = schedules.map((s) => ({ ...s, userId }));
+    this.data.revisionSchedules = [...scoped, ...others];
+    if (!this.data.studyModulesPersistedByUser) this.data.studyModulesPersistedByUser = {};
+    this.data.studyModulesPersistedByUser[userId] = true;
+    this.persistData();
+  }
+
+  public getUserRevisionSubjects(userId: string): string[] | undefined {
+    this.reloadIfDiskExists();
+    return this.data.revisionSubjectsByUser?.[userId];
+  }
+
+  public syncUserRevisionSubjects(userId: string, subjects: string[]): void {
+    this.reloadIfDiskExists();
+    if (!this.data.revisionSubjectsByUser) this.data.revisionSubjectsByUser = {};
+    this.data.revisionSubjectsByUser[userId] = subjects;
+    if (!this.data.studyModulesPersistedByUser) this.data.studyModulesPersistedByUser = {};
+    this.data.studyModulesPersistedByUser[userId] = true;
+    this.persistData();
+  }
+
+  public getUserStreakProtection(userId: string): StreakProtectionState | null {
+    this.reloadIfDiskExists();
+    return this.data.streakProtectionByUser?.[userId] || null;
+  }
+
+  public syncUserStreakProtection(userId: string, state: StreakProtectionState): void {
+    this.reloadIfDiskExists();
+    if (!this.data.streakProtectionByUser) this.data.streakProtectionByUser = {};
+    this.data.streakProtectionByUser[userId] = state;
+    if (!this.data.studyModulesPersistedByUser) this.data.studyModulesPersistedByUser = {};
+    this.data.studyModulesPersistedByUser[userId] = true;
+    this.persistData();
+  }
+
+  public getUserDailyStudyTargets(userId: string): Record<string, number> {
+    this.reloadIfDiskExists();
+    return this.data.dailyStudyTargetsByUser?.[userId] || {};
+  }
+
+  public syncUserDailyStudyTargets(userId: string, targets: Record<string, number>): void {
+    this.reloadIfDiskExists();
+    if (!this.data.dailyStudyTargetsByUser) this.data.dailyStudyTargetsByUser = {};
+    this.data.dailyStudyTargetsByUser[userId] = {
+      ...(this.data.dailyStudyTargetsByUser[userId] || {}),
+      ...targets,
+    };
+    if (!this.data.studyModulesPersistedByUser) this.data.studyModulesPersistedByUser = {};
+    this.data.studyModulesPersistedByUser[userId] = true;
+    this.persistData();
+  }
+
+  public hasUserPersistedStudyModules(userId: string): boolean {
+    this.reloadIfDiskExists();
+    return Boolean(this.data.studyModulesPersistedByUser?.[userId]);
+  }
+
   // --- FOCUS SESSIONS ---
   public getFocusSessions(userId?: string): FocusSession[] {
     this.reloadIfDiskExists();
@@ -1047,6 +1137,9 @@ export class DbService {
     deletedCategories: number;
     deletedDailyPriorities: number;
     deletedDailyNotes: number;
+    deletedSyllabusPlans: number;
+    deletedMockTests: number;
+    deletedRevisionSchedules: number;
   } {
     this.reloadIfDiskExists();
     const idSet = new Set(userIds.filter(Boolean));
@@ -1060,6 +1153,9 @@ export class DbService {
       deletedCategories: 0,
       deletedDailyPriorities: 0,
       deletedDailyNotes: 0,
+      deletedSyllabusPlans: 0,
+      deletedMockTests: 0,
+      deletedRevisionSchedules: 0,
     };
 
     if (this.data.users) {
@@ -1109,6 +1205,26 @@ export class DbService {
       result.deletedCategories = prev - this.data.categories.length;
     }
 
+    if (this.data.syllabusPlans) {
+      const prev = this.data.syllabusPlans.length;
+      this.data.syllabusPlans = this.data.syllabusPlans.filter(
+        (p) => !idSet.has(p.userId || '') && !idSet.has(p.ownerUserId || '')
+      );
+      result.deletedSyllabusPlans = prev - this.data.syllabusPlans.length;
+    }
+
+    if (this.data.mockTests) {
+      const prev = this.data.mockTests.length;
+      this.data.mockTests = this.data.mockTests.filter((m) => !idSet.has(m.userId));
+      result.deletedMockTests = prev - this.data.mockTests.length;
+    }
+
+    if (this.data.revisionSchedules) {
+      const prev = this.data.revisionSchedules.length;
+      this.data.revisionSchedules = this.data.revisionSchedules.filter((r) => !idSet.has(r.userId));
+      result.deletedRevisionSchedules = prev - this.data.revisionSchedules.length;
+    }
+
     if (this.data.dailyPrioritiesByUser) {
       for (const id of idSet) {
         if (this.data.dailyPrioritiesByUser[id]) {
@@ -1124,6 +1240,30 @@ export class DbService {
           delete this.data.dailyNotesByUser[id];
           result.deletedDailyNotes++;
         }
+      }
+    }
+
+    if (this.data.revisionSubjectsByUser) {
+      for (const id of idSet) {
+        delete this.data.revisionSubjectsByUser[id];
+      }
+    }
+
+    if (this.data.streakProtectionByUser) {
+      for (const id of idSet) {
+        delete this.data.streakProtectionByUser[id];
+      }
+    }
+
+    if (this.data.dailyStudyTargetsByUser) {
+      for (const id of idSet) {
+        delete this.data.dailyStudyTargetsByUser[id];
+      }
+    }
+
+    if (this.data.studyModulesPersistedByUser) {
+      for (const id of idSet) {
+        delete this.data.studyModulesPersistedByUser[id];
       }
     }
 

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, Plus, Trash2, Edit2, Check, RefreshCw, AlertCircle, Tag, Palette } from 'lucide-react';
 import { CategoryItem } from '../types';
 import { storageService } from '../services/storageService';
+import { ConfirmDialog } from './ConfirmDialog';
 
 interface CategoryManagerModalProps {
   isOpen: boolean;
@@ -37,6 +38,13 @@ export const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
   const [newIcon, setNewIcon] = useState('📌');
   const [newColorIndex, setNewColorIndex] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [pendingConfirm, setPendingConfirm] = useState<{
+    title: string;
+    description: string;
+    confirmLabel: string;
+    tone: 'danger' | 'warning';
+    action: () => void;
+  } | null>(null);
 
   useEffect(() => {
     if (isOpen) {
@@ -107,29 +115,35 @@ export const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
   };
 
   const handleDeleteCategory = (cat: CategoryItem) => {
-    if (cat.isDefault) {
-      const confirmSys = window.confirm(
-        `"${cat.name}" is a default category. Are you sure you want to remove it? You can restore defaults at any time.`
-      );
-      if (!confirmSys) return;
-    } else {
-      const confirmDelete = window.confirm(`Delete category "${cat.name}"?`);
-      if (!confirmDelete) return;
-    }
-
-    storageService.deleteCategory(cat.id);
-    const updated = storageService.getCategories();
-    setCategories(updated);
-    if (onCategoriesChanged) onCategoriesChanged(updated);
+    setPendingConfirm({
+      title: `Delete "${cat.name}"?`,
+      description: cat.isDefault
+        ? `"${cat.name}" is a default category. You can restore default categories at any time.`
+        : `Remove "${cat.name}" from your custom task categories.`,
+      confirmLabel: 'Delete Category',
+      tone: 'danger',
+      action: () => {
+        storageService.deleteCategory(cat.id);
+        const updated = storageService.getCategories();
+        setCategories(updated);
+        if (onCategoriesChanged) onCategoriesChanged(updated);
+      },
+    });
   };
 
   const handleResetDefaults = () => {
-    if (window.confirm('Reset categories back to default (Personal Learning)?')) {
-      const defaults = storageService.resetCategories();
-      setCategories(defaults);
-      if (onCategoriesChanged) onCategoriesChanged(defaults);
-      setError(null);
-    }
+    setPendingConfirm({
+      title: 'Reset categories to defaults?',
+      description: 'This resets your category list back to default categories (Personal Learning).',
+      confirmLabel: 'Reset Defaults',
+      tone: 'warning',
+      action: () => {
+        const defaults = storageService.resetCategories();
+        setCategories(defaults);
+        if (onCategoriesChanged) onCategoriesChanged(defaults);
+        setError(null);
+      },
+    });
   };
 
   return (
@@ -369,6 +383,19 @@ export const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
           </button>
         </div>
       </div>
+
+      <ConfirmDialog
+        isOpen={Boolean(pendingConfirm)}
+        title={pendingConfirm?.title || ''}
+        description={pendingConfirm?.description || ''}
+        confirmLabel={pendingConfirm?.confirmLabel || 'Confirm'}
+        tone={pendingConfirm?.tone || 'danger'}
+        onConfirm={() => {
+          pendingConfirm?.action();
+          setPendingConfirm(null);
+        }}
+        onCancel={() => setPendingConfirm(null)}
+      />
     </div>
   );
 };

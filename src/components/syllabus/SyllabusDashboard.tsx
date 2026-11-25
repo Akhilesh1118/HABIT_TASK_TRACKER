@@ -41,6 +41,7 @@ import {
   getTopicsRequiringRevision,
   getTodayPlannedTopics,
 } from '../../utils/syllabusUtils';
+import { calculateExamCountdownAndPace } from '../../utils/studyLoopAnalytics';
 import {
   PlanModal,
   SubjectModal,
@@ -51,11 +52,17 @@ import {
   ImportSyllabusModal,
 } from './SyllabusModals';
 import { SyllabusAnalyticsModal } from './SyllabusAnalyticsModal';
+import { ConfirmDialog } from '../ConfirmDialog';
 
 interface SyllabusDashboardProps {
   todayDate: string;
   onStartFocusForTopic: (topic: SyllabusTopic, subjectName: string) => void;
   onScheduleTopicAsTask: (taskData: any) => void;
+  onSwitchToScheduleView?: () => void;
+  refreshTrigger?: number;
+  onDataChanged?: () => void;
+  onOpenRevisionModal?: () => void;
+  onOpenMockTestModal?: () => void;
   theme?: 'light' | 'dark';
 }
 
@@ -63,6 +70,10 @@ export const SyllabusDashboard: React.FC<SyllabusDashboardProps> = ({
   todayDate,
   onStartFocusForTopic,
   onScheduleTopicAsTask,
+  refreshTrigger,
+  onDataChanged,
+  onOpenRevisionModal,
+  onOpenMockTestModal,
   theme = 'light',
 }) => {
   const [plans, setPlans] = useState<SyllabusPlan[]>(() => storageService.getSyllabusPlans());
@@ -70,6 +81,16 @@ export const SyllabusDashboard: React.FC<SyllabusDashboardProps> = ({
     const active = storageService.getActiveSyllabusPlan();
     return active ? active.id : '';
   });
+  const [syncRevisionNonce, setSyncRevisionNonce] = useState(0);
+  const [revisionToast, setRevisionToast] = useState<string | null>(null);
+  const [isEditingExamDate, setIsEditingExamDate] = useState(false);
+  const [inlineExamDate, setInlineExamDate] = useState('');
+  const [pendingConfirm, setPendingConfirm] = useState<{
+    title: string;
+    description: string;
+    confirmLabel: string;
+    onConfirm: () => void;
+  } | null>(null);
 
   // Search and filter states
   const [searchQuery, setSearchQuery] = useState('');
@@ -104,6 +125,29 @@ export const SyllabusDashboard: React.FC<SyllabusDashboardProps> = ({
     return plans.find((p) => p.id === activePlanId) || plans[0] || null;
   }, [plans, activePlanId]);
 
+  // Keep plans, revisions, and mock metrics live across module updates
+  React.useEffect(() => {
+    const handleLiveRefresh = () => {
+      setPlans(storageService.getSyllabusPlans());
+      setSyncRevisionNonce((n) => n + 1);
+    };
+    window.addEventListener('habits:syllabus_updated', handleLiveRefresh);
+    window.addEventListener('habits:revision_schedules_updated', handleLiveRefresh);
+    window.addEventListener('tracker:mock_tests_updated', handleLiveRefresh);
+    return () => {
+      window.removeEventListener('habits:syllabus_updated', handleLiveRefresh);
+      window.removeEventListener('habits:revision_schedules_updated', handleLiveRefresh);
+      window.removeEventListener('tracker:mock_tests_updated', handleLiveRefresh);
+    };
+  }, []);
+
+  React.useEffect(() => {
+    if (refreshTrigger !== undefined) {
+      setPlans(storageService.getSyllabusPlans());
+      setSyncRevisionNonce((n) => n + 1);
+    }
+  }, [refreshTrigger]);
+
   // Expand subjects by default if first load
   React.useEffect(() => {
     if (currentPlan && Object.keys(expandedSubjects).length === 0) {
@@ -132,9 +176,45 @@ export const SyllabusDashboard: React.FC<SyllabusDashboardProps> = ({
     return getTodayPlannedTopics(currentPlan, todayDate);
   }, [currentPlan, todayDate]);
 
+  const revisionSchedules = useMemo(() => {
+    void syncRevisionNonce;
+    return storageService.getRevisionSchedules();
+  }, [syncRevisionNonce]);
+
+  const revisionsDueTodayCount = useMemo(() => {
+    void syncRevisionNonce;
+    return storageService.getRevisionsDueTodayCount(todayDate);
+  }, [todayDate, syncRevisionNonce]);
+
+  const examPace = useMemo(() => {
+    void syncRevisionNonce;
+    const mockTests = storageService.getMockTests();
+    return calculateExamCountdownAndPace(currentPlan, todayDate, mockTests);
+  }, [currentPlan, todayDate, syncRevisionNonce]);
+
   const refreshPlans = () => {
     const updated = storageService.getSyllabusPlans();
     setPlans(updated);
+    setSyncRevisionNonce((n) => n + 1);
+    onDataChanged?.();
+  };
+
+  const showRevisionFeedback = (msg: string) => {
+    setRevisionToast(msg);
+    setTimeout(() => {
+      setRevisionToast((prev) => (prev === msg ? null : prev));
+    }, 4500);
+  };
+
+  const handleSaveInlineExamDate = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentPlan) return;
+    storageService.saveSyllabusPlan({
+      ...currentPlan,
+      examDate: inlineExamDate || undefined,
+    });
+    setIsEditingExamDate(false);
+    refreshPlans();
   };
 
   // Subject accordion toggle
@@ -161,15 +241,21 @@ export const SyllabusDashboard: React.FC<SyllabusDashboardProps> = ({
 
   const handleDeletePlan = (planId: string) => {
     if (plans.length <= 1) {
-      alert('You must have at least one syllabus plan.');
+      showRevisionFeedback('You must keep at least one syllabus plan.');
       return;
     }
-    if (confirm('Are you sure you want to delete this entire syllabus plan?')) {
-      storageService.deleteSyllabusPlan(planId);
-      refreshPlans();
-      const remaining = storageService.getSyllabusPlans();
-      if (remaining.length > 0) setActivePlanId(remaining[0].id);
-    }
+    const targetPlan = plans.find((p) => p.id === planId);
+    setPendingConfirm({
+      title: `Delete "${targetPlan?.title || 'syllabus plan'}"?`,
+      description: 'This permanently removes this syllabus plan along with all of its subjects, chapters, and topics.',
+      confirmLabel: 'Delete Plan',
+      onConfirm: () => {
+        storageService.deleteSyllabusPlan(planId);
+        refreshPlans();
+        const remaining = storageService.getSyllabusPlans();
+        if (remaining.length > 0) setActivePlanId(remaining[0].id);
+      },
+    });
   };
 
   // Subject actions
@@ -188,10 +274,15 @@ export const SyllabusDashboard: React.FC<SyllabusDashboardProps> = ({
 
   const handleDeleteSubject = (subId: string, subName: string) => {
     if (!currentPlan) return;
-    if (confirm(`Are you sure you want to delete "${subName}" and all its chapters?`)) {
-      storageService.deleteSubject(currentPlan.id, subId);
-      refreshPlans();
-    }
+    setPendingConfirm({
+      title: `Delete subject "${subName}"?`,
+      description: `All chapters and topics inside "${subName}" will be permanently removed from this plan.`,
+      confirmLabel: 'Delete Subject',
+      onConfirm: () => {
+        storageService.deleteSubject(currentPlan.id, subId);
+        refreshPlans();
+      },
+    });
   };
 
   const handleMoveSubject = (subId: string, direction: 'up' | 'down') => {
@@ -230,10 +321,15 @@ export const SyllabusDashboard: React.FC<SyllabusDashboardProps> = ({
 
   const handleDeleteChapter = (subId: string, chapId: string, chapName: string) => {
     if (!currentPlan) return;
-    if (confirm(`Delete chapter "${chapName}" and its topics?`)) {
-      storageService.deleteChapter(currentPlan.id, subId, chapId);
-      refreshPlans();
-    }
+    setPendingConfirm({
+      title: `Delete chapter "${chapName}"?`,
+      description: `All topics inside "${chapName}" will be removed from your syllabus plan.`,
+      confirmLabel: 'Delete Chapter',
+      onConfirm: () => {
+        storageService.deleteChapter(currentPlan.id, subId, chapId);
+        refreshPlans();
+      },
+    });
   };
 
   // Topic actions
@@ -249,16 +345,39 @@ export const SyllabusDashboard: React.FC<SyllabusDashboardProps> = ({
 
   const handleDeleteTopic = (subId: string, chapId: string, topId: string, topName: string) => {
     if (!currentPlan) return;
-    if (confirm(`Delete topic "${topName}"?`)) {
-      storageService.deleteTopic(currentPlan.id, subId, chapId, topId);
-      refreshPlans();
-    }
+    setPendingConfirm({
+      title: `Delete topic "${topName}"?`,
+      description: `Remove "${topName}" from this chapter.`,
+      confirmLabel: 'Delete Topic',
+      onConfirm: () => {
+        storageService.deleteTopic(currentPlan.id, subId, chapId, topId);
+        refreshPlans();
+      },
+    });
   };
 
   const handleUpdateTopicStatus = (subId: string, chapId: string, topId: string, newStatus: TopicStatus) => {
     if (!currentPlan) return;
-    storageService.updateTopic(currentPlan.id, subId, chapId, topId, { status: newStatus });
+    const prevTopic = currentPlan.subjects
+      ?.find((s) => s.id === subId)
+      ?.chapters?.find((c) => c.id === chapId)
+      ?.topics?.find((t) => t.id === topId);
+    const updated = storageService.updateTopic(currentPlan.id, subId, chapId, topId, { status: newStatus });
     refreshPlans();
+    if (newStatus === 'completed' && prevTopic?.status !== 'completed' && updated) {
+      showRevisionFeedback(
+        `Completed "${updated.name}" — Spaced Revision schedule queued (Next: ${updated.nextRevisionDate || 'Day +1'}).`
+      );
+    }
+  };
+
+  const handleQueueSpacedRevision = (subjectName: string, topic: SyllabusTopic) => {
+    if (!currentPlan) return;
+    const schedule = storageService.ensureRevisionScheduleForSyllabusTopic(currentPlan.id, subjectName, topic);
+    refreshPlans();
+    showRevisionFeedback(
+      `"${topic.name}" added to Spaced Revisions (Next review: ${schedule.nextRevisionDate || 'Scheduled'}).`
+    );
   };
 
   const handleToggleRevision = (topId: string, revNum: 1 | 2 | 3) => {
@@ -347,14 +466,14 @@ export const SyllabusDashboard: React.FC<SyllabusDashboardProps> = ({
           </div>
 
           {/* Action CTAs */}
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
             {/* Plan Switcher */}
             {plans.length > 0 && (
-              <div className="relative">
+              <div className="relative w-full sm:w-auto">
                 <select
                   value={activePlanId}
                   onChange={(e) => setActivePlanId(e.target.value)}
-                  className="px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-850 text-xs font-bold text-stone-800 dark:text-stone-200 focus:ring-2 focus:ring-emerald-500 focus:outline-hidden cursor-pointer"
+                  className="w-full sm:w-auto max-w-full min-h-[40px] px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-850 text-xs font-bold text-stone-800 dark:text-stone-200 focus:ring-2 focus:ring-emerald-500 focus:outline-hidden cursor-pointer"
                 >
                   {plans.map((p) => (
                     <option key={p.id} value={p.id}>
@@ -368,7 +487,7 @@ export const SyllabusDashboard: React.FC<SyllabusDashboardProps> = ({
             {/* Template Selector Button */}
             <button
               onClick={() => setIsTemplateModalOpen(true)}
-              className="flex items-center space-x-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800 hover:bg-purple-100 dark:hover:bg-purple-900/60 transition-all cursor-pointer shadow-2xs"
+              className="flex items-center space-x-1.5 px-3 py-2 min-h-[38px] rounded-xl text-xs font-bold bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800 hover:bg-purple-100 dark:hover:bg-purple-900/60 transition-all cursor-pointer shadow-2xs whitespace-nowrap"
               title="Choose from curated syllabus templates"
             >
               <Sparkles className="w-3.5 h-3.5" />
@@ -378,7 +497,7 @@ export const SyllabusDashboard: React.FC<SyllabusDashboardProps> = ({
             {/* Import Button */}
             <button
               onClick={() => setIsImportModalOpen(true)}
-              className="flex items-center space-x-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-750 text-stone-800 dark:text-stone-200 border border-stone-200/80 dark:border-stone-700 transition-all cursor-pointer shadow-2xs"
+              className="flex items-center space-x-1.5 px-3 py-2 min-h-[38px] rounded-xl text-xs font-bold bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-750 text-stone-800 dark:text-stone-200 border border-stone-200/80 dark:border-stone-700 transition-all cursor-pointer shadow-2xs whitespace-nowrap"
               title="Import syllabus from JSON or text outline"
             >
               <Upload className="w-3.5 h-3.5 text-stone-600 dark:text-stone-300" />
@@ -389,7 +508,7 @@ export const SyllabusDashboard: React.FC<SyllabusDashboardProps> = ({
             {currentPlan && (
               <button
                 onClick={() => setIsAnalyticsOpen(true)}
-                className="flex items-center space-x-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-750 text-stone-800 dark:text-stone-200 border border-stone-200/80 dark:border-stone-700 transition-all cursor-pointer shadow-2xs"
+                className="flex items-center space-x-1.5 px-3 py-2 min-h-[38px] rounded-xl text-xs font-bold bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-750 text-stone-800 dark:text-stone-200 border border-stone-200/80 dark:border-stone-700 transition-all cursor-pointer shadow-2xs whitespace-nowrap"
               >
                 <BarChart3 className="w-3.5 h-3.5 text-emerald-500" />
                 <span>Analytics</span>
@@ -403,7 +522,7 @@ export const SyllabusDashboard: React.FC<SyllabusDashboardProps> = ({
                   setEditingSubject(null);
                   setIsSubjectModalOpen(true);
                 }}
-                className="flex items-center space-x-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm shadow-emerald-950/20 active:scale-95 transition-all cursor-pointer"
+                className="flex items-center space-x-1.5 px-3.5 py-2 min-h-[38px] rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm shadow-emerald-950/20 active:scale-95 transition-all cursor-pointer whitespace-nowrap"
               >
                 <Plus className="w-4 h-4" />
                 <span>Add Subject</span>
@@ -418,7 +537,7 @@ export const SyllabusDashboard: React.FC<SyllabusDashboardProps> = ({
                   setIsPlanModalOpen(true);
                 }}
                 title="Edit Plan Settings"
-                className="p-2 rounded-xl bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-750 text-stone-500 hover:text-stone-800 dark:hover:text-stone-200 transition-colors cursor-pointer"
+                className="min-w-[38px] min-h-[38px] p-2 flex items-center justify-center rounded-xl bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-750 text-stone-500 hover:text-stone-800 dark:hover:text-stone-200 transition-colors cursor-pointer"
               >
                 <Edit2 className="w-4 h-4" />
               </button>
@@ -430,7 +549,7 @@ export const SyllabusDashboard: React.FC<SyllabusDashboardProps> = ({
                 setIsPlanModalOpen(true);
               }}
               title="Create New Syllabus Plan"
-              className="flex items-center space-x-1 px-3 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-750 text-emerald-600 dark:text-emerald-400 font-bold text-xs transition-colors cursor-pointer"
+              className="flex items-center space-x-1 px-3 py-2 min-h-[38px] rounded-xl bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-750 text-emerald-600 dark:text-emerald-400 font-bold text-xs transition-colors cursor-pointer whitespace-nowrap"
             >
               <Plus className="w-4 h-4" />
               <span>New Plan</span>
@@ -502,6 +621,199 @@ export const SyllabusDashboard: React.FC<SyllabusDashboardProps> = ({
       </div>
 
       {/* ========================================================
+          2B. EXAM COUNTDOWN, DAILY PACE & CONNECTED READINESS STRIP
+         ======================================================== */}
+      {currentPlan && (
+        <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-stone-900 border border-stone-200/90 dark:border-stone-800 shadow-xs space-y-3">
+          {revisionToast && (
+            <div
+              role="status"
+              className="flex items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs font-semibold text-emerald-800 dark:text-emerald-200"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                <span className="truncate">{revisionToast}</span>
+              </div>
+              {onOpenRevisionModal && (
+                <button
+                  type="button"
+                  onClick={onOpenRevisionModal}
+                  className="text-emerald-700 dark:text-emerald-300 font-bold hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  View Queue
+                </button>
+              )}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-center divide-y lg:divide-y-0 divide-stone-100 dark:divide-stone-800">
+            {/* Exam Countdown */}
+            <div className="flex items-start justify-between gap-3 lg:border-r lg:border-stone-100 lg:dark:border-stone-800 lg:pr-4">
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-stone-500 dark:text-stone-400">
+                  <Calendar className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  <span>Exam Countdown</span>
+                </div>
+
+                {isEditingExamDate ? (
+                  <form onSubmit={handleSaveInlineExamDate} className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                    <input
+                      type="date"
+                      value={inlineExamDate}
+                      onChange={(e) => setInlineExamDate(e.target.value)}
+                      className="px-2.5 py-1.5 rounded-lg border border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-850 text-xs font-mono text-stone-900 dark:text-stone-100"
+                    />
+                    <button
+                      type="submit"
+                      className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
+                    >
+                      Save
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIsEditingExamDate(false)}
+                      className="px-2 py-1 rounded-lg text-xs text-stone-500 hover:text-stone-800 dark:hover:text-stone-200 cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                  </form>
+                ) : examPace.hasExamDate ? (
+                  <div className="mt-1">
+                    <div className="flex items-baseline gap-2">
+                      <span className="text-2xl font-black font-mono tabular-nums text-stone-900 dark:text-stone-100">
+                        {examPace.isExamToday
+                          ? 'Today'
+                          : examPace.isExamPast
+                          ? `${Math.abs(examPace.daysRemaining || 0)}d ago`
+                          : `${examPace.daysRemaining}d left`}
+                      </span>
+                      <span className="text-xs font-mono tabular-nums text-stone-500 dark:text-stone-400">
+                        {examPace.examDate}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setInlineExamDate(currentPlan.examDate || '');
+                        setIsEditingExamDate(true);
+                      }}
+                      className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline mt-0.5 cursor-pointer"
+                    >
+                      Change exam date
+                    </button>
+                  </div>
+                ) : (
+                  <div className="mt-1">
+                    <p className="text-xs text-stone-600 dark:text-stone-300">
+                      Set your target exam date to track daily pace
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setInlineExamDate('');
+                        setIsEditingExamDate(true);
+                      }}
+                      className="mt-1.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
+                    >
+                      <Calendar className="w-3 h-3" />
+                      <span>Set Exam Date</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Required Pace & Readiness */}
+            <div className="pt-3.5 lg:pt-0 lg:border-r lg:border-stone-100 lg:dark:border-stone-800 lg:pr-4 space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-stone-500 dark:text-stone-400">
+                  Pace &amp; Readiness
+                </span>
+                <span
+                  className={`inline-flex items-center gap-1 text-xs font-bold ${
+                    examPace.readinessStatus === 'completed' || examPace.readinessStatus === 'on_track'
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : examPace.readinessStatus === 'needs_push'
+                      ? 'text-amber-600 dark:text-amber-400'
+                      : examPace.readinessStatus === 'behind_pace'
+                      ? 'text-rose-600 dark:text-rose-400'
+                      : 'text-stone-500 dark:text-stone-400'
+                  }`}
+                >
+                  {examPace.readinessStatus === 'completed' || examPace.readinessStatus === 'on_track' ? (
+                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                  ) : examPace.readinessStatus === 'behind_pace' || examPace.readinessStatus === 'needs_push' ? (
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  ) : (
+                    <Clock className="w-3.5 h-3.5 shrink-0" />
+                  )}
+                  <span>{examPace.readinessLabel}</span>
+                </span>
+              </div>
+
+              {examPace.hasExamDate && examPace.pendingTopics > 0 && !examPace.isExamPast ? (
+                <div className="flex items-baseline gap-2 font-mono tabular-nums text-xs text-stone-700 dark:text-stone-200">
+                  <span className="text-base font-black text-stone-900 dark:text-stone-100">
+                    {examPace.requiredTopicsPerDay} topics/day
+                  </span>
+                  <span className="text-stone-500 dark:text-stone-400">
+                    required · recent {examPace.recentTopicsPerDay}/day
+                  </span>
+                </div>
+              ) : null}
+
+              <p className="text-[11px] text-stone-500 dark:text-stone-400 leading-snug">
+                {examPace.readinessSummary}
+              </p>
+            </div>
+
+            {/* Connected Mock Tests & Spaced Revision Loop */}
+            <div className="pt-3.5 lg:pt-0 flex items-center justify-between gap-3">
+              <div className="space-y-1.5 min-w-0">
+                <div className="flex items-center gap-2 text-xs">
+                  <Award className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                  <span className="text-stone-500 dark:text-stone-400">Mock Avg:</span>
+                  <span className="font-mono font-bold tabular-nums text-stone-900 dark:text-stone-100">
+                    {examPace.avgMockScorePercent !== null
+                      ? `${examPace.avgMockScorePercent}% (${examPace.mockTestCount})`
+                      : 'No mocks yet'}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 text-xs">
+                  <RotateCcw className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400 shrink-0" />
+                  <span className="text-stone-500 dark:text-stone-400">Revisions Due:</span>
+                  <span className="font-mono font-bold tabular-nums text-stone-900 dark:text-stone-100">
+                    {revisionsDueTodayCount} today
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-1.5 shrink-0">
+                {onOpenMockTestModal && (
+                  <button
+                    type="button"
+                    onClick={onOpenMockTestModal}
+                    className="px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300 text-[11px] font-bold transition-colors whitespace-nowrap cursor-pointer"
+                  >
+                    Mock Tracker
+                  </button>
+                )}
+                {onOpenRevisionModal && (
+                  <button
+                    type="button"
+                    onClick={onOpenRevisionModal}
+                    className="px-2.5 py-1 rounded-lg bg-purple-50 dark:bg-purple-950/40 hover:bg-purple-100 dark:hover:bg-purple-900/50 text-purple-700 dark:text-purple-300 text-[11px] font-bold transition-colors whitespace-nowrap cursor-pointer"
+                  >
+                    Spaced Revisions
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================
           3. PROGRESS OVERVIEW & REVISION BANNER
          ======================================================== */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
@@ -511,7 +823,7 @@ export const SyllabusDashboard: React.FC<SyllabusDashboardProps> = ({
             <h3 className="text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400 flex items-center space-x-1.5">
               <span>Overall Syllabus Progress</span>
             </h3>
-            <span className="font-mono text-xs font-bold text-emerald-600 dark:text-emerald-400">
+            <span className="font-mono text-xs font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
               {stats.completedTopics} of {stats.totalTopics} topics completed ({stats.completionPercentage}%)
             </span>
           </div>
@@ -524,13 +836,13 @@ export const SyllabusDashboard: React.FC<SyllabusDashboardProps> = ({
             />
           </div>
 
-          {/* Subject Pills */}
+          {/* Subject Progress Grid */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mt-4 pt-4 border-t border-stone-100 dark:border-stone-800">
             {stats.subjectStats.map((s) => (
               <div key={s.subjectId} className="p-2.5 rounded-xl bg-stone-50 dark:bg-stone-850 border border-stone-200/60 dark:border-stone-800">
                 <div className="flex items-center justify-between text-[11px] font-semibold mb-1 truncate">
                   <span className="truncate">{s.icon} {s.subjectName}</span>
-                  <span className="font-mono font-bold shrink-0">{s.percentage}%</span>
+                  <span className="font-mono font-bold tabular-nums shrink-0">{s.percentage}%</span>
                 </div>
                 <div className="w-full h-1.5 rounded-full bg-stone-200 dark:bg-stone-800 overflow-hidden">
                   <div
@@ -551,29 +863,29 @@ export const SyllabusDashboard: React.FC<SyllabusDashboardProps> = ({
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>Revision Tracker</span>
               </h3>
-              <span className="font-mono text-xs font-bold text-purple-600 dark:text-purple-300">
-                {stats.totalRevisionsCompleted} total
+              <span className="font-mono text-xs font-bold text-purple-600 dark:text-purple-300 tabular-nums">
+                {stats.totalRevisionsCompleted} synced
               </span>
             </div>
 
             <div className="grid grid-cols-3 gap-2 mt-3 text-center">
               <div className="p-2.5 rounded-xl bg-purple-500/10 border border-purple-500/20">
                 <span className="text-[10px] font-bold text-purple-700 dark:text-purple-300">R1</span>
-                <div className="text-base font-black font-mono text-purple-900 dark:text-purple-200">
+                <div className="text-base font-black font-mono tabular-nums text-purple-900 dark:text-purple-200">
                   {stats.r1CompletedCount}
                 </div>
                 <span className="text-[9px] text-purple-600 dark:text-purple-400">1st Rev</span>
               </div>
               <div className="p-2.5 rounded-xl bg-purple-500/10 border border-purple-500/20">
                 <span className="text-[10px] font-bold text-purple-700 dark:text-purple-300">R2</span>
-                <div className="text-base font-black font-mono text-purple-900 dark:text-purple-200">
+                <div className="text-base font-black font-mono tabular-nums text-purple-900 dark:text-purple-200">
                   {stats.r2CompletedCount}
                 </div>
                 <span className="text-[9px] text-purple-600 dark:text-purple-400">2nd Rev</span>
               </div>
               <div className="p-2.5 rounded-xl bg-purple-500/10 border border-purple-500/20">
                 <span className="text-[10px] font-bold text-purple-700 dark:text-purple-300">R3</span>
-                <div className="text-base font-black font-mono text-purple-900 dark:text-purple-200">
+                <div className="text-base font-black font-mono tabular-nums text-purple-900 dark:text-purple-200">
                   {stats.r3CompletedCount}
                 </div>
                 <span className="text-[9px] text-purple-600 dark:text-purple-400">Mastery</span>
@@ -583,7 +895,7 @@ export const SyllabusDashboard: React.FC<SyllabusDashboardProps> = ({
 
           <div className="pt-3 mt-3 border-t border-stone-100 dark:border-stone-800 text-xs text-stone-500 dark:text-stone-400 flex items-center justify-between">
             <span>Focus Study Logged:</span>
-            <span className="font-mono font-bold text-sky-600 dark:text-sky-400">
+            <span className="font-mono font-bold tabular-nums text-sky-600 dark:text-sky-400">
               {Math.floor(stats.totalStudyMinutes / 60)}h {stats.totalStudyMinutes % 60}m
             </span>
           </div>
@@ -833,11 +1145,11 @@ export const SyllabusDashboard: React.FC<SyllabusDashboardProps> = ({
                       {subject.icon || '📚'}
                     </span>
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center space-x-2">
-                        <h3 className="font-extrabold text-base text-stone-900 dark:text-stone-100 truncate">
+                      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                        <h3 className="font-extrabold text-base text-stone-900 dark:text-stone-100 break-words sm:truncate">
                           {subject.name}
                         </h3>
-                        <span className="font-mono text-xs font-bold text-stone-500 bg-stone-100 dark:bg-stone-800 px-2 py-0.5 rounded-full shrink-0">
+                        <span className="font-mono text-xs font-bold text-stone-500 bg-stone-100 dark:bg-stone-800 px-2 py-0.5 rounded-full shrink-0 tabular-nums">
                           {completedSubTopics}/{totalSubTopics} ({subPercentage}%)
                         </span>
                       </div>
@@ -850,64 +1162,66 @@ export const SyllabusDashboard: React.FC<SyllabusDashboardProps> = ({
                   </div>
 
                   {/* Subject Controls & Progress */}
-                  <div className="flex items-center justify-between sm:justify-end space-x-2 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-stone-100 dark:border-stone-800">
+                  <div className="flex flex-wrap items-center justify-between sm:justify-end gap-1.5 sm:gap-2 shrink-0 pt-2.5 sm:pt-0 border-t sm:border-t-0 border-stone-100 dark:border-stone-800">
                     <button
                       onClick={() => {
                         setEditingChapter({ chapter: null, subjectId: subject.id, subjectName: subject.name });
                         setIsChapterModalOpen(true);
                       }}
-                      className="flex items-center space-x-1 px-3 py-1.5 rounded-xl text-xs font-bold bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-750 text-stone-800 dark:text-stone-200 transition-colors cursor-pointer"
+                      className="flex items-center space-x-1 px-3 py-1.5 min-h-[36px] sm:min-h-0 rounded-xl text-xs font-bold bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-750 text-stone-800 dark:text-stone-200 transition-colors cursor-pointer"
                     >
                       <Plus className="w-3.5 h-3.5" />
                       <span>Add Chapter</span>
                     </button>
 
-                    {/* Move Up/Down Reorder */}
-                    <button
-                      onClick={() => handleMoveSubject(subject.id, 'up')}
-                      disabled={subIndex === 0}
-                      title="Move Subject Up"
-                      className="p-1.5 rounded-lg border border-stone-200 dark:border-stone-750 hover:bg-stone-100 dark:hover:bg-stone-800 disabled:opacity-30 disabled:cursor-not-allowed text-stone-500"
-                    >
-                      <ArrowUp className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      onClick={() => handleMoveSubject(subject.id, 'down')}
-                      disabled={subIndex === filteredSubjects.length - 1}
-                      title="Move Subject Down"
-                      className="p-1.5 rounded-lg border border-stone-200 dark:border-stone-750 hover:bg-stone-100 dark:hover:bg-stone-800 disabled:opacity-30 disabled:cursor-not-allowed text-stone-500"
-                    >
-                      <ArrowDown className="w-3.5 h-3.5" />
-                    </button>
+                    <div className="flex items-center gap-1">
+                      {/* Move Up/Down Reorder */}
+                      <button
+                        onClick={() => handleMoveSubject(subject.id, 'up')}
+                        disabled={subIndex === 0}
+                        title="Move Subject Up"
+                        className="min-w-[34px] min-h-[34px] sm:min-w-0 sm:min-h-0 p-1.5 flex items-center justify-center rounded-lg border border-stone-200 dark:border-stone-750 hover:bg-stone-100 dark:hover:bg-stone-800 disabled:opacity-30 disabled:cursor-not-allowed text-stone-500"
+                      >
+                        <ArrowUp className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        onClick={() => handleMoveSubject(subject.id, 'down')}
+                        disabled={subIndex === filteredSubjects.length - 1}
+                        title="Move Subject Down"
+                        className="min-w-[34px] min-h-[34px] sm:min-w-0 sm:min-h-0 p-1.5 flex items-center justify-center rounded-lg border border-stone-200 dark:border-stone-750 hover:bg-stone-100 dark:hover:bg-stone-800 disabled:opacity-30 disabled:cursor-not-allowed text-stone-500"
+                      >
+                        <ArrowDown className="w-3.5 h-3.5" />
+                      </button>
 
-                    {/* Edit Subject */}
-                    <button
-                      onClick={() => {
-                        setEditingSubject(subject);
-                        setIsSubjectModalOpen(true);
-                      }}
-                      title="Edit Subject"
-                      className="p-1.5 rounded-lg border border-stone-200 dark:border-stone-750 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-500 hover:text-stone-800 dark:hover:text-stone-200"
-                    >
-                      <Edit2 className="w-3.5 h-3.5" />
-                    </button>
+                      {/* Edit Subject */}
+                      <button
+                        onClick={() => {
+                          setEditingSubject(subject);
+                          setIsSubjectModalOpen(true);
+                        }}
+                        title="Edit Subject"
+                        className="min-w-[34px] min-h-[34px] sm:min-w-0 sm:min-h-0 p-1.5 flex items-center justify-center rounded-lg border border-stone-200 dark:border-stone-750 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-500 hover:text-stone-800 dark:hover:text-stone-200"
+                      >
+                        <Edit2 className="w-3.5 h-3.5" />
+                      </button>
 
-                    {/* Delete Subject */}
-                    <button
-                      onClick={() => handleDeleteSubject(subject.id, subject.name)}
-                      title="Delete Subject"
-                      className="p-1.5 rounded-lg border border-stone-200 dark:border-stone-750 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-stone-400 hover:text-rose-600"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                      {/* Delete Subject */}
+                      <button
+                        onClick={() => handleDeleteSubject(subject.id, subject.name)}
+                        title="Delete Subject"
+                        className="min-w-[34px] min-h-[34px] sm:min-w-0 sm:min-h-0 p-1.5 flex items-center justify-center rounded-lg border border-stone-200 dark:border-stone-750 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-stone-400 hover:text-rose-600"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
 
-                    {/* Accordion expand arrow */}
-                    <button
-                      onClick={() => toggleSubject(subject.id)}
-                      className="p-1.5 rounded-lg hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-400 transition-transform"
-                    >
-                      {isSubExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
-                    </button>
+                      {/* Accordion expand arrow */}
+                      <button
+                        onClick={() => toggleSubject(subject.id)}
+                        className="min-w-[34px] min-h-[34px] sm:min-w-0 sm:min-h-0 p-1.5 flex items-center justify-center rounded-lg hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-400 transition-transform"
+                      >
+                        {isSubExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+                      </button>
+                    </div>
                   </div>
                 </div>
 
@@ -1001,6 +1315,12 @@ export const SyllabusDashboard: React.FC<SyllabusDashboardProps> = ({
                                   chapter.topics.map((topic) => {
                                     const hasNotes = Boolean(topic.notes && topic.notes.trim());
                                     const isNotesOpen = expandedNotes[topic.id];
+                                    const linkedRevision = revisionSchedules.find(
+                                      (s) =>
+                                        (s.syllabusTopicId && s.syllabusTopicId === topic.id) ||
+                                        (s.subject.trim().toLowerCase() === subject.name.trim().toLowerCase() &&
+                                          s.topic.trim().toLowerCase() === topic.name.trim().toLowerCase())
+                                    );
 
                                     return (
                                       <div
@@ -1014,7 +1334,7 @@ export const SyllabusDashboard: React.FC<SyllabusDashboardProps> = ({
                                         }`}
                                       >
                                         <div className="flex flex-col md:flex-row md:items-center justify-between p-3 gap-2.5">
-                                          {/* Left: Quick Status + Topic Name + Badges */}
+                                          {/* Left: Quick Status + Topic Name + Metadata */}
                                           <div className="flex items-start sm:items-center space-x-2.5 flex-1 min-w-0">
                                             {/* Status Dropdown / Quick Toggle */}
                                             <div className="shrink-0 pt-0.5 sm:pt-0">
@@ -1058,36 +1378,36 @@ export const SyllabusDashboard: React.FC<SyllabusDashboardProps> = ({
                                                   {topic.name}
                                                 </span>
 
-                                                {/* Difficulty Badge */}
+                                                {/* Clean inline metadata */}
                                                 <span
-                                                  className={`text-[10px] px-1.5 py-0.2 rounded font-medium ${
+                                                  className={`text-[10px] font-semibold capitalize ${
                                                     topic.difficulty === 'easy'
-                                                      ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300'
+                                                      ? 'text-emerald-700 dark:text-emerald-400'
                                                       : topic.difficulty === 'hard'
-                                                      ? 'bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300 font-bold'
-                                                      : 'bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300'
+                                                      ? 'text-rose-700 dark:text-rose-400'
+                                                      : 'text-amber-700 dark:text-amber-400'
                                                   }`}
                                                 >
-                                                  {topic.difficulty}
+                                                  · {topic.difficulty}
                                                 </span>
 
-                                                {/* Target Date Pill */}
                                                 {topic.targetDate && (
-                                                  <span
-                                                    className={`text-[10px] font-mono px-1.5 py-0.2 rounded ${
-                                                      topic.targetDate === todayDate
-                                                        ? 'bg-emerald-500 text-white font-bold'
-                                                        : 'bg-stone-100 dark:bg-stone-800 text-stone-500'
-                                                    }`}
-                                                  >
-                                                    📅 {topic.targetDate === todayDate ? 'Today' : topic.targetDate}
+                                                  <span className="text-[10px] font-mono tabular-nums text-stone-500 dark:text-stone-400">
+                                                    · Target {topic.targetDate === todayDate ? 'Today' : topic.targetDate}
                                                   </span>
                                                 )}
 
-                                                {/* Study Time Badge */}
                                                 {topic.studyTimeMinutes > 0 && (
-                                                  <span className="text-[10px] font-mono text-sky-600 dark:text-sky-400 bg-sky-50 dark:bg-sky-950/40 px-1.5 py-0.2 rounded border border-sky-200/50 dark:border-sky-800/40">
-                                                    ⏱️ {topic.studyTimeMinutes}m
+                                                  <span className="text-[10px] font-mono tabular-nums text-sky-600 dark:text-sky-400">
+                                                    · {topic.studyTimeMinutes}m logged
+                                                  </span>
+                                                )}
+
+                                                {linkedRevision && (
+                                                  <span className="text-[10px] font-mono tabular-nums text-purple-600 dark:text-purple-400 font-semibold">
+                                                    · {linkedRevision.nextRevisionDate
+                                                      ? `Next rev ${linkedRevision.nextRevisionDate === todayDate ? 'Today' : linkedRevision.nextRevisionDate}`
+                                                      : 'All revisions done'}
                                                   </span>
                                                 )}
                                               </div>
@@ -1095,7 +1415,7 @@ export const SyllabusDashboard: React.FC<SyllabusDashboardProps> = ({
                                               {/* Subtopic checkpoints count */}
                                               {topic.subtopics && topic.subtopics.length > 0 && (
                                                 <div className="text-[11px] text-stone-500 dark:text-stone-400 mt-0.5">
-                                                  {topic.subtopics.slice(0, 3).join(' • ')}
+                                                  {topic.subtopics.slice(0, 3).join(' · ')}
                                                   {topic.subtopics.length > 3 && ` +${topic.subtopics.length - 3} more`}
                                                 </div>
                                               )}
@@ -1104,8 +1424,8 @@ export const SyllabusDashboard: React.FC<SyllabusDashboardProps> = ({
 
                                           {/* Right: Revision Tracker Buttons + Actions */}
                                           <div className="flex flex-wrap items-center justify-between md:justify-end gap-2 shrink-0 pt-2 md:pt-0 border-t md:border-t-0 border-stone-100 dark:border-stone-800">
-                                            {/* Revision Pills (Phase 4) */}
-                                            <div className="flex items-center space-x-1 font-mono text-[10px]">
+                                            {/* Revision Sync Buttons (R1/R2/R3 <-> Spaced Revision) */}
+                                            <div className="flex flex-wrap items-center gap-1 font-mono text-[10px]">
                                               {(['1', '2', '3'] as const).map((rNum) => {
                                                 const revKey = `revision${rNum}` as 'revision1' | 'revision2' | 'revision3';
                                                 const rev = topic[revKey];
@@ -1116,83 +1436,96 @@ export const SyllabusDashboard: React.FC<SyllabusDashboardProps> = ({
                                                     key={rNum}
                                                     type="button"
                                                     onClick={() => handleToggleRevision(topic.id, parseInt(rNum, 10) as 1 | 2 | 3)}
-                                                    className={`px-2 py-1 rounded-md font-bold transition-all cursor-pointer ${
+                                                    className={`px-2 py-1 min-h-[32px] min-w-[34px] sm:min-h-0 sm:min-w-0 rounded-md font-bold transition-all cursor-pointer ${
                                                       isDone
                                                         ? 'bg-purple-600 text-white shadow-2xs'
                                                         : 'bg-stone-100 dark:bg-stone-800 hover:bg-purple-100 dark:hover:bg-purple-950/40 text-stone-500 hover:text-purple-700'
                                                     }`}
-                                                    title={`Revision ${rNum}: ${isDone ? `Done (${rev?.date || 'Yes'})` : 'Click to mark complete'}`}
+                                                    title={`Revision ${rNum} (synced with Spaced Revision): ${isDone ? `Done (${rev?.date || 'Yes'})` : 'Click to mark complete'}`}
                                                   >
                                                     {isDone ? `✓ R${rNum}` : `R${rNum}`}
                                                   </button>
                                                 );
                                               })}
+
+                                              {!linkedRevision && (topic.status === 'completed' || topic.status === 'needs_revision') && (
+                                                <button
+                                                  type="button"
+                                                  onClick={() => handleQueueSpacedRevision(subject.name, topic)}
+                                                  className="px-2 py-1 min-h-[32px] sm:min-h-0 rounded-md bg-purple-50 dark:bg-purple-950/40 hover:bg-purple-100 dark:hover:bg-purple-900/50 text-purple-700 dark:text-purple-300 font-sans font-bold text-[10px] transition-colors whitespace-nowrap cursor-pointer"
+                                                  title="Add to Spaced Revision Queue (Day 1, 3, 7, 14, 30)"
+                                                >
+                                                  + Queue Rev
+                                                </button>
+                                              )}
                                             </div>
 
-                                            {/* Study in Focus Mode CTA */}
-                                            <button
-                                              onClick={() => onStartFocusForTopic(topic, subject.name)}
-                                              className="p-1.5 px-2.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs font-bold transition-all flex items-center space-x-1 cursor-pointer active:scale-95"
-                                              title="Launch Focus Mode for this topic"
-                                            >
-                                              <Play className="w-3 h-3 fill-current" />
-                                              <span>Focus</span>
-                                            </button>
-
-                                            {/* Schedule as Daily Task */}
-                                            <button
-                                              onClick={() =>
-                                                setScheduleTopicTarget({
-                                                  topic,
-                                                  subjectName: subject.name,
-                                                })
-                                              }
-                                              className="p-1.5 px-2 rounded-lg bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-750 text-stone-700 dark:text-stone-300 text-xs font-semibold transition-colors cursor-pointer"
-                                              title="Add to Daily Task Schedule"
-                                            >
-                                              <ListTodo className="w-3.5 h-3.5" />
-                                            </button>
-
-                                            {/* Notes Drawer Toggle */}
-                                            {hasNotes && (
+                                            <div className="flex items-center gap-1">
+                                              {/* Study in Focus Mode CTA */}
                                               <button
-                                                onClick={() => toggleNotes(topic.id)}
-                                                className={`p-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                                                  isNotesOpen
-                                                    ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300'
-                                                    : 'text-stone-400 hover:text-stone-700 dark:hover:text-stone-200'
-                                                }`}
-                                                title="View topic notes"
+                                                onClick={() => onStartFocusForTopic(topic, subject.name)}
+                                                className="min-h-[34px] sm:min-h-0 p-1.5 px-2.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs font-bold transition-all flex items-center space-x-1 cursor-pointer active:scale-95"
+                                                title="Launch Focus Mode for this topic"
                                               >
-                                                <FileText className="w-3.5 h-3.5" />
+                                                <Play className="w-3 h-3 fill-current" />
+                                                <span>Focus</span>
                                               </button>
-                                            )}
 
-                                            {/* Edit Topic */}
-                                            <button
-                                              onClick={() => {
-                                                setEditingTopic({
-                                                  topic,
-                                                  subjectId: subject.id,
-                                                  chapterId: chapter.id,
-                                                  chapterName: chapter.name,
-                                                });
-                                                setIsTopicModalOpen(true);
-                                              }}
-                                              title="Edit Topic"
-                                              className="p-1.5 rounded-lg text-stone-400 hover:text-stone-700 dark:hover:text-stone-200"
-                                            >
-                                              <Edit2 className="w-3 h-3" />
-                                            </button>
+                                              {/* Schedule as Daily Task */}
+                                              <button
+                                                onClick={() =>
+                                                  setScheduleTopicTarget({
+                                                    topic,
+                                                    subjectName: subject.name,
+                                                  })
+                                                }
+                                                className="min-w-[34px] min-h-[34px] sm:min-w-0 sm:min-h-0 p-1.5 px-2 flex items-center justify-center rounded-lg bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-750 text-stone-700 dark:text-stone-300 text-xs font-semibold transition-colors cursor-pointer"
+                                                title="Add to Daily Task Schedule"
+                                              >
+                                                <ListTodo className="w-3.5 h-3.5" />
+                                              </button>
 
-                                            {/* Delete Topic */}
-                                            <button
-                                              onClick={() => handleDeleteTopic(subject.id, chapter.id, topic.id, topic.name)}
-                                              title="Delete Topic"
-                                              className="p-1.5 rounded-lg text-stone-400 hover:text-rose-500"
-                                            >
-                                              <Trash2 className="w-3 h-3" />
-                                            </button>
+                                              {/* Notes Drawer Toggle */}
+                                              {hasNotes && (
+                                                <button
+                                                  onClick={() => toggleNotes(topic.id)}
+                                                  className={`min-w-[34px] min-h-[34px] sm:min-w-0 sm:min-h-0 p-1.5 flex items-center justify-center rounded-lg text-xs font-semibold transition-colors ${
+                                                    isNotesOpen
+                                                      ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300'
+                                                      : 'text-stone-400 hover:text-stone-700 dark:hover:text-stone-200'
+                                                  }`}
+                                                  title="View topic notes"
+                                                >
+                                                  <FileText className="w-3.5 h-3.5" />
+                                                </button>
+                                              )}
+
+                                              {/* Edit Topic */}
+                                              <button
+                                                onClick={() => {
+                                                  setEditingTopic({
+                                                    topic,
+                                                    subjectId: subject.id,
+                                                    chapterId: chapter.id,
+                                                    chapterName: chapter.name,
+                                                  });
+                                                  setIsTopicModalOpen(true);
+                                                }}
+                                                title="Edit Topic"
+                                                className="min-w-[34px] min-h-[34px] sm:min-w-0 sm:min-h-0 p-1.5 flex items-center justify-center rounded-lg text-stone-400 hover:text-stone-700 dark:hover:text-stone-200"
+                                              >
+                                                <Edit2 className="w-3.5 h-3.5" />
+                                              </button>
+
+                                              {/* Delete Topic */}
+                                              <button
+                                                onClick={() => handleDeleteTopic(subject.id, chapter.id, topic.id, topic.name)}
+                                                title="Delete Topic"
+                                                className="min-w-[34px] min-h-[34px] sm:min-w-0 sm:min-h-0 p-1.5 flex items-center justify-center rounded-lg text-stone-400 hover:text-rose-500"
+                                              >
+                                                <Trash2 className="w-3.5 h-3.5" />
+                                              </button>
+                                            </div>
                                           </div>
                                         </div>
 
@@ -1287,6 +1620,19 @@ export const SyllabusDashboard: React.FC<SyllabusDashboardProps> = ({
         isOpen={isImportModalOpen}
         onClose={() => setIsImportModalOpen(false)}
         onImport={handleImportPlan}
+      />
+
+      <ConfirmDialog
+        isOpen={Boolean(pendingConfirm)}
+        title={pendingConfirm?.title || ''}
+        description={pendingConfirm?.description || ''}
+        confirmLabel={pendingConfirm?.confirmLabel || 'Delete'}
+        tone="danger"
+        onConfirm={() => {
+          pendingConfirm?.onConfirm();
+          setPendingConfirm(null);
+        }}
+        onCancel={() => setPendingConfirm(null)}
       />
     </div>
   );

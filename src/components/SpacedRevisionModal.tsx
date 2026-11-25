@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { TopicRevisionSchedule } from '../types';
 import { storageService, DEFAULT_REVISION_INTERVALS, addDaysToDateKey } from '../services/storageService';
+import { ConfirmDialog } from './ConfirmDialog';
 
 interface SpacedRevisionModalProps {
   isOpen: boolean;
@@ -61,6 +62,7 @@ export const SpacedRevisionModal: React.FC<SpacedRevisionModalProps> = ({
   const [newNotes, setNewNotes] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<{ id: string; topic: string } | null>(null);
 
   const completeAccuracyPreview = useMemo(() => {
     const attempted = parseInt(completeQuestions.trim(), 10);
@@ -96,6 +98,20 @@ export const SpacedRevisionModal: React.FC<SpacedRevisionModalProps> = ({
       }
     }
   }, [isOpen, refreshKey]);
+
+  useEffect(() => {
+    const handleCloudUpdate = () => {
+      const currentSubs = storageService.getRevisionSubjects();
+      setSubjects(currentSubs);
+      setRefreshKey((k) => k + 1);
+    };
+    window.addEventListener('habits:revision_schedules_updated', handleCloudUpdate);
+    window.addEventListener('habits:revision_subjects_updated', handleCloudUpdate);
+    return () => {
+      window.removeEventListener('habits:revision_schedules_updated', handleCloudUpdate);
+      window.removeEventListener('habits:revision_subjects_updated', handleCloudUpdate);
+    };
+  }, []);
 
   const handleAddSubject = () => {
     const trimmed = customSubjectInput.trim();
@@ -247,11 +263,15 @@ export const SpacedRevisionModal: React.FC<SpacedRevisionModalProps> = ({
   };
 
   const handleDeleteSchedule = (id: string, topic: string) => {
-    if (window.confirm(`Delete revision schedule for "${topic}"?`)) {
-      storageService.deleteRevisionSchedule(id);
-      handleRefresh();
-      showNotification(`Schedule for "${topic}" deleted.`);
-    }
+    setPendingDelete({ id, topic });
+  };
+
+  const confirmDeleteSchedule = () => {
+    if (!pendingDelete) return;
+    storageService.deleteRevisionSchedule(pendingDelete.id);
+    handleRefresh();
+    showNotification(`Schedule for "${pendingDelete.topic}" deleted.`);
+    setPendingDelete(null);
   };
 
   return (
@@ -1049,6 +1069,20 @@ export const SpacedRevisionModal: React.FC<SpacedRevisionModalProps> = ({
           </button>
         </div>
       </div>
+
+      <ConfirmDialog
+        isOpen={Boolean(pendingDelete)}
+        title="Delete revision schedule?"
+        description={
+          pendingDelete
+            ? `Remove the spaced revision schedule for "${pendingDelete.topic}". Completed history for this topic will also be removed.`
+            : ''
+        }
+        confirmLabel="Delete Schedule"
+        tone="danger"
+        onConfirm={confirmDeleteSchedule}
+        onCancel={() => setPendingDelete(null)}
+      />
     </div>
   );
 };

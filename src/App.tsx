@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { storageService, parseDateKey, detectHabitTargetReached } from './services/storageService';
+import { storageService, parseDateKey, detectHabitTargetReached, addDaysToDateKey } from './services/storageService';
 import { buildMonthGrid } from './utils/calendarUtils';
 import { Header } from './components/Header';
 import { StatsBanner } from './components/StatsBanner';
@@ -9,7 +9,7 @@ import { QuickNotesCard } from './components/QuickNotesCard';
 import { MiniFocusBar } from './components/MiniFocusBar';
 import { FeatureErrorBoundary } from './components/FeatureErrorBoundary';
 import { LoginPage } from './components/LoginPage';
-import { Loader2, CheckCircle2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { useFocusTimer } from './hooks/useFocusTimer';
 import { useTheme } from './hooks/useTheme';
 import { Task, Habit, ProductivityStats, DailySummaryItem } from './types';
@@ -33,6 +33,8 @@ import { AnnouncementBanner } from './components/AnnouncementBanner';
 import { SuggestFeatureModal } from './components/SuggestFeatureModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { SyllabusDashboard } from './components/syllabus/SyllabusDashboard';
+import { ActionToast, ToastNotificationState } from './components/ActionToast';
+import { CommandPaletteModal } from './components/CommandPaletteModal';
 
 export default function App() {
   const { theme, toggleTheme } = useTheme();
@@ -124,13 +126,59 @@ export default function App() {
   const [isAccountSettingsOpen, setIsAccountSettingsOpen] = useState(false);
   const [isAdminPortalOpen, setIsAdminPortalOpen] = useState(false);
   const [isSuggestModalOpen, setIsSuggestModalOpen] = useState(false);
-  const [focusToast, setFocusToast] = useState<string | null>(null);
+  const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
+  const [actionToast, setActionToast] = useState<ToastNotificationState | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [carryForwardDismissed, setCarryForwardDismissed] = useState<boolean>(() =>
+    storageService.isCarryForwardDismissed(todayDate)
+  );
 
-  const showFocusToast = useCallback((msg: string) => {
-    setFocusToast(msg);
-    setTimeout(() => {
-      setFocusToast((current) => (current === msg ? null : current));
-    }, 4000);
+  const dismissToast = useCallback(() => {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+    setActionToast(null);
+  }, []);
+
+  const showToast = useCallback(
+    (opts: Omit<ToastNotificationState, 'id'>) => {
+      if (toastTimerRef.current) {
+        clearTimeout(toastTimerRef.current);
+      }
+      const nextToast: ToastNotificationState = {
+        ...opts,
+        id: Date.now(),
+      };
+      setActionToast(nextToast);
+      const durationMs = opts.onUndo ? 6500 : 4000;
+      toastTimerRef.current = setTimeout(() => {
+        setActionToast((curr) => (curr && curr.id === nextToast.id ? null : curr));
+        toastTimerRef.current = null;
+      }, durationMs);
+    },
+    []
+  );
+
+  const showFocusToast = useCallback(
+    (msg: string) => {
+      showToast({
+        title: 'Focus Session Recorded',
+        message: msg,
+        tone: 'success',
+      });
+    },
+    [showToast]
+  );
+
+  useEffect(() => {
+    setCarryForwardDismissed(storageService.isCarryForwardDismissed(todayDate));
+  }, [todayDate, refreshTrigger]);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
   }, []);
 
   // Expose celebration trigger for programmatic calls or testing
@@ -170,6 +218,19 @@ export default function App() {
   // Authentication state for multi-user personal access
   const [authState, setAuthState] = useState<'checking' | 'unauthenticated' | 'authenticated'>('checking');
   const [authUser, setAuthUser] = useState<{ email: string; userId: string; name?: string; role?: string } | null>(null);
+
+  // Global Ctrl+K / Cmd+K Quick Command Bar shortcut
+  useEffect(() => {
+    if (authState !== 'authenticated' || isAdminPortalOpen) return;
+    const handleGlobalKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setIsCommandPaletteOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', handleGlobalKeyDown);
+    return () => window.removeEventListener('keydown', handleGlobalKeyDown);
+  }, [authState, isAdminPortalOpen]);
 
   // Independent content skeleton loading states for dashboard widgets
   const [isStatsLoading, setIsStatsLoading] = useState<boolean>(() => storageService.isCurrentlyLoading());
@@ -380,6 +441,25 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [todayDate, refreshTrigger]);
 
+  // Yesterday's unfinished non-recurring tasks for Morning Carry-Forward
+  const yesterdayCarryForward = useMemo(() => {
+    return storageService.getYesterdayUnfinishedTasks(todayDate);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [todayDate, refreshTrigger]);
+
+  const activeCarryForwardTasks = carryForwardDismissed ? [] : yesterdayCarryForward.tasks;
+  const tomorrowDate = useMemo(() => addDaysToDateKey(todayDate, 1), [todayDate]);
+
+  const activeSyllabusPlan = useMemo(() => {
+    return storageService.getActiveSyllabusPlan();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refreshTrigger]);
+
+  const revisionSchedules = useMemo(() => {
+    return storageService.getRevisionSchedules();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refreshTrigger]);
+
   // Event handlers
   const handleSelectDate = (date: string) => {
     setSelectedDate(date);
@@ -587,9 +667,86 @@ export default function App() {
   };
 
   const handleDeleteTask = (id: string, targetDate?: string) => {
-    storageService.deleteTask(id, targetDate || selectedDate);
+    const effectiveDate = targetDate || selectedDate;
+    const snapshot = storageService.captureTaskSnapshot(id);
+    const deleted = storageService.deleteTask(id, effectiveDate);
+    if (!deleted) return;
     triggerRefresh();
+    if (snapshot) {
+      showToast({
+        title: 'Task removed',
+        message: `"${snapshot.task.title}" was deleted.`,
+        tone: 'info',
+        undoLabel: 'Undo',
+        onUndo: () => {
+          storageService.restoreTaskSnapshot(snapshot);
+          triggerRefresh();
+        },
+      });
+    }
   };
+
+  // Morning Carry-Forward handlers
+  const handleMoveYesterdayTasksToToday = useCallback(
+    (taskIds: string[]) => {
+      const result = storageService.carryForwardTasksToDate(
+        taskIds,
+        yesterdayCarryForward.yesterdayDate,
+        todayDate
+      );
+      if (result.movedCount === 0) return;
+      triggerRefresh();
+      showToast({
+        title: 'Tasks moved to Today',
+        message: `Carried forward ${result.movedCount} unfinished ${result.movedCount === 1 ? 'task' : 'tasks'} from yesterday.`,
+        tone: 'success',
+        undoLabel: 'Undo',
+        onUndo: () => {
+          storageService.restoreCarriedForwardTasks(result.previousDates, todayDate);
+          storageService.clearCarryForwardDismissal(todayDate);
+          setCarryForwardDismissed(false);
+          triggerRefresh();
+        },
+      });
+    },
+    [yesterdayCarryForward.yesterdayDate, todayDate, triggerRefresh, showToast]
+  );
+
+  const handleDismissCarryForward = useCallback(() => {
+    storageService.dismissCarryForwardForDate(todayDate);
+    setCarryForwardDismissed(true);
+  }, [todayDate]);
+
+  // Instant Quick-Add Task from Ctrl/Cmd+K Command Bar
+  const handleQuickAddTask = useCallback(
+    (title: string, date: string) => {
+      const currentUserId = authUser?.userId || user.id || storageService.getUser().id;
+      const defaultCategory = storageService.getCategories()[0]?.name || 'Personal Learning';
+      const created = storageService.saveTask({
+        userId: currentUserId,
+        title,
+        category: defaultCategory,
+        date,
+        completed: false,
+      });
+      setSelectedDate(date);
+      const d = parseDateKey(date);
+      setCalendarYear(d.getFullYear());
+      setCalendarMonth(d.getMonth());
+      triggerRefresh();
+      showToast({
+        title: 'Task added',
+        message: `"${created.title}" scheduled for ${date === todayDate ? 'Today' : date}.`,
+        tone: 'success',
+        undoLabel: 'Undo',
+        onUndo: () => {
+          storageService.deleteTask(created.id, date);
+          triggerRefresh();
+        },
+      });
+    },
+    [authUser?.userId, user.id, todayDate, triggerRefresh, showToast]
+  );
 
   // Habit management handlers
   const handleSaveHabit = (habitData: Omit<Habit, 'id' | 'createdAt'> & { id?: string }) => {
@@ -605,9 +762,24 @@ export default function App() {
   };
 
   const handleDeleteHabit = (habitId: string) => {
-    storageService.deleteHabit(habitId);
+    const snapshot = storageService.captureHabitSnapshot(habitId);
+    const deleted = storageService.deleteHabit(habitId);
+    if (!deleted) return;
     setHabits(storageService.getHabits());
     triggerRefresh();
+    if (snapshot) {
+      showToast({
+        title: 'Habit removed',
+        message: `"${snapshot.habit.name}" was deleted.`,
+        tone: 'info',
+        undoLabel: 'Undo',
+        onUndo: () => {
+          storageService.restoreHabitSnapshot(snapshot);
+          setHabits(storageService.getHabits());
+          triggerRefresh();
+        },
+      });
+    }
   };
 
   // Launch focus mode directly from a task or habit row
@@ -727,29 +899,29 @@ export default function App() {
         userEmail={authUser?.email}
         theme={theme}
         onToggleTheme={toggleTheme}
+        onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
       />
 
       {/* Admin Mode Notice Bar (when viewing student workspace) */}
       {authUser?.role === 'admin' && (
-        <div className="bg-amber-500/10 border-b border-amber-500/20 py-2 px-4 text-xs font-semibold text-amber-800 dark:text-amber-300 flex items-center justify-between shadow-2xs">
-          <div className="flex items-center space-x-2">
-            <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
-            <span>Viewing Student Workspace • Master Administrator Active</span>
+        <div className="bg-amber-500/10 border-b border-amber-500/20 py-2 px-3 sm:px-4 text-xs font-semibold text-amber-800 dark:text-amber-300 flex flex-wrap items-center justify-between gap-2 shadow-2xs">
+          <div className="flex items-center space-x-2 min-w-0">
+            <span className="truncate">Viewing Student Workspace · Master Administrator Active</span>
           </div>
           <button
             id="launch-admin-center-top-strip-btn"
             type="button"
             onClick={() => setIsAdminPortalOpen(true)}
-            className="flex items-center space-x-1.5 px-3 py-1 rounded-lg text-xs font-bold bg-amber-500 hover:bg-amber-400 text-stone-950 transition-all cursor-pointer shadow-xs"
+            className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-500 hover:bg-amber-400 text-stone-950 transition-all cursor-pointer shadow-xs whitespace-nowrap shrink-0"
           >
-            <span>Open Admin Command Center</span>
+            <span>Admin Center</span>
             <span>→</span>
           </button>
         </div>
       )}
 
       {/* Main Workspace */}
-      <main className="flex-1 max-w-7xl 2xl:max-w-[1536px] w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-8">
+      <main className="flex-1 max-w-7xl 2xl:max-w-[1536px] w-full mx-auto px-3 sm:px-5 lg:px-8 pt-4 sm:pt-6 lg:pt-8 pb-24 sm:pb-14">
         {/* Real-time System Announcements Broadcasted by Admin */}
         <AnnouncementBanner
           isAdmin={authUser?.role === 'admin'}
@@ -791,43 +963,51 @@ export default function App() {
             onAutoPickTop3={handleAutoPickTop3}
             onOpenFocusModal={() => setIsFocusModalOpen(true)}
             onSwitchToCalendar={() => setActiveTab('schedule')}
+            yesterdayDate={yesterdayCarryForward.yesterdayDate}
+            yesterdayUnfinishedTasks={activeCarryForwardTasks}
+            onMoveYesterdayTasksToToday={handleMoveYesterdayTasksToToday}
+            onDismissCarryForward={handleDismissCarryForward}
           />
         ) : activeTab === 'schedule' ? (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            {/* Calendar / Activity Grid: 5 columns on desktop */}
-            <div className="lg:col-span-5 space-y-4">
-              <ActivityGrid
-                monthName={gridData.monthName}
-                year={gridData.year}
-                days={gridData.days}
-                selectedDate={selectedDate}
-                todayDate={todayDate}
-                onSelectDate={handleSelectDate}
-                onPrevMonth={handlePrevMonth}
-                onNextMonth={handleNextMonth}
-                onCurrentMonth={handleCurrentMonth}
-                isLoading={isGridLoading}
-              />
-
-              {/* Student Context & Consistency Advice */}
-              <div className="bg-white dark:bg-stone-900 rounded-xl p-4 border border-stone-200/80 dark:border-stone-800 text-xs text-stone-500 dark:text-stone-400 shadow-xs transition-colors">
-                <div className="flex items-center space-x-2 font-semibold text-stone-800 dark:text-stone-200 mb-1">
-                  <span>🎯 Consistency Rule</span>
-                </div>
-                <p className="leading-relaxed">
-                  Completing at least 1 task or habit keeps your streak alive. The activity cell
-                  intensity changes from neutral (no tasks) to empty (0%), low (1-49%), medium (50-99%),
-                  and deep green (100% complete).
-                </p>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-start">
+            {/* Calendar / Activity Grid & Notes: side-by-side 7/5 on Tablet (md), stacked 5-col sidebar on Desktop (lg) */}
+            <div className="lg:col-span-5 grid grid-cols-1 md:grid-cols-12 lg:grid-cols-1 gap-4 items-start">
+              <div className="md:col-span-7 lg:col-span-1">
+                <ActivityGrid
+                  monthName={gridData.monthName}
+                  year={gridData.year}
+                  days={gridData.days}
+                  selectedDate={selectedDate}
+                  todayDate={todayDate}
+                  onSelectDate={handleSelectDate}
+                  onPrevMonth={handlePrevMonth}
+                  onNextMonth={handleNextMonth}
+                  onCurrentMonth={handleCurrentMonth}
+                  isLoading={isGridLoading}
+                />
               </div>
 
-              {/* Quick Notes for the selected date - fills the white space below the calendar */}
-              <QuickNotesCard
-                key={authUser?.userId || storageService.getUser().id}
-                selectedDate={selectedDate}
-                todayDate={todayDate}
-                userId={authUser?.userId || storageService.getUser().id}
-              />
+              <div className="md:col-span-5 lg:col-span-1 space-y-4">
+                {/* Student Context & Consistency Advice (compact on mobile, full on md+) */}
+                <div className="hidden sm:block bg-white dark:bg-stone-900 rounded-xl p-4 border border-stone-200/80 dark:border-stone-800 text-xs text-stone-500 dark:text-stone-400 shadow-xs transition-colors">
+                  <div className="flex items-center space-x-2 font-semibold text-stone-800 dark:text-stone-200 mb-1">
+                    <span>🎯 Consistency Rule</span>
+                  </div>
+                  <p className="leading-relaxed">
+                    Completing at least 1 task or habit keeps your streak alive. The activity cell
+                    intensity changes from neutral (no tasks) to empty (0%), low (1-49%), medium (50-99%),
+                    and deep green (100% complete).
+                  </p>
+                </div>
+
+                {/* Quick Notes for the selected date */}
+                <QuickNotesCard
+                  key={authUser?.userId || storageService.getUser().id}
+                  selectedDate={selectedDate}
+                  todayDate={todayDate}
+                  userId={authUser?.userId || storageService.getUser().id}
+                />
+              </div>
             </div>
 
             {/* Daily Tasks and Habit Panel: 7 columns on desktop */}
@@ -854,6 +1034,10 @@ export default function App() {
                 revisionsDueTodayCount={revisionsDueTodayCount}
                 onOpenRevisionModal={() => setIsRevisionModalOpen(true)}
                 onAutoPickTop3={handleAutoPickTop3}
+                yesterdayDate={yesterdayCarryForward.yesterdayDate}
+                yesterdayUnfinishedTasks={activeCarryForwardTasks}
+                onMoveYesterdayTasksToToday={handleMoveYesterdayTasksToToday}
+                onDismissCarryForward={handleDismissCarryForward}
               />
             </div>
           </div>
@@ -866,6 +1050,8 @@ export default function App() {
               onSwitchToScheduleView={() => setActiveTab('schedule')}
               refreshTrigger={refreshTrigger}
               onDataChanged={triggerRefresh}
+              onOpenRevisionModal={() => setIsRevisionModalOpen(true)}
+              onOpenMockTestModal={() => setIsMockTestModalOpen(true)}
             />
           </FeatureErrorBoundary>
         ) : (
@@ -903,7 +1089,7 @@ export default function App() {
           onStart={focusTimer.start}
           onPause={focusTimer.pause}
           onResume={focusTimer.resume}
-          onStop={() => focusTimer.stop(true)}
+          onStop={() => focusTimer.stop(false)}
           onComplete={(markDone) => {
             const currentElapsed = !focusTimer.timerState.isBreakPhase ? focusTimer.timerState.elapsedSeconds : 0;
             const totalSecs = (focusTimer.timerState.accumulatedFocusSeconds || 0) + currentElapsed;
@@ -999,6 +1185,7 @@ export default function App() {
           onClose={() => setIsMockTestModalOpen(false)}
           todayDate={todayDate}
           userId={authUser?.userId || user.id}
+          onTaskScheduled={triggerRefresh}
         />
       )}
 
@@ -1032,30 +1219,57 @@ export default function App() {
       {/* Floating Offline & Workbox Sync Indicator */}
       <OfflineIndicator />
 
-      {/* Focus Session Completion Toast Confirmation */}
-      {focusToast && (
-        <aside
-          role="status"
-          aria-live="polite"
-          className="fixed bottom-6 right-6 z-50 flex items-center space-x-3 bg-stone-900/95 text-stone-100 border border-emerald-500/50 px-4 py-3 rounded-2xl shadow-2xl backdrop-blur-md animate-in fade-in slide-in-from-bottom-4 duration-200 select-none max-w-sm"
-        >
-          <div className="w-8 h-8 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
-            <CheckCircle2 className="w-5 h-5" />
-          </div>
-          <div className="text-xs">
-            <div className="font-semibold text-emerald-400">Focus Session Recorded</div>
-            <div className="text-stone-300">{focusToast}</div>
-          </div>
-          <button
-            type="button"
-            onClick={() => setFocusToast(null)}
-            className="text-stone-500 hover:text-stone-300 text-xs ml-2 p-1 cursor-pointer"
-            aria-label="Dismiss notification"
-          >
-            ✕
-          </button>
-        </aside>
-      )}
+      {/* Ctrl/Cmd+K Quick Command Bar */}
+      <CommandPaletteModal
+        isOpen={isCommandPaletteOpen}
+        onClose={() => setIsCommandPaletteOpen(false)}
+        todayDate={todayDate}
+        tomorrowDate={tomorrowDate}
+        theme={theme}
+        revisionsDueCount={revisionsDueTodayCount}
+        yesterdayUnfinishedCount={yesterdayCarryForward.tasks.length}
+        todayItems={todayItems}
+        activeSyllabusPlan={activeSyllabusPlan}
+        revisionSchedules={revisionSchedules}
+        onQuickAddTask={handleQuickAddTask}
+        onOpenDetailedTaskModal={() => {
+          setEditingTask(null);
+          setEditingTaskDate(selectedDate);
+          setIsTaskModalOpen(true);
+        }}
+        onMoveYesterdayTasks={() =>
+          handleMoveYesterdayTasksToToday(yesterdayCarryForward.tasks.map((t) => t.id))
+        }
+        onNavigateTab={(tab) => {
+          setActiveTab(tab);
+          if (tab === 'today') {
+            setSelectedDate(todayDate);
+          }
+        }}
+        onOpenFocusMode={() => setIsFocusModalOpen(true)}
+        onOpenRevisions={() => setIsRevisionModalOpen(true)}
+        onOpenMockTests={() => setIsMockTestModalOpen(true)}
+        onOpenHabits={() => setIsHabitModalOpen(true)}
+        onOpenAICoach={() => setIsAICoachModalOpen(true)}
+        onOpenWeeklyReview={() => setIsWeeklyReviewModalOpen(true)}
+        onOpenStreakModal={() => setIsStreakProtectionOpen(true)}
+        onOpenAccountSettings={() => setIsAccountSettingsOpen(true)}
+        onToggleTheme={toggleTheme}
+        onToggleTaskItem={(item) => {
+          setSelectedDate(todayDate);
+          if (item.isHabit && item.habitId) {
+            storageService.toggleHabitCompletion(item.habitId, todayDate);
+          } else {
+            storageService.toggleTaskCompletion(item.id, todayDate);
+          }
+          triggerRefresh();
+        }}
+        onStartFocusForItem={handleStartFocusForTask}
+        onStartFocusForTopic={handleStartFocusForTopic}
+      />
+
+      {/* Unified Action & Undo Toast Notification */}
+      <ActionToast toast={actionToast} onDismiss={dismissToast} />
     </div>
   );
 }

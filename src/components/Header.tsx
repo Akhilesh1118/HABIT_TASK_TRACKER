@@ -25,6 +25,8 @@ import {
   WifiOff,
   RefreshCw,
   BookOpen,
+  Search,
+  LayoutGrid,
 } from 'lucide-react';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { User, StreakStatusInfo } from '../types';
@@ -62,6 +64,7 @@ export interface HeaderProps {
   userEmail?: string;
   theme?: 'light' | 'dark';
   onToggleTheme?: () => void;
+  onOpenCommandPalette?: () => void;
 }
 
 function getInitials(name?: string, email?: string): string {
@@ -112,6 +115,7 @@ export const Header: React.FC<HeaderProps> = ({
   userEmail,
   theme = 'light',
   onToggleTheme,
+  onOpenCommandPalette,
 }) => {
   const { isOnline, state: syncState, triggerSync } = useOnlineStatus();
   const [isProfileOpen, setIsProfileOpen] = useState(false);
@@ -198,49 +202,50 @@ export const Header: React.FC<HeaderProps> = ({
           : 'bg-white/98 dark:bg-stone-950/98 backdrop-blur-sm shadow-2xs border-stone-200/80 dark:border-stone-850'
       } pt-[env(safe-area-inset-top,0px)]`}
     >
-      <div className="max-w-7xl 2xl:max-w-[1536px] mx-auto px-2.5 sm:px-6 lg:px-8">
+      <div className="max-w-7xl 2xl:max-w-[1536px] mx-auto px-3 sm:px-4 lg:px-8">
         <div
-          className={`flex items-center justify-between gap-1.5 sm:gap-4 transition-all duration-300 ease-in-out ${
-            isScrolled ? 'h-14 sm:h-[72px]' : 'h-15 sm:h-20 lg:h-[84px]'
+          className={`flex items-center justify-between gap-2 md:gap-2.5 lg:gap-4 transition-all duration-300 ease-in-out ${
+            isScrolled ? 'h-14 sm:h-[72px]' : 'h-14 sm:h-[72px] lg:h-[76px]'
           }`}
         >
           {/* ================================================================= */}
           {/* Left Zone: Clickable Brand Logo & Desktop Segmented Navigation     */}
           {/* ================================================================= */}
-          <div className="flex items-center space-x-2 sm:space-x-4 min-w-0 shrink-0">
+          <div className="flex items-center gap-2 md:gap-2.5 lg:gap-4 min-w-0 shrink-0">
             {/* Clickable Brand Wordmark - Home Navigation */}
             <button
               id="brand-home-link"
               type="button"
               onClick={handleBrandClick}
-              className="flex items-center space-x-2 sm:space-x-3.5 text-left group cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-stone-950 rounded-xl p-1 -ml-1 transition-all hover:opacity-95 active:scale-[0.98] select-none shrink-0"
+              className="flex items-center space-x-2 lg:space-x-3 text-left group cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-stone-950 rounded-xl p-1 -ml-1 transition-all hover:opacity-95 active:scale-[0.98] select-none shrink-0"
               title="Habit & Task Tracker — Return to Home Dashboard"
               aria-label="TaskTracker — Return to Home Dashboard"
               data-brand="TaskTracker"
             >
               <div className="relative flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105">
-                <AppLogo size={38} className="w-8 h-8 sm:w-11 sm:h-11" />
+                <AppLogo size={38} className="w-8 h-8 sm:w-9 sm:h-9 lg:w-10 lg:h-10" />
               </div>
 
-              <div className="flex flex-col text-left leading-none min-w-0 select-none">
+              {/* Show brand wordmark on mobile (<768px) and desktop (>=1024px); compact logo mark on tablet (768px-1023px) to prevent nav crowding */}
+              <div className="flex md:hidden lg:flex flex-col text-left leading-none min-w-0 select-none">
                 <div className="flex flex-col">
-                  <span className="text-[13.5px] sm:text-[17px] font-black tracking-tight text-stone-950 dark:text-stone-50 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors whitespace-nowrap leading-[1.08]">
+                  <span className="text-[13px] sm:text-[15px] lg:text-[16px] font-black tracking-tight text-stone-950 dark:text-stone-50 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors whitespace-nowrap leading-[1.08]">
                     Habit &amp;
                   </span>
-                  <span className="text-[13.5px] sm:text-[17px] font-black tracking-tight text-stone-950 dark:text-stone-50 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors whitespace-nowrap leading-[1.08]">
+                  <span className="text-[13px] sm:text-[15px] lg:text-[16px] font-black tracking-tight text-stone-950 dark:text-stone-50 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors whitespace-nowrap leading-[1.08]">
                     Task Tracker
                   </span>
                 </div>
-                <span className="text-[7.5px] sm:text-[9.5px] font-bold tracking-[0.16em] sm:tracking-[0.22em] text-stone-400 dark:text-stone-500 uppercase mt-0.5 sm:mt-1 leading-none select-none">
+                <span className="text-[7px] sm:text-[8.5px] lg:text-[9px] font-bold tracking-[0.14em] lg:tracking-[0.2em] text-stone-400 dark:text-stone-500 uppercase mt-0.5 leading-none select-none">
                   PLAN • FOCUS • GROW
                 </span>
                 <span className="sr-only">TaskTracker</span>
               </div>
             </button>
 
-            {/* Desktop & Tablet Segmented View Switcher (Today vs Schedule vs Analytics) */}
+            {/* Desktop & Tablet Segmented View Switcher (Today vs Schedule vs Analytics vs Syllabus) */}
             {onSelectTab && (
-              <div className="hidden md:flex items-center p-1 bg-stone-100 dark:bg-stone-900 border border-stone-200/60 dark:border-stone-800 rounded-xl text-xs font-semibold">
+              <div className="hidden md:flex items-center p-1 bg-stone-100 dark:bg-stone-900 border border-stone-200/60 dark:border-stone-800 rounded-xl text-xs font-semibold shrink-0">
                 <button
                   id="nav-tab-today"
                   type="button"
@@ -248,43 +253,43 @@ export const Header: React.FC<HeaderProps> = ({
                     onSelectTab('today');
                     onGoToToday();
                   }}
-                  className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
+                  className={`flex items-center space-x-1.5 px-2.5 lg:px-3 py-1.5 rounded-lg transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                     activeTab === 'today'
-                      ? 'bg-white dark:bg-stone-800 text-stone-900 dark:text-white shadow-xs font-bold text-emerald-600 dark:text-emerald-400'
+                      ? 'bg-white dark:bg-stone-800 text-emerald-700 dark:text-emerald-400 shadow-xs font-bold'
                       : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-white'
                   }`}
-                  title="View Today's tasks (clean focus view without extra information)"
+                  title="View Today's tasks"
                 >
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                   <span>Today</span>
                 </button>
                 <button
                   id="nav-tab-schedule"
                   type="button"
                   onClick={() => onSelectTab('schedule')}
-                  className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
+                  className={`flex items-center space-x-1.5 px-2.5 lg:px-3 py-1.5 rounded-lg transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                     activeTab === 'schedule'
                       ? 'bg-white dark:bg-stone-800 text-stone-900 dark:text-white shadow-xs font-bold'
                       : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-white'
                   }`}
                   title="Full Monthly Calendar & Schedule"
                 >
-                  <ListTodo className="w-3.5 h-3.5" />
+                  <ListTodo className="w-3.5 h-3.5 shrink-0" />
                   <span>Schedule</span>
                 </button>
                 <button
                   id="nav-tab-analytics"
                   type="button"
                   onClick={() => onSelectTab('analytics')}
-                  className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
+                  className={`flex items-center space-x-1.5 px-2.5 lg:px-3 py-1.5 rounded-lg transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                     activeTab === 'analytics'
                       ? 'bg-white dark:bg-stone-800 text-stone-900 dark:text-white shadow-xs font-bold'
                       : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-white'
                   }`}
                 >
-                  <BarChart3 className="w-3.5 h-3.5 text-emerald-500" />
+                  <BarChart3 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                   <span>Analytics</span>
-                  <span className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300">
+                  <span className="font-mono text-[11px] font-bold tabular-nums text-emerald-700 dark:text-emerald-400">
                     {productivityScore}%
                   </span>
                 </button>
@@ -292,14 +297,14 @@ export const Header: React.FC<HeaderProps> = ({
                   id="nav-tab-syllabus"
                   type="button"
                   onClick={() => onSelectTab('syllabus')}
-                  className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
+                  className={`flex items-center space-x-1.5 px-2.5 lg:px-3 py-1.5 rounded-lg transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                     activeTab === 'syllabus'
                       ? 'bg-white dark:bg-stone-800 text-stone-900 dark:text-white shadow-xs font-bold'
                       : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-white'
                   }`}
                   title="Syllabus Manager — Track subjects, chapters, topics and revisions"
                 >
-                  <BookOpen className="w-3.5 h-3.5 text-indigo-500" />
+                  <BookOpen className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
                   <span>Syllabus</span>
                 </button>
               </div>
@@ -334,7 +339,7 @@ export const Header: React.FC<HeaderProps> = ({
               <span className="font-mono text-xs">{currentStreak}d</span>
             </button>
 
-            {/* Jump to Today Button (hidden on mobile < 640px, where Today is the primary first tab in the dedicated mobile navigation bar) */}
+            {/* Jump to Today Button (hidden on mobile < 640px and hidden on md+ when primary Today tab is visible) */}
             <button
               id="jump-today-btn"
               type="button"
@@ -342,24 +347,191 @@ export const Header: React.FC<HeaderProps> = ({
                 if (onSelectTab) onSelectTab('today');
                 onGoToToday();
               }}
-              className={`hidden sm:flex items-center space-x-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer shrink-0 ${
+              className={`hidden sm:flex ${onSelectTab ? 'md:hidden' : ''} items-center space-x-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer shrink-0 whitespace-nowrap ${
                 activeTab === 'today'
                   ? 'bg-emerald-600 text-white shadow-xs font-bold border border-emerald-500 ring-2 ring-emerald-400/30'
                   : 'text-stone-700 dark:text-stone-300 bg-stone-100 hover:bg-stone-200 dark:bg-stone-900 dark:hover:bg-stone-800 border border-stone-200/70 dark:border-stone-800'
               }`}
-              title="View Today's tasks (clean focus view without extra information)"
+              title="View Today's tasks"
               aria-label="View Today's tasks"
             >
               <CalendarIcon className={`w-3.5 h-3.5 ${activeTab === 'today' ? 'text-white' : 'text-emerald-500'}`} />
               <span>Today</span>
             </button>
 
-            {/* Prominent Unified Zen Focus CTA (Compact on mobile, full on tablet/desktop) */}
+            {/* Unified Grouped "Tools" Dropdown (Tablet & Desktop: >= 768px) */}
+            <div className="relative hidden md:block" ref={toolsMenuRef}>
+              <button
+                id="tablet-tools-menu-btn"
+                type="button"
+                onClick={() => setIsToolsMenuOpen(!isToolsMenuOpen)}
+                aria-haspopup="menu"
+                aria-expanded={isToolsMenuOpen}
+                className={`h-8 sm:h-9 px-2.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+                  isToolsMenuOpen
+                    ? 'bg-stone-200 dark:bg-stone-800 border-stone-300 dark:border-stone-700 text-stone-900 dark:text-stone-100'
+                    : 'bg-stone-100 hover:bg-stone-200 dark:bg-stone-900 dark:hover:bg-stone-800 border-stone-200/70 dark:border-stone-800 text-stone-700 dark:text-stone-300'
+                }`}
+                title="Open Study Tools & Modules"
+              >
+                <LayoutGrid className="w-3.5 h-3.5 text-stone-500 dark:text-stone-400 shrink-0" />
+                <span>Tools</span>
+                {revisionsDueCount !== undefined && revisionsDueCount > 0 && (
+                  <span className="font-mono text-[11px] font-bold tabular-nums text-purple-700 dark:text-purple-300">
+                    · {revisionsDueCount}
+                  </span>
+                )}
+                <ChevronDown
+                  className={`w-3.5 h-3.5 text-stone-500 transition-transform duration-150 shrink-0 ${
+                    isToolsMenuOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+
+              {isToolsMenuOpen && (
+                <div
+                  id="header-tools-dropdown"
+                  role="menu"
+                  aria-label="Study Tools and Modules"
+                  className="absolute right-0 mt-2 w-60 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-2xl shadow-xl p-2 z-50 space-y-1 animate-in fade-in slide-in-from-top-2 duration-150"
+                >
+                  <div className="px-2.5 pt-1 pb-0.5 text-[10px] font-bold uppercase tracking-wider text-stone-400 dark:text-stone-500">
+                    Study &amp; Habits
+                  </div>
+
+                  {onOpenRevisionModal && (
+                    <button
+                      id="spaced-revision-nav-btn"
+                      role="menuitem"
+                      type="button"
+                      onClick={() => {
+                        setIsToolsMenuOpen(false);
+                        onOpenRevisionModal();
+                      }}
+                      className="w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 flex items-center justify-between cursor-pointer transition-colors"
+                    >
+                      <div className="flex items-center space-x-2.5">
+                        <Brain className="w-4 h-4 text-purple-500 shrink-0" />
+                        <span>Spaced Revisions</span>
+                      </div>
+                      {revisionsDueCount !== undefined && revisionsDueCount > 0 && (
+                        <span className="font-mono text-[11px] font-bold tabular-nums text-purple-700 dark:text-purple-300">
+                          {revisionsDueCount} due
+                        </span>
+                      )}
+                    </button>
+                  )}
+
+                  {onOpenMockTests && (
+                    <button
+                      id="header-mock-tests-btn"
+                      role="menuitem"
+                      type="button"
+                      onClick={() => {
+                        setIsToolsMenuOpen(false);
+                        onOpenMockTests();
+                      }}
+                      className="w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 flex items-center space-x-2.5 cursor-pointer transition-colors"
+                    >
+                      <Award className="w-4 h-4 text-amber-500 shrink-0" />
+                      <span>Mock Tests</span>
+                    </button>
+                  )}
+
+                  <button
+                    id="manage-habits-btn"
+                    role="menuitem"
+                    type="button"
+                    onClick={() => {
+                      setIsToolsMenuOpen(false);
+                      onOpenHabitManager();
+                    }}
+                    className="w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 flex items-center space-x-2.5 cursor-pointer transition-colors"
+                  >
+                    <ListPlus className="w-4 h-4 text-emerald-500 shrink-0" />
+                    <span>Manage Habits</span>
+                  </button>
+
+                  {(onOpenAICoach || onOpenWeeklyReview || onOpenMilestones || onOpenSuggestModal) && (
+                    <>
+                      <div className="my-1 border-t border-stone-100 dark:border-stone-800" />
+                      <div className="px-2.5 pt-1 pb-0.5 text-[10px] font-bold uppercase tracking-wider text-stone-400 dark:text-stone-500">
+                        Insights &amp; Feedback
+                      </div>
+                    </>
+                  )}
+
+                  {onOpenAICoach && (
+                    <button
+                      id="header-ai-coach-btn"
+                      role="menuitem"
+                      type="button"
+                      onClick={() => {
+                        setIsToolsMenuOpen(false);
+                        onOpenAICoach();
+                      }}
+                      className="w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 flex items-center space-x-2.5 cursor-pointer transition-colors"
+                    >
+                      <Brain className="w-4 h-4 text-indigo-500 shrink-0" />
+                      <span>AI Coach</span>
+                    </button>
+                  )}
+
+                  {onOpenWeeklyReview && (
+                    <button
+                      role="menuitem"
+                      type="button"
+                      onClick={() => {
+                        setIsToolsMenuOpen(false);
+                        onOpenWeeklyReview();
+                      }}
+                      className="w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 flex items-center space-x-2.5 cursor-pointer transition-colors"
+                    >
+                      <CalendarDays className="w-4 h-4 text-stone-500 shrink-0" />
+                      <span>Weekly Review</span>
+                    </button>
+                  )}
+
+                  {onOpenMilestones && (
+                    <button
+                      role="menuitem"
+                      type="button"
+                      onClick={() => {
+                        setIsToolsMenuOpen(false);
+                        onOpenMilestones();
+                      }}
+                      className="w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 flex items-center space-x-2.5 cursor-pointer transition-colors"
+                    >
+                      <Trophy className="w-4 h-4 text-amber-500 shrink-0" />
+                      <span>Badges &amp; Milestones</span>
+                    </button>
+                  )}
+
+                  {onOpenSuggestModal && (
+                    <button
+                      id="header-suggest-feature-btn"
+                      role="menuitem"
+                      type="button"
+                      onClick={() => {
+                        setIsToolsMenuOpen(false);
+                        onOpenSuggestModal();
+                      }}
+                      className="w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 flex items-center space-x-2.5 cursor-pointer transition-colors"
+                    >
+                      <Lightbulb className="w-4 h-4 text-amber-500 shrink-0" />
+                      <span>Suggest Feature</span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Prominent Unified Zen Focus CTA */}
             <button
               id="focus-mode-nav-btn"
               type="button"
               onClick={handleLaunchFocus}
-              className={`flex items-center space-x-1 sm:space-x-1.5 px-2 sm:px-3 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm font-bold transition-all shadow-xs cursor-pointer shrink-0 ${
+              className={`flex items-center space-x-1 sm:space-x-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm font-bold transition-all shadow-xs cursor-pointer shrink-0 whitespace-nowrap ${
                 isFocusActive
                   ? 'bg-emerald-600 hover:bg-emerald-500 text-stone-950 ring-2 ring-emerald-400/40'
                   : 'bg-stone-900 hover:bg-stone-800 dark:bg-stone-100 dark:hover:bg-white text-white dark:text-stone-950'
@@ -368,221 +540,17 @@ export const Header: React.FC<HeaderProps> = ({
               aria-label="Launch Unified Zen Focus Mode"
             >
               <Timer className={`w-3.5 h-3.5 shrink-0 ${isFocusActive ? 'animate-spin' : ''}`} />
-              <span className="font-mono text-xs sm:text-sm whitespace-nowrap">
+              <span className="font-mono text-xs sm:text-sm tabular-nums whitespace-nowrap">
                 {isFocusActive && focusTimeRemaining ? (
                   focusTimeRemaining
                 ) : (
                   <>
                     <span className="sr-only">Zen Focus</span>
-                    <span className="hidden sm:inline">Focus</span>
-                    <span className="sm:hidden">Focus</span>
+                    <span>Focus</span>
                   </>
                 )}
               </span>
-              {isFocusActive && (
-                <span className="w-1.5 h-1.5 rounded-full bg-stone-950 dark:bg-stone-900 animate-pulse shrink-0" />
-              )}
             </button>
-
-            {/* Desktop Full Module Buttons (Desktop Large screen: >= 1024px) */}
-            <div className="hidden lg:flex items-center space-x-1.5">
-              {/* Spaced Revisions */}
-              {onOpenRevisionModal && (
-                <button
-                  id="spaced-revision-nav-btn"
-                  type="button"
-                  onClick={onOpenRevisionModal}
-                  className="flex items-center space-x-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-purple-50 hover:bg-purple-100 dark:bg-purple-950/30 dark:hover:bg-purple-900/40 text-purple-900 dark:text-purple-300 border border-purple-200/70 dark:border-purple-800/50 transition-colors cursor-pointer"
-                  title="Open Spaced Revision Tracker"
-                >
-                  <span>🧠</span>
-                  <span>Revisions</span>
-                  {revisionsDueCount !== undefined && revisionsDueCount > 0 && (
-                    <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold bg-purple-200 dark:bg-purple-900 text-purple-900 dark:text-purple-200">
-                      {revisionsDueCount}
-                    </span>
-                  )}
-                </button>
-              )}
-
-              {/* Mock Tests */}
-              {onOpenMockTests && (
-                <button
-                  id="header-mock-tests-btn"
-                  type="button"
-                  onClick={onOpenMockTests}
-                  className="flex items-center space-x-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/30 dark:hover:bg-amber-900/40 text-amber-900 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/50 transition-colors cursor-pointer"
-                  title="Open Mock Test & Exam Tracker"
-                >
-                  <Award className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-                  <span>Mocks</span>
-                </button>
-              )}
-
-              {/* Habits Manager */}
-              <button
-                id="manage-habits-btn"
-                type="button"
-                onClick={onOpenHabitManager}
-                className="flex items-center space-x-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-stone-100 hover:bg-stone-200 dark:bg-stone-900 dark:hover:bg-stone-800 text-stone-700 dark:text-stone-300 border border-stone-200/70 dark:border-stone-800 transition-colors cursor-pointer"
-                title="Manage Recurring Habits"
-              >
-                <ListPlus className="w-3.5 h-3.5 text-emerald-500" />
-                <span>Habits</span>
-              </button>
-
-              {/* AI Productivity Coach */}
-              {onOpenAICoach && (
-                <button
-                  id="header-ai-coach-btn"
-                  type="button"
-                  onClick={onOpenAICoach}
-                  className="flex items-center space-x-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/30 dark:hover:bg-indigo-900/40 text-indigo-900 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800/50 transition-colors cursor-pointer"
-                  title="Open AI Productivity Coach"
-                >
-                  <Brain className="w-3.5 h-3.5 text-indigo-500" />
-                  <span>AI Coach</span>
-                </button>
-              )}
-
-              {/* Suggest Feature / Feedback Button */}
-              {onOpenSuggestModal && (
-                <button
-                  id="header-suggest-feature-btn"
-                  type="button"
-                  onClick={onOpenSuggestModal}
-                  className="flex items-center space-x-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/30 dark:hover:bg-amber-900/40 text-amber-900 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800/50 transition-colors cursor-pointer"
-                  title="Suggest a Feature or Share Feedback with Platform Admins"
-                >
-                  <Lightbulb className="w-3.5 h-3.5 text-amber-500" />
-                  <span>Suggest</span>
-                </button>
-              )}
-            </div>
-
-            {/* Tablet Grouped "Tools" Dropdown (768px – 1023px) */}
-            <div className="relative hidden md:block lg:hidden" ref={toolsMenuRef}>
-              <button
-                id="tablet-tools-menu-btn"
-                type="button"
-                onClick={() => setIsToolsMenuOpen(!isToolsMenuOpen)}
-                className="px-2.5 py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 dark:bg-stone-900 dark:hover:bg-stone-800 border border-stone-200/70 dark:border-stone-800 text-stone-700 dark:text-stone-300 text-xs font-bold flex items-center space-x-1 cursor-pointer transition-colors"
-                title="Open Tools & Modules"
-              >
-                <span>Tools</span>
-                {revisionsDueCount !== undefined && revisionsDueCount > 0 && (
-                  <span className="w-2 h-2 rounded-full bg-purple-500" />
-                )}
-                <ChevronDown className="w-3 h-3 text-stone-500" />
-              </button>
-
-              {isToolsMenuOpen && (
-                <div className="absolute right-0 mt-2 w-56 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-2xl shadow-xl p-2 z-50 space-y-1 animate-in fade-in slide-in-from-top-2 duration-150">
-                  {onOpenRevisionModal && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsToolsMenuOpen(false);
-                        onOpenRevisionModal();
-                      }}
-                      className="w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-stone-700 dark:text-stone-300 hover:bg-purple-50 dark:hover:bg-purple-950/40 flex items-center justify-between cursor-pointer"
-                    >
-                      <div className="flex items-center space-x-2">
-                        <span>🧠</span>
-                        <span>Spaced Revisions</span>
-                      </div>
-                      {revisionsDueCount !== undefined && revisionsDueCount > 0 && (
-                        <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-purple-200 dark:bg-purple-900 text-purple-900 dark:text-purple-200 font-bold">
-                          {revisionsDueCount}
-                        </span>
-                      )}
-                    </button>
-                  )}
-
-                  {onOpenMockTests && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsToolsMenuOpen(false);
-                        onOpenMockTests();
-                      }}
-                      className="w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-stone-700 dark:text-stone-300 hover:bg-amber-50 dark:hover:bg-amber-950/40 flex items-center space-x-2 cursor-pointer"
-                    >
-                      <Award className="w-4 h-4 text-amber-500" />
-                      <span>Mock Tests</span>
-                    </button>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsToolsMenuOpen(false);
-                      onOpenHabitManager();
-                    }}
-                    className="w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 flex items-center space-x-2 cursor-pointer"
-                  >
-                    <ListPlus className="w-4 h-4 text-emerald-500" />
-                    <span>Manage Habits</span>
-                  </button>
-
-                  {onOpenAICoach && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsToolsMenuOpen(false);
-                        onOpenAICoach();
-                      }}
-                      className="w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-stone-700 dark:text-stone-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 flex items-center space-x-2 cursor-pointer"
-                    >
-                      <Brain className="w-4 h-4 text-indigo-500" />
-                      <span>AI Coach</span>
-                    </button>
-                  )}
-
-                  {onOpenWeeklyReview && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsToolsMenuOpen(false);
-                        onOpenWeeklyReview();
-                      }}
-                      className="w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 flex items-center space-x-2 cursor-pointer"
-                    >
-                      <CalendarDays className="w-4 h-4 text-stone-500" />
-                      <span>Weekly Review</span>
-                    </button>
-                  )}
-
-                  {onOpenMilestones && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsToolsMenuOpen(false);
-                        onOpenMilestones();
-                      }}
-                      className="w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 flex items-center space-x-2 cursor-pointer"
-                    >
-                      <Trophy className="w-4 h-4 text-amber-500" />
-                      <span>Badges & Milestones</span>
-                    </button>
-                  )}
-
-                  {onOpenSuggestModal && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsToolsMenuOpen(false);
-                        onOpenSuggestModal();
-                      }}
-                      className="w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-amber-800 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/40 flex items-center space-x-2 cursor-pointer"
-                    >
-                      <Lightbulb className="w-4 h-4 text-amber-500" />
-                      <span>Suggest Feature</span>
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
 
             {/* Offline / Background Sync Indicator Badge */}
             {!isOnline && (
@@ -606,7 +574,25 @@ export const Header: React.FC<HeaderProps> = ({
               </button>
             )}
 
-            {/* Theme Toggle Button */}
+            {/* Quick Command Bar Trigger (Ctrl/Cmd+K) — hidden on narrow phones where it lives inside the mobile drawer */}
+            {onOpenCommandPalette && (
+              <button
+                id="open-command-palette-btn"
+                type="button"
+                onClick={onOpenCommandPalette}
+                aria-label="Open Quick Command Bar (Ctrl+K)"
+                title="Quick Command Bar (Ctrl+K / ⌘K)"
+                className="hidden sm:flex items-center gap-1.5 h-9 px-2.5 rounded-xl bg-stone-100 hover:bg-stone-200 dark:bg-stone-900 dark:hover:bg-stone-800 text-stone-600 dark:text-stone-300 border border-stone-200/70 dark:border-stone-800 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+              >
+                <Search className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden xl:inline text-xs font-medium">Quick</span>
+                <kbd className="hidden lg:inline font-mono text-[10px] text-stone-500 dark:text-stone-400">
+                  ⌘K
+                </kbd>
+              </button>
+            )}
+
+            {/* Theme Toggle Button — hidden on <640px mobile top bar (available in mobile drawer) to prevent right-edge crowding */}
             {onToggleTheme && (
               <button
                 id="theme-toggle-btn"
@@ -614,7 +600,7 @@ export const Header: React.FC<HeaderProps> = ({
                 onClick={onToggleTheme}
                 aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
                 title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
-                className="flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-stone-100 hover:bg-stone-200 dark:bg-stone-900 dark:hover:bg-stone-800 text-stone-700 dark:text-amber-400 border border-stone-200/70 dark:border-stone-800 transition-all cursor-pointer shadow-2xs focus:outline-none shrink-0"
+                className="hidden sm:flex items-center justify-center w-9 h-9 rounded-xl bg-stone-100 hover:bg-stone-200 dark:bg-stone-900 dark:hover:bg-stone-800 text-stone-700 dark:text-amber-400 border border-stone-200/70 dark:border-stone-800 transition-all cursor-pointer shadow-2xs focus:outline-none shrink-0"
               >
                 {theme === 'dark' ? (
                   <Sun className="w-4 h-4 text-amber-400 transition-transform duration-200 hover:rotate-45" />
@@ -630,22 +616,22 @@ export const Header: React.FC<HeaderProps> = ({
                 id="admin-portal-header-btn"
                 type="button"
                 onClick={onOpenAdminPortal}
-                className="flex items-center space-x-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-extrabold bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-stone-950 shadow-sm shadow-amber-950/20 transition-all cursor-pointer border border-amber-400/40 shrink-0"
+                className="flex items-center space-x-1.5 h-9 px-2.5 lg:px-3 rounded-xl text-xs font-extrabold bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-stone-950 shadow-sm shadow-amber-950/20 transition-all cursor-pointer border border-amber-400/40 shrink-0 whitespace-nowrap"
                 title="Launch Admin Command Center"
               >
-                <ShieldCheck className="w-3.5 h-3.5 text-stone-950" />
-                <span className="hidden sm:inline">Admin</span>
+                <ShieldCheck className="w-3.5 h-3.5 text-stone-950 shrink-0" />
+                <span className="hidden lg:inline">Admin</span>
               </button>
             )}
 
-            {/* Mobile Menu Hamburger Button (< 768px) */}
+            {/* Mobile Menu Hamburger Button (< 768px) — 40px touch target */}
             <button
               id="mobile-menu-toggle-btn"
               type="button"
               onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
               aria-label={isMobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
               aria-expanded={isMobileMenuOpen}
-              className={`md:hidden flex items-center justify-center w-8 h-8 rounded-xl border transition-all cursor-pointer shrink-0 relative ${
+              className={`md:hidden flex items-center justify-center w-10 h-10 rounded-xl border transition-all cursor-pointer shrink-0 relative ${
                 isMobileMenuOpen
                   ? 'bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900 border-stone-900 dark:border-stone-100 shadow-xs'
                   : 'bg-stone-100 hover:bg-stone-200 dark:bg-stone-900 dark:hover:bg-stone-800 text-stone-700 dark:text-stone-300 border-stone-200/70 dark:border-stone-800'
@@ -657,7 +643,7 @@ export const Header: React.FC<HeaderProps> = ({
                 <>
                   <Menu className="w-4 h-4" />
                   {revisionsDueCount !== undefined && revisionsDueCount > 0 && (
-                    <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-purple-500 ring-2 ring-white dark:ring-stone-950" />
+                    <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-purple-500 ring-2 ring-white dark:ring-stone-950" />
                   )}
                 </>
               )}
@@ -804,11 +790,11 @@ export const Header: React.FC<HeaderProps> = ({
       {/* ===================================================================== */}
       {/* Mobile Sub-Navigation Action Strip (Single row, horizontally scrollable) */}
       {/* ===================================================================== */}
-      <div className="md:hidden border-t border-stone-200/80 dark:border-stone-850 bg-stone-50/98 dark:bg-stone-900/98 shadow-xs">
+      <div className="md:hidden relative border-t border-stone-200/80 dark:border-stone-850 bg-stone-50/98 dark:bg-stone-900/98 shadow-xs">
         <nav
           id="mobile-navigation-strip"
           aria-label="Mobile Navigation Strip"
-          className="flex items-center gap-2 px-3 py-2 overflow-x-auto whitespace-nowrap scrollbar-none select-none touch-pan-x overscroll-x-contain motion-safe:scroll-smooth text-xs font-semibold [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className="flex items-center gap-2 px-3 pr-7 py-1.5 overflow-x-auto whitespace-nowrap scrollbar-none select-none touch-pan-x overscroll-x-contain motion-safe:scroll-smooth text-xs font-semibold [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           {onSelectTab && (
             <>
@@ -970,10 +956,15 @@ export const Header: React.FC<HeaderProps> = ({
             </button>
           )}
         </nav>
+        {/* Subtle right-edge scroll cue */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 right-0 w-7 bg-gradient-to-l from-stone-50 dark:from-stone-900 to-transparent"
+        />
       </div>
 
       {/* ===================================================================== */}
-      {/* Mobile Slide-Down Menu Drawer (Accessible comprehensive sheet)        */}
+      {/* Mobile Slide-Down Menu Drawer (Accessible scrollable sheet)           */}
       {/* ===================================================================== */}
       {isMobileMenuOpen && (
         <div
@@ -981,8 +972,49 @@ export const Header: React.FC<HeaderProps> = ({
           ref={mobileMenuRef}
           role="dialog"
           aria-label="Mobile Navigation Menu"
-          className="md:hidden border-b border-stone-200 dark:border-stone-800 bg-white/98 dark:bg-stone-950/98 backdrop-blur-md px-4 py-4 space-y-4 shadow-xl animate-in slide-in-from-top-2 duration-150"
+          className="md:hidden border-b border-stone-200 dark:border-stone-800 bg-white/98 dark:bg-stone-950/98 backdrop-blur-md px-4 py-4 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] space-y-4 shadow-2xl max-h-[calc(100dvh-4.25rem)] overflow-y-auto overscroll-contain animate-in slide-in-from-top-2 duration-150"
         >
+          {/* Quick Search & Theme Row inside Mobile Drawer */}
+          {(onOpenCommandPalette || onToggleTheme) && (
+            <div className="flex items-center gap-2">
+              {onOpenCommandPalette && (
+                <button
+                  id="mobile-drawer-quick-search-btn"
+                  type="button"
+                  onClick={() => {
+                    setIsMobileMenuOpen(false);
+                    onOpenCommandPalette();
+                  }}
+                  className="flex-1 min-h-[42px] px-3.5 rounded-xl bg-stone-100 dark:bg-stone-900 border border-stone-200 dark:border-stone-800 text-stone-600 dark:text-stone-300 text-xs font-medium flex items-center gap-2 cursor-pointer active:scale-[0.99] transition-all"
+                >
+                  <Search className="w-4 h-4 text-stone-400 shrink-0" />
+                  <span className="truncate">Quick add task, search syllabus or jump...</span>
+                </button>
+              )}
+              {onToggleTheme && (
+                <button
+                  id="mobile-drawer-theme-btn"
+                  type="button"
+                  onClick={onToggleTheme}
+                  className="min-h-[42px] px-3 rounded-xl bg-stone-100 dark:bg-stone-900 border border-stone-200 dark:border-stone-800 text-stone-700 dark:text-amber-400 text-xs font-semibold flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
+                  aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
+                >
+                  {theme === 'dark' ? (
+                    <>
+                      <Sun className="w-4 h-4 text-amber-400" />
+                      <span>Light</span>
+                    </>
+                  ) : (
+                    <>
+                      <Moon className="w-4 h-4 text-stone-600" />
+                      <span>Dark</span>
+                    </>
+                  )}
+                </button>
+              )}
+            </div>
+          )}
+
           {/* User Status Bar */}
           <div className="flex items-center justify-between pb-3 border-b border-stone-100 dark:border-stone-850">
             {onOpenAccountSettings ? (
@@ -1020,7 +1052,7 @@ export const Header: React.FC<HeaderProps> = ({
             )}
 
             <div className="flex items-center space-x-1.5 shrink-0">
-              <span className="text-xs font-bold font-mono px-2 py-0.5 rounded-full bg-orange-100 dark:bg-orange-950/50 text-orange-800 dark:text-orange-300">
+              <span className="text-xs font-bold font-mono tabular-nums px-2 py-0.5 rounded-full bg-orange-100 dark:bg-orange-950/50 text-orange-800 dark:text-orange-300">
                 🔥 {currentStreak}d Streak
               </span>
             </div>
@@ -1213,8 +1245,8 @@ export const Header: React.FC<HeaderProps> = ({
             )}
           </div>
 
-          {/* Quick Actions Footer */}
-          <div className="pt-2 border-t border-stone-100 dark:border-stone-850 flex items-center justify-between text-xs gap-2">
+          {/* Quick Actions Footer — wraps cleanly on narrow screens with 40px touch height */}
+          <div className="pt-2 border-t border-stone-100 dark:border-stone-850 flex flex-wrap items-center justify-between text-xs gap-2">
             {onOpenAccountSettings && (
               <button
                 type="button"
@@ -1223,10 +1255,10 @@ export const Header: React.FC<HeaderProps> = ({
                   setIsMobileMenuOpen(false);
                   onOpenAccountSettings();
                 }}
-                className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer font-medium"
+                className="min-h-[40px] inline-flex items-center space-x-1.5 px-3 py-2 rounded-xl text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer font-medium"
               >
                 <Settings className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                <span>Account Settings</span>
+                <span>Settings</span>
               </button>
             )}
 
@@ -1237,7 +1269,7 @@ export const Header: React.FC<HeaderProps> = ({
                   setIsMobileMenuOpen(false);
                   onOpenMilestones();
                 }}
-                className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer font-medium"
+                className="min-h-[40px] inline-flex items-center space-x-1.5 px-3 py-2 rounded-xl text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer font-medium"
               >
                 <Trophy className="w-3.5 h-3.5 text-amber-500" />
                 <span>Badges</span>
@@ -1252,7 +1284,7 @@ export const Header: React.FC<HeaderProps> = ({
                   setIsMobileMenuOpen(false);
                   onOpenSuggestModal();
                 }}
-                className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/40 cursor-pointer font-medium"
+                className="min-h-[40px] inline-flex items-center space-x-1.5 px-3 py-2 rounded-xl text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/40 cursor-pointer font-medium"
               >
                 <Lightbulb className="w-3.5 h-3.5 text-amber-500" />
                 <span>Suggest</span>
@@ -1266,7 +1298,7 @@ export const Header: React.FC<HeaderProps> = ({
                   setIsMobileMenuOpen(false);
                   onLogout();
                 }}
-                className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer font-semibold ml-auto"
+                className="min-h-[40px] inline-flex items-center space-x-1.5 px-3 py-2 rounded-xl text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer font-semibold ml-auto"
               >
                 <LogOut className="w-3.5 h-3.5" />
                 <span>Sign Out</span>

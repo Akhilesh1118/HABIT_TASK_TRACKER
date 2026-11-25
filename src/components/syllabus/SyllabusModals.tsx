@@ -69,6 +69,17 @@ export const PlanModal: React.FC<PlanModalProps> = ({
   const [isDefault, setIsDefault] = useState(editingPlan?.isDefault ?? true);
   const [error, setError] = useState('');
 
+  React.useEffect(() => {
+    if (isOpen) {
+      setTitle(editingPlan?.title || '');
+      setDescription(editingPlan?.description || '');
+      setTargetExam(editingPlan?.targetExam || '');
+      setExamDate(editingPlan?.examDate || '');
+      setIsDefault(editingPlan?.isDefault ?? true);
+      setError('');
+    }
+  }, [isOpen, editingPlan]);
+
   if (!isOpen) return null;
 
   const handleSubmit = (e: React.FormEvent) => {

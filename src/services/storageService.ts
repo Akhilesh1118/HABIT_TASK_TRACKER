@@ -58,6 +58,7 @@ const STORAGE_KEYS = {
   AI_COACH_ANALYSIS: 'habits_app_ai_coach_analysis',
   CATEGORIES: 'habits_app_categories',
   DAILY_NOTES: 'habits_app_daily_notes',
+  DAILY_STUDY_TARGETS: 'habits_app_daily_study_targets',
   SYLLABUS_PLANS: 'habits_app_syllabus_plans',
 };
 
@@ -898,6 +899,206 @@ class StorageService {
     return true;
   }
 
+  public captureTaskSnapshot(
+    taskId: string
+  ): { task: Task; completions: TaskCompletion[]; priorityDates: string[] } | null {
+    const task = this.getTasks().find((t) => t.id === taskId);
+    if (!task) return null;
+    const completions = this.getTaskCompletions()
+      .filter((c) => c.taskId === taskId)
+      .map((c) => ({ ...c }));
+    const allPriorities = this.getAllDailyPriorities();
+    const priorityDates: string[] = [];
+    for (const date in allPriorities) {
+      if (allPriorities[date]?.includes(taskId)) {
+        priorityDates.push(date);
+      }
+    }
+    return {
+      task: {
+        ...task,
+        excludedDates: task.excludedDates ? [...task.excludedDates] : undefined,
+      },
+      completions,
+      priorityDates,
+    };
+  }
+
+  public restoreTaskSnapshot(snapshot: {
+    task: Task;
+    completions: TaskCompletion[];
+    priorityDates: string[];
+  }): Task {
+    const tasks = this.getTasks();
+    const existingIdx = tasks.findIndex((t) => t.id === snapshot.task.id);
+    const restoredTask: Task = {
+      ...snapshot.task,
+      updatedAt: new Date().toISOString(),
+    };
+    if (existingIdx !== -1) {
+      tasks[existingIdx] = restoredTask;
+    } else {
+      tasks.push(restoredTask);
+    }
+    localStorage.setItem(STORAGE_KEYS.TASKS, JSON.stringify(tasks));
+
+    if (snapshot.completions.length > 0) {
+      const existingCompletions = this.getTaskCompletions().filter((c) => c.taskId !== snapshot.task.id);
+      localStorage.setItem(
+        STORAGE_KEYS.TASK_COMPLETIONS,
+        JSON.stringify([...existingCompletions, ...snapshot.completions])
+      );
+    }
+
+    if (snapshot.priorityDates.length > 0) {
+      const allPriorities = this.getAllDailyPriorities();
+      for (const date of snapshot.priorityDates) {
+        const list = allPriorities[date] || [];
+        if (!list.includes(snapshot.task.id) && list.length < 3) {
+          allPriorities[date] = [...list, snapshot.task.id];
+        }
+      }
+      localStorage.setItem(STORAGE_KEYS.DAILY_PRIORITIES, JSON.stringify(allPriorities));
+    }
+
+    authenticatedFetch('/api/tasks', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(restoredTask),
+    }).catch(() => {});
+    this.syncWithServer(true);
+    return restoredTask;
+  }
+
+  public getYesterdayUnfinishedTasks(todayDate: string): { yesterdayDate: string; tasks: Task[] } {
+    const [year, month, day] = todayDate.split('-').map(Number);
+    const prevUtc = new Date(Date.UTC(year, (month || 1) - 1, (day || 1) - 1));
+    const yesterdayDate = `${prevUtc.getUTCFullYear()}-${String(prevUtc.getUTCMonth() + 1).padStart(2, '0')}-${String(
+      prevUtc.getUTCDate()
+    ).padStart(2, '0')}`;
+
+    const tasks = this.getTasks().filter((task) => {
+      if (!task || !task.id) return false;
+      const isRecurring = Boolean(task.recurringSchedule && task.recurringSchedule !== 'none');
+      if (isRecurring) return false;
+      const taskDate = task.scheduledDate || task.date;
+      if (taskDate !== yesterdayDate) return false;
+      return !this.isTaskCompletedOnDate(task, yesterdayDate);
+    });
+
+    return { yesterdayDate, tasks };
+  }
+
+  public carryForwardTasksToDate(
+    taskIds: string[],
+    fromDate: string,
+    toDate: string
+  ): {
+    movedCount: number;
+    movedTasks: Task[];
+    previousDates: Record<string, { date: string; scheduledDate?: string; dueDate?: string }>;
+  } {
+    if (!Array.isArray(taskIds) || taskIds.length === 0) {
+      return { movedCount: 0, movedTasks: [], previousDates: {} };
+    }
+    const idSet = new Set(taskIds);
+    const tasks = this.getTasks();
+    const now = new Date().toISOString();
+    const movedTasks: Task[] = [];
+    const previousDates: Record<string, { date: string; scheduledDate?: string; dueDate?: string }> = {};
+
+    for (let i = 0; i < tasks.length; i++) {
+      const task = tasks[i];
+      if (!idSet.has(task.id)) continue;
+      const taskDate = task.scheduledDate || task.date;
+      if (taskDate !== fromDate) continue;
+      if (task.recurringSchedule && task.recurringSchedule !== 'none') continue;
+      if (this.isTaskCompletedOnDate(task, fromDate)) continue;
+
+      previousDates[task.id] = {
+        date: task.date,
+        scheduledDate: task.scheduledDate,
+        dueDate: task.dueDate,
+      };
+      const updatedTask: Task = {
+        ...task,
+        date: toDate,
+        scheduledDate: toDate,
+        dueDate: task.dueDate === fromDate ? toDate : task.dueDate,
+        updatedAt: now,
+      };
+      tasks[i] = updatedTask;
+      movedTasks.push(updatedTask);
+      this.removeDailyPriority(fromDate, task.id);
+    }
+
+    if (movedTasks.length > 0) {
+      localStorage.setItem(STORAGE_KEYS.TASKS, JSON.stringify(tasks));
+      for (const moved of movedTasks) {
+        authenticatedFetch(`/api/tasks/${moved.id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(moved),
+        }).catch(() => {});
+      }
+      this.syncWithServer(true);
+    }
+
+    return { movedCount: movedTasks.length, movedTasks, previousDates };
+  }
+
+  public restoreCarriedForwardTasks(
+    previousDates: Record<string, { date: string; scheduledDate?: string; dueDate?: string }>,
+    currentTodayDate: string
+  ): number {
+    const ids = Object.keys(previousDates || {});
+    if (ids.length === 0) return 0;
+
+    const tasks = this.getTasks();
+    const now = new Date().toISOString();
+    let restoredCount = 0;
+
+    for (let i = 0; i < tasks.length; i++) {
+      const prev = previousDates[tasks[i].id];
+      if (!prev) continue;
+      tasks[i] = {
+        ...tasks[i],
+        date: prev.date,
+        scheduledDate: prev.scheduledDate ?? prev.date,
+        dueDate: prev.dueDate,
+        updatedAt: now,
+      };
+      this.removeDailyPriority(currentTodayDate, tasks[i].id);
+      restoredCount += 1;
+    }
+
+    if (restoredCount > 0) {
+      localStorage.setItem(STORAGE_KEYS.TASKS, JSON.stringify(tasks));
+      this.syncWithServer(true);
+    }
+    return restoredCount;
+  }
+
+  private getCarryForwardDismissKey(todayDate: string): string {
+    const userId = this.getUser()?.id || 'guest';
+    return `habits_carry_forward_dismissed_${userId}_${todayDate}`;
+  }
+
+  public isCarryForwardDismissed(todayDate: string): boolean {
+    if (typeof localStorage === 'undefined') return false;
+    return localStorage.getItem(this.getCarryForwardDismissKey(todayDate)) === '1';
+  }
+
+  public dismissCarryForwardForDate(todayDate: string): void {
+    if (typeof localStorage === 'undefined') return;
+    localStorage.setItem(this.getCarryForwardDismissKey(todayDate), '1');
+  }
+
+  public clearCarryForwardDismissal(todayDate: string): void {
+    if (typeof localStorage === 'undefined') return;
+    localStorage.removeItem(this.getCarryForwardDismissKey(todayDate));
+  }
+
   // --- HABITS API ---
   public getHabits(): Habit[] {
     const data = localStorage.getItem(STORAGE_KEYS.HABITS);
@@ -1105,6 +1306,67 @@ class StorageService {
     authenticatedFetch(`/api/habits/${habitId}`, { method: 'DELETE' }).catch(() => {});
     this.syncWithServer(true);
     return true;
+  }
+
+  public captureHabitSnapshot(
+    habitId: string
+  ): { habit: Habit; completions: HabitCompletion[]; priorityDates: string[] } | null {
+    const habit = this.getHabits().find((h) => h.id === habitId);
+    if (!habit) return null;
+    const completions = this.getHabitCompletions()
+      .filter((c) => c.habitId === habitId)
+      .map((c) => ({ ...c }));
+    const allPriorities = this.getAllDailyPriorities();
+    const habitItemId = `h_item_${habitId}`;
+    const priorityDates: string[] = [];
+    for (const date in allPriorities) {
+      if (allPriorities[date]?.includes(habitItemId) || allPriorities[date]?.includes(habitId)) {
+        priorityDates.push(date);
+      }
+    }
+    return {
+      habit: { ...habit },
+      completions,
+      priorityDates,
+    };
+  }
+
+  public restoreHabitSnapshot(snapshot: {
+    habit: Habit;
+    completions: HabitCompletion[];
+    priorityDates: string[];
+  }): Habit {
+    const habits = this.getHabits();
+    const existingIdx = habits.findIndex((h) => h.id === snapshot.habit.id);
+    if (existingIdx !== -1) {
+      habits[existingIdx] = { ...snapshot.habit };
+    } else {
+      habits.push({ ...snapshot.habit });
+    }
+    localStorage.setItem(STORAGE_KEYS.HABITS, JSON.stringify(habits));
+
+    if (snapshot.completions.length > 0) {
+      const existingCompletions = this.getHabitCompletions().filter((c) => c.habitId !== snapshot.habit.id);
+      localStorage.setItem(
+        STORAGE_KEYS.HABIT_COMPLETIONS,
+        JSON.stringify([...existingCompletions, ...snapshot.completions])
+      );
+    }
+
+    if (snapshot.priorityDates.length > 0) {
+      const allPriorities = this.getAllDailyPriorities();
+      const habitItemId = `h_item_${snapshot.habit.id}`;
+      for (const date of snapshot.priorityDates) {
+        const list = allPriorities[date] || [];
+        if (!list.includes(habitItemId) && list.length < 3) {
+          allPriorities[date] = [...list, habitItemId];
+        }
+      }
+      localStorage.setItem(STORAGE_KEYS.DAILY_PRIORITIES, JSON.stringify(allPriorities));
+    }
+
+    this.syncWithServer(true);
+    return snapshot.habit;
   }
 
   // --- HABIT COMPLETIONS API ---
@@ -1997,20 +2259,23 @@ class StorageService {
   // --- STREAK PROTECTION & RECOVERY ENGINE ---
 
   public getStreakProtectionState(): StreakProtectionState {
+    const defaultState: StreakProtectionState = {
+      availableFreezes: 1, // 1 available as shown in user example!
+      maxFreezes: 2,
+      activeFreezeDate: null,
+      frozenDates: [],
+      lastFreezeUsedAt: null,
+      lastRecoveryAt: null,
+      recoveryCooldownDays: 14,
+      recoveredDates: [],
+      recoveredHistory: [],
+      lastMilestoneAwardedStreak: 0,
+    };
+    if (typeof localStorage === 'undefined') {
+      return defaultState;
+    }
     const data = localStorage.getItem(STORAGE_KEYS.STREAK_PROTECTION);
     if (!data) {
-      const defaultState: StreakProtectionState = {
-        availableFreezes: 1, // 1 available as shown in user example!
-        maxFreezes: 2,
-        activeFreezeDate: null,
-        frozenDates: [],
-        lastFreezeUsedAt: null,
-        lastRecoveryAt: null,
-        recoveryCooldownDays: 14,
-        recoveredDates: [],
-        recoveredHistory: [],
-        lastMilestoneAwardedStreak: 0,
-      };
       localStorage.setItem(STORAGE_KEYS.STREAK_PROTECTION, JSON.stringify(defaultState));
       return defaultState;
     }
@@ -2030,25 +2295,19 @@ class StorageService {
         lastMilestoneAwardedStreak: parsed.lastMilestoneAwardedStreak || 0,
       };
     } catch {
-      return {
-        availableFreezes: 1,
-        maxFreezes: 2,
-        activeFreezeDate: null,
-        frozenDates: [],
-        lastFreezeUsedAt: null,
-        lastRecoveryAt: null,
-        recoveryCooldownDays: 14,
-        recoveredDates: [],
-        recoveredHistory: [],
-        lastMilestoneAwardedStreak: 0,
-      };
+      return defaultState;
     }
   }
 
   public saveStreakProtectionState(state: StreakProtectionState): void {
     // Strictly cap available freezes at maxFreezes to prevent inflation abuse
     state.availableFreezes = Math.min(state.maxFreezes, Math.max(0, state.availableFreezes));
-    localStorage.setItem(STORAGE_KEYS.STREAK_PROTECTION, JSON.stringify(state));
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(STORAGE_KEYS.STREAK_PROTECTION, JSON.stringify(state));
+    }
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('habits:streak_protection_updated', { detail: state }));
+    }
     this.syncWithServer();
   }
 
@@ -3707,7 +3966,7 @@ class StorageService {
             window.dispatchEvent(new CustomEvent('habits:categories_updated', { detail: data.categories }));
           }
 
-          // Clean out any legacy mock spaced revisions from localStorage
+          // Clean out any legacy mock spaced revisions from localStorage first
           const rawRevs = localStorage.getItem(STORAGE_KEYS.SPACED_REVISIONS);
           if (rawRevs) {
             try {
@@ -3730,6 +3989,89 @@ class StorageService {
               localStorage.setItem(STORAGE_KEYS.SPACED_REVISIONS, JSON.stringify([]));
             }
           }
+
+          // Hydrate cloud-synced study modules (mock tests, spaced revisions, revision subjects,
+          // streak protection, daily study targets). If server has not yet persisted study modules
+          // for an upgrading account (studyModulesPersisted === false), preserve existing local
+          // records and push them to cloud once instead of wiping them.
+          const serverHasPersistedStudyModules = Boolean(data.studyModulesPersisted);
+          let needsStudyModulesMigration = false;
+          const currentUser = this.getUser();
+          const effectiveUserKey = (currentUser?.email || currentUser?.id || 'default').toLowerCase().trim();
+
+          // 1. Mock Tests
+          const localMockTests = this.getMockTests();
+          if (Array.isArray(data.mockTests)) {
+            if (serverHasPersistedStudyModules || data.mockTests.length > 0 || localMockTests.length === 0) {
+              this.inMemoryMockTests.set(effectiveUserKey, data.mockTests);
+              localStorage.setItem(`mock_tests_${effectiveUserKey}`, JSON.stringify(data.mockTests));
+              window.dispatchEvent(new CustomEvent('tracker:mock_tests_updated', { detail: data.mockTests }));
+            } else {
+              needsStudyModulesMigration = true;
+            }
+          }
+
+          // 2. Spaced Revision Schedules
+          const localRevisionSchedules = this.getRevisionSchedules();
+          if (Array.isArray(data.revisionSchedules)) {
+            if (serverHasPersistedStudyModules || data.revisionSchedules.length > 0 || localRevisionSchedules.length === 0) {
+              localStorage.setItem(STORAGE_KEYS.SPACED_REVISIONS, JSON.stringify(data.revisionSchedules));
+              window.dispatchEvent(new CustomEvent('habits:revision_schedules_updated', { detail: data.revisionSchedules }));
+            } else {
+              needsStudyModulesMigration = true;
+            }
+          }
+
+          // 3. Revision Subjects
+          const revSubjectsKey = this.getRevisionSubjectsStorageKey();
+          const hasLocalCustomRevisionSubjects = localStorage.getItem(revSubjectsKey) !== null;
+          if (Array.isArray(data.revisionSubjects)) {
+            if (serverHasPersistedStudyModules || data.revisionSubjects.length > 0) {
+              if (data.revisionSubjects.length > 0 || serverHasPersistedStudyModules) {
+                localStorage.setItem(revSubjectsKey, JSON.stringify(data.revisionSubjects));
+                window.dispatchEvent(new CustomEvent('habits:revision_subjects_updated', { detail: data.revisionSubjects }));
+              }
+            } else if (hasLocalCustomRevisionSubjects) {
+              needsStudyModulesMigration = true;
+            }
+          }
+
+          // 4. Streak Protection State
+          const localStreakState = this.getStreakProtectionState();
+          const hasNonDefaultLocalStreak =
+            localStreakState.availableFreezes !== 1 ||
+            localStreakState.activeFreezeDate !== null ||
+            localStreakState.frozenDates.length > 0 ||
+            localStreakState.recoveredDates.length > 0 ||
+            localStreakState.recoveredHistory.length > 0 ||
+            localStreakState.lastMilestoneAwardedStreak > 0 ||
+            localStreakState.lastFreezeUsedAt !== null ||
+            localStreakState.lastRecoveryAt !== null;
+
+          if (data.streakProtection && typeof data.streakProtection === 'object' && !Array.isArray(data.streakProtection)) {
+            localStorage.setItem(STORAGE_KEYS.STREAK_PROTECTION, JSON.stringify(data.streakProtection));
+            window.dispatchEvent(new CustomEvent('habits:streak_protection_updated', { detail: data.streakProtection }));
+          } else if (!serverHasPersistedStudyModules && hasNonDefaultLocalStreak) {
+            needsStudyModulesMigration = true;
+          }
+
+          // 5. Daily Study Targets
+          const localDailyTargets = this.getAllDailyStudyTargets();
+          if (data.dailyStudyTargets && typeof data.dailyStudyTargets === 'object' && !Array.isArray(data.dailyStudyTargets)) {
+            const serverTargetKeys = Object.keys(data.dailyStudyTargets);
+            const localTargetKeys = Object.keys(localDailyTargets);
+            if (serverHasPersistedStudyModules || serverTargetKeys.length > 0 || localTargetKeys.length === 0) {
+              localStorage.setItem(this.getDailyStudyTargetsStorageKey(), JSON.stringify(data.dailyStudyTargets));
+              window.dispatchEvent(new CustomEvent('habits:study_target_updated', { detail: data.dailyStudyTargets }));
+            } else {
+              needsStudyModulesMigration = true;
+            }
+          }
+
+          if (needsStudyModulesMigration) {
+            this.syncWithServer(true);
+          }
+
           localStorage.setItem(STORAGE_KEYS.INITIALIZED, 'true');
 
           const tasksCount = data.tasks?.length ?? 0;
@@ -3801,7 +4143,18 @@ class StorageService {
 
   public clearUserData(): void {
     if (typeof window === 'undefined') return;
+    // Capture user-scoped storage keys BEFORE removing STORAGE_KEYS.USER
+    const currentUser = this.getUser();
+    const effectiveUserKey = (currentUser?.email || currentUser?.id || 'default').toLowerCase().trim();
+    const categoryKey = this.getCategoryStorageKey();
+    const revisionSubjectsKey = this.getRevisionSubjectsStorageKey();
+    const dailyStudyTargetsKey = this.getDailyStudyTargetsStorageKey();
+    const dailyNotesKey = this.getDailyNotesStorageKey();
+    const syllabusKey = this.getSyllabusStorageKey();
+
     this.lastSyncedPayloadHash = '';
+    this.inMemoryMockTests.clear();
+
     localStorage.removeItem(STORAGE_KEYS.USER);
     localStorage.removeItem(STORAGE_KEYS.TASKS);
     localStorage.removeItem(STORAGE_KEYS.HABITS);
@@ -3815,7 +4168,12 @@ class StorageService {
     localStorage.removeItem(STORAGE_KEYS.INITIALIZED);
     localStorage.removeItem(STORAGE_KEYS.AI_COACH_ANALYSIS);
     localStorage.removeItem(STORAGE_KEYS.CATEGORIES);
-    localStorage.removeItem(this.getCategoryStorageKey());
+    localStorage.removeItem(categoryKey);
+    localStorage.removeItem(`mock_tests_${effectiveUserKey}`);
+    localStorage.removeItem(revisionSubjectsKey);
+    localStorage.removeItem(dailyStudyTargetsKey);
+    localStorage.removeItem(dailyNotesKey);
+    localStorage.removeItem(syllabusKey);
   }
 
   // --- SERVER SYNCHRONIZATION ---
@@ -3871,6 +4229,11 @@ class StorageService {
             dailyPriorities: this.getAllDailyPriorities(),
             dailyNotes: this.getAllDailyNotes(this.getAuthenticatedUserId()),
             categories: this.getCategories(),
+            mockTests: this.getMockTests(),
+            revisionSchedules: this.getRevisionSchedules(),
+            revisionSubjects: this.getRevisionSubjects(),
+            streakProtection: this.getStreakProtectionState(),
+            dailyStudyTargets: this.getAllDailyStudyTargets(),
           };
 
           const serialized = JSON.stringify(payload);
@@ -4098,6 +4461,7 @@ class StorageService {
         window.dispatchEvent(new CustomEvent('habits:revision_subjects_updated', { detail: cleaned }));
       }
     }
+    this.syncWithServer(true);
     return cleaned;
   }
 
@@ -4150,6 +4514,11 @@ class StorageService {
       this.syncRevisionTasksForDate(schedule.nextRevisionDate);
     }
 
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('habits:revision_schedules_updated', { detail: schedules }));
+    }
+    this.syncWithServer(true);
+
     return schedule;
   }
 
@@ -4165,6 +4534,11 @@ class StorageService {
     if (cleanTasks.length !== tasks.length) {
       localStorage.setItem(STORAGE_KEYS.TASKS, JSON.stringify(cleanTasks));
     }
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('habits:revision_schedules_updated', { detail: filtered }));
+    }
+    this.syncWithServer(true);
 
     return true;
   }
@@ -4245,6 +4619,150 @@ class StorageService {
     return tasks;
   }
 
+  public findRevisionScheduleForSyllabusTopic(
+    topicId: string,
+    subjectName?: string,
+    topicName?: string
+  ): TopicRevisionSchedule | null {
+    const schedules = this.getRevisionSchedules();
+    const byId = schedules.find((s) => s.syllabusTopicId && s.syllabusTopicId === topicId);
+    if (byId) return byId;
+    if (subjectName && topicName) {
+      const subLower = subjectName.trim().toLowerCase();
+      const topLower = topicName.trim().toLowerCase();
+      const byName = schedules.find(
+        (s) => s.subject.trim().toLowerCase() === subLower && s.topic.trim().toLowerCase() === topLower
+      );
+      if (byName) return byName;
+    }
+    return null;
+  }
+
+  public ensureRevisionScheduleForSyllabusTopic(
+    planId: string,
+    subjectName: string,
+    topic: SyllabusTopic,
+    learnedDate?: string
+  ): TopicRevisionSchedule {
+    const existing = this.findRevisionScheduleForSyllabusTopic(topic.id, subjectName, topic.name);
+    if (existing) {
+      if (!existing.syllabusTopicId || !existing.syllabusPlanId) {
+        existing.syllabusPlanId = planId;
+        existing.syllabusTopicId = topic.id;
+        return this.saveRevisionSchedule(existing);
+      }
+      return existing;
+    }
+
+    // Ensure subject exists in user's revision subjects list
+    const currentSubjects = this.getRevisionSubjects();
+    if (!currentSubjects.some((s) => s.trim().toLowerCase() === subjectName.trim().toLowerCase())) {
+      this.addRevisionSubject(subjectName);
+    }
+
+    return this.createTopicRevision({
+      subject: subjectName,
+      topic: topic.name,
+      learnedDate: learnedDate || (topic.completedAt ? topic.completedAt.slice(0, 10) : getCurrentIST().dateStr),
+      notes: topic.notes,
+      syllabusPlanId: planId,
+      syllabusTopicId: topic.id,
+    });
+  }
+
+  private syncLinkedSyllabusFromRevisionSchedule(sched: TopicRevisionSchedule): void {
+    if (typeof window === 'undefined') return;
+    const plans = this.getSyllabusPlans();
+    if (plans.length === 0) return;
+
+    let matchedPlan: SyllabusPlan | null = null;
+    let matchedSubId = '';
+    let matchedChapId = '';
+    let matchedTopic: SyllabusTopic | null = null;
+
+    const subLower = sched.subject.trim().toLowerCase();
+    const topLower = sched.topic.trim().toLowerCase();
+
+    for (const plan of plans) {
+      if (sched.syllabusPlanId && plan.id !== sched.syllabusPlanId) continue;
+      for (const sub of plan.subjects || []) {
+        for (const chap of sub.chapters || []) {
+          for (const top of chap.topics || []) {
+            const idMatch = Boolean(sched.syllabusTopicId && top.id === sched.syllabusTopicId);
+            const nameMatch =
+              sub.name.trim().toLowerCase() === subLower && top.name.trim().toLowerCase() === topLower;
+            if (idMatch || nameMatch) {
+              matchedPlan = plan;
+              matchedSubId = sub.id;
+              matchedChapId = chap.id;
+              matchedTopic = top;
+              break;
+            }
+          }
+          if (matchedTopic) break;
+        }
+        if (matchedTopic) break;
+      }
+      if (matchedTopic) break;
+    }
+
+    if (!matchedPlan || !matchedTopic) return;
+
+    const postLearnSteps = (sched.steps || []).filter((s) => s.dayOffset > 0);
+    const completedPostSteps = postLearnSteps.filter((s) => s.completed);
+    const todayIST = getCurrentIST().dateStr;
+
+    const buildRevInfo = (idx: number) => {
+      const step = completedPostSteps[idx];
+      if (!step) return { completed: false };
+      return {
+        completed: true,
+        date: step.completedAt ? step.completedAt.slice(0, 10) : step.scheduledDate || todayIST,
+      };
+    };
+
+    const nextR1 = buildRevInfo(0);
+    const nextR2 = buildRevInfo(1);
+    const nextR3 = buildRevInfo(2);
+    const latestStep = completedPostSteps[completedPostSteps.length - 1];
+    const nextLastRevDate = latestStep
+      ? latestStep.completedAt?.slice(0, 10) || latestStep.scheduledDate || todayIST
+      : matchedTopic.lastRevisionDate;
+
+    const changed =
+      matchedTopic.revision1?.completed !== nextR1.completed ||
+      matchedTopic.revision2?.completed !== nextR2.completed ||
+      matchedTopic.revision3?.completed !== nextR3.completed ||
+      matchedTopic.nextRevisionDate !== sched.nextRevisionDate;
+
+    if (!changed) return;
+
+    matchedTopic.revision1 = nextR1;
+    matchedTopic.revision2 = nextR2;
+    matchedTopic.revision3 = nextR3;
+    matchedTopic.lastRevisionDate = nextLastRevDate;
+    matchedTopic.nextRevisionDate = sched.nextRevisionDate;
+    matchedTopic.updatedAt = new Date().toISOString();
+    matchedPlan.updatedAt = matchedTopic.updatedAt;
+
+    this.saveSyllabusPlans(plans);
+
+    authenticatedFetch(
+      `/api/syllabus/${matchedPlan.id}/subjects/${matchedSubId}/chapters/${matchedChapId}/topics/${matchedTopic.id}`,
+      {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          revision1: nextR1,
+          revision2: nextR2,
+          revision3: nextR3,
+          lastRevisionDate: nextLastRevDate,
+          nextRevisionDate: sched.nextRevisionDate,
+        }),
+      }
+    ).catch(() => {});
+  }
+
   public createTopicRevision(params: {
     subject: string;
     topic: string;
@@ -4254,18 +4772,35 @@ class StorageService {
     questionsAttempted?: number;
     questionsCorrect?: number;
     accuracy?: number;
+    syllabusPlanId?: string;
+    syllabusTopicId?: string;
   }): TopicRevisionSchedule {
     const schedules = this.getRevisionSchedules();
     const learnedDate = params.learnedDate || getCurrentIST().dateStr;
-    const intervals = params.customIntervals && params.customIntervals.length > 0 
-      ? params.customIntervals 
+    const intervals = params.customIntervals && params.customIntervals.length > 0
+      ? params.customIntervals
       : DEFAULT_REVISION_INTERVALS;
 
-    // Check duplicate schedule for exact same subject and topic
+    // Check duplicate schedule by syllabusTopicId or exact same subject and topic
     const existing = schedules.find(
-      (s) => s.subject.toLowerCase() === params.subject.toLowerCase() && s.topic.toLowerCase() === params.topic.toLowerCase()
+      (s) =>
+        (params.syllabusTopicId && s.syllabusTopicId === params.syllabusTopicId) ||
+        (s.subject.toLowerCase() === params.subject.toLowerCase() &&
+          s.topic.toLowerCase() === params.topic.toLowerCase())
     );
     if (existing) {
+      let updatedLink = false;
+      if (params.syllabusPlanId && !existing.syllabusPlanId) {
+        existing.syllabusPlanId = params.syllabusPlanId;
+        updatedLink = true;
+      }
+      if (params.syllabusTopicId && !existing.syllabusTopicId) {
+        existing.syllabusTopicId = params.syllabusTopicId;
+        updatedLink = true;
+      }
+      if (updatedLink) {
+        return this.saveRevisionSchedule(existing);
+      }
       return existing;
     }
 
@@ -4285,7 +4820,7 @@ class StorageService {
 
     const newSchedule: TopicRevisionSchedule = {
       id: scheduleId,
-      userId: 'usr_1',
+      userId: this.getAuthenticatedUserId() || 'usr_1',
       subject: params.subject,
       topic: params.topic,
       learnedDate,
@@ -4295,6 +4830,8 @@ class StorageService {
       nextRevisionDate: nextStep ? nextStep.scheduledDate : undefined,
       status: nextStep ? 'active' : 'completed',
       totalRevisionsCompleted: steps.filter((s) => s.completed).length,
+      syllabusPlanId: params.syllabusPlanId,
+      syllabusTopicId: params.syllabusTopicId,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
@@ -4308,6 +4845,11 @@ class StorageService {
     if (newSchedule.nextRevisionDate) {
       this.syncRevisionTasksForDate(newSchedule.nextRevisionDate);
     }
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('habits:revision_schedules_updated', { detail: schedules }));
+    }
+    this.syncWithServer(true);
 
     return newSchedule;
   }
@@ -4374,6 +4916,14 @@ class StorageService {
       this.syncRevisionTasksForDate(sched.nextRevisionDate);
     }
 
+    // Mirror completion back to linked Syllabus topic (R1 / R2 / R3)
+    this.syncLinkedSyllabusFromRevisionSchedule(sched);
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('habits:revision_schedules_updated', { detail: schedules }));
+    }
+    this.syncWithServer(true);
+
     return { schedule: sched, nextStep: nextIncomplete || null };
   }
 
@@ -4418,6 +4968,14 @@ class StorageService {
     if (tasksUpdated && typeof window !== 'undefined') {
       localStorage.setItem(STORAGE_KEYS.TASKS, JSON.stringify(tasks));
     }
+
+    // Mirror uncheck back to linked Syllabus topic (R1 / R2 / R3)
+    this.syncLinkedSyllabusFromRevisionSchedule(sched);
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('habits:revision_schedules_updated', { detail: schedules }));
+    }
+    this.syncWithServer(true);
 
     return sched;
   }
@@ -4501,6 +5059,11 @@ class StorageService {
       this.syncRevisionTasksForDate(sched.nextRevisionDate);
     }
 
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('habits:revision_schedules_updated', { detail: schedules }));
+    }
+    this.syncWithServer(true);
+
     return sched;
   }
 
@@ -4570,6 +5133,7 @@ class StorageService {
     } catch {
       // Ignore
     }
+    this.syncWithServer(true);
   }
 
   public deleteMockTest(id: string, userId?: string): void {
@@ -4588,6 +5152,107 @@ class StorageService {
     } catch {
       // Ignore
     }
+    this.syncWithServer(true);
+  }
+
+  // --- DAILY STUDY TARGETS (USER-SCOPED & CLOUD-SYNCED) ---
+
+  public getDailyStudyTargetsStorageKey(emailOrId?: string): string {
+    const user = this.getUser();
+    const userKey = (emailOrId || user?.email || user?.id || 'default').toLowerCase().trim();
+    return `${STORAGE_KEYS.DAILY_STUDY_TARGETS}_${userKey}`;
+  }
+
+  public getAllDailyStudyTargets(userId?: string): Record<string, number> {
+    if (typeof localStorage === 'undefined') return {};
+    const key = this.getDailyStudyTargetsStorageKey(userId);
+    const result: Record<string, number> = {};
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          for (const [k, v] of Object.entries(parsed)) {
+            const num = typeof v === 'number' ? v : Number(v);
+            if (Number.isFinite(num) && num >= 1 && num <= 16) {
+              result[k] = Math.round(num * 2) / 2;
+            }
+          }
+        }
+      }
+      // Graceful migration fallback from legacy per-user / global localStorage keys
+      if (Object.keys(result).length === 0) {
+        const user = this.getUser();
+        const userKey = (userId || user?.email || user?.id || 'default').toLowerCase().trim();
+        const legacyUser = localStorage.getItem(`daily_study_target_hours_${userKey}`);
+        const legacyGlobal = localStorage.getItem('ssc_cgl_daily_study_target_hours');
+        const candidate = legacyUser || legacyGlobal;
+        if (candidate) {
+          const parsed = parseFloat(candidate);
+          if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 16) {
+            result.default = Math.round(parsed * 2) / 2;
+          }
+        }
+      }
+    } catch {
+      // Fallback
+    }
+    return result;
+  }
+
+  public getDailyStudyTargetHours(dateKey?: string, userId?: string): number {
+    const targets = this.getAllDailyStudyTargets(userId);
+    if (dateKey && typeof targets[dateKey] === 'number' && targets[dateKey] > 0) {
+      return targets[dateKey];
+    }
+    if (typeof localStorage !== 'undefined' && dateKey) {
+      try {
+        const user = this.getUser();
+        const userKey = (userId || user?.email || user?.id || 'default').toLowerCase().trim();
+        const legacyDate = localStorage.getItem(`daily_study_target_hours_${userKey}_${dateKey}`);
+        if (legacyDate) {
+          const parsed = parseFloat(legacyDate);
+          if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 16) {
+            return Math.round(parsed * 2) / 2;
+          }
+        }
+      } catch {
+        // Fallback
+      }
+    }
+    if (typeof targets.default === 'number' && targets.default > 0) {
+      return targets.default;
+    }
+    return 5;
+  }
+
+  public setDailyStudyTargetHours(hours: number, dateKey?: string, userId?: string): number {
+    const sanitized = Math.round(Math.max(1, Math.min(16, hours)) * 2) / 2;
+    const targets = this.getAllDailyStudyTargets(userId);
+    targets.default = sanitized;
+    if (dateKey && /^\d{4}-\d{2}-\d{2}$/.test(dateKey)) {
+      targets[dateKey] = sanitized;
+    }
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(this.getDailyStudyTargetsStorageKey(userId), JSON.stringify(targets));
+        // Keep legacy keys updated for backward compatibility
+        const user = this.getUser();
+        const userKey = (userId || user?.email || user?.id || 'default').toLowerCase().trim();
+        if (dateKey) {
+          localStorage.setItem(`daily_study_target_hours_${userKey}_${dateKey}`, String(sanitized));
+        }
+        localStorage.setItem(`daily_study_target_hours_${userKey}`, String(sanitized));
+        localStorage.setItem('ssc_cgl_daily_study_target_hours', String(sanitized));
+      }
+      if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('habits:study_target_updated', { detail: targets }));
+      }
+    } catch {
+      // Ignore storage error
+    }
+    this.syncWithServer(false);
+    return sanitized;
   }
 
   // ==========================================
@@ -5079,8 +5744,9 @@ class StorageService {
     const currentTopic = chap.topics[idx];
     const now = new Date().toISOString();
 
+    const transitionedToCompleted = updates.status === 'completed' && currentTopic.status !== 'completed';
     let completedAt = currentTopic.completedAt;
-    if (updates.status === 'completed' && currentTopic.status !== 'completed') {
+    if (transitionedToCompleted) {
       completedAt = now;
     } else if (updates.status && updates.status !== 'completed') {
       completedAt = null;
@@ -5094,6 +5760,16 @@ class StorageService {
       updatedAt: now,
     };
 
+    // Auto-enroll completed Syllabus topic into Spaced Revision queue (Day 1, 3, 7, 14, 30)
+    let nextRevisionDate = updated.nextRevisionDate;
+    if (transitionedToCompleted) {
+      const linkedSchedule = this.ensureRevisionScheduleForSyllabusTopic(planId, sub.name, updated);
+      if (linkedSchedule?.nextRevisionDate) {
+        updated.nextRevisionDate = linkedSchedule.nextRevisionDate;
+        nextRevisionDate = linkedSchedule.nextRevisionDate;
+      }
+    }
+
     chap.topics[idx] = updated;
     plan.updatedAt = now;
     this.saveSyllabusPlans(plans);
@@ -5101,7 +5777,10 @@ class StorageService {
     authenticatedFetch(`/api/syllabus/${planId}/subjects/${subjectId}/chapters/${chapterId}/topics/${topicId}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(updates),
+      body: JSON.stringify({
+        ...updates,
+        ...(nextRevisionDate ? { nextRevisionDate } : {}),
+      }),
     }).catch(() => {});
 
     return updated;
@@ -5136,6 +5815,7 @@ class StorageService {
 
     let targetTopic: SyllabusTopic | null = null;
     let targetSubId = '';
+    let targetSubName = '';
     let targetChapId = '';
 
     for (const s of plan.subjects || []) {
@@ -5144,6 +5824,7 @@ class StorageService {
           if (t.id === topicId) {
             targetTopic = t;
             targetSubId = s.id;
+            targetSubName = s.name;
             targetChapId = c.id;
             break;
           }
@@ -5156,7 +5837,8 @@ class StorageService {
     const todayIST = getCurrentIST().dateStr;
     const now = new Date().toISOString();
     const cleanNum = typeof revisionNumber === 'string' ? revisionNumber.replace(/[^1-3]/g, '') : String(revisionNumber);
-    const revKey = `revision${cleanNum}` as 'revision1' | 'revision2' | 'revision3';
+    const revNumInt = Math.max(1, Math.min(3, parseInt(cleanNum, 10) || 1));
+    const revKey = `revision${revNumInt}` as 'revision1' | 'revision2' | 'revision3';
     const currentRev = targetTopic[revKey] || { completed: false };
 
     const newCompleted = !currentRev.completed;
@@ -5172,6 +5854,46 @@ class StorageService {
     targetTopic.updatedAt = now;
     plan.updatedAt = now;
 
+    // Sync R1/R2/R3 toggle forward to linked Spaced Revision schedule
+    let linkedSchedule = this.findRevisionScheduleForSyllabusTopic(topicId, targetSubName, targetTopic.name);
+    if (!linkedSchedule && newCompleted && targetSubName) {
+      linkedSchedule = this.ensureRevisionScheduleForSyllabusTopic(planId, targetSubName, targetTopic);
+    }
+    if (linkedSchedule) {
+      const schedules = this.getRevisionSchedules();
+      const sIdx = schedules.findIndex((s) => s.id === linkedSchedule!.id);
+      if (sIdx !== -1) {
+        const sched = schedules[sIdx];
+        const postLearnSteps = sched.steps.filter((s) => s.dayOffset > 0);
+        const mappedStep = postLearnSteps[revNumInt - 1];
+        if (mappedStep) {
+          mappedStep.completed = newCompleted;
+          mappedStep.completedAt = newCompleted ? now : undefined;
+          sched.totalRevisionsCompleted = sched.steps.filter((s) => s.completed).length;
+          const nextIncomplete = sched.steps.find((s) => !s.completed);
+          if (nextIncomplete) {
+            sched.currentStepIndex = nextIncomplete.stepIndex;
+            sched.nextRevisionDate = nextIncomplete.scheduledDate;
+            sched.status = 'active';
+          } else {
+            sched.status = 'completed';
+            sched.nextRevisionDate = undefined;
+          }
+          sched.updatedAt = now;
+          schedules[sIdx] = sched;
+          if (typeof window !== 'undefined') {
+            localStorage.setItem(STORAGE_KEYS.SPACED_REVISIONS, JSON.stringify(schedules));
+            window.dispatchEvent(new CustomEvent('habits:revision_schedules_updated', { detail: schedules }));
+          }
+          if (sched.nextRevisionDate) {
+            this.syncRevisionTasksForDate(sched.nextRevisionDate);
+          }
+          targetTopic.nextRevisionDate = sched.nextRevisionDate;
+          this.syncWithServer(true);
+        }
+      }
+    }
+
     this.saveSyllabusPlans(plans);
 
     authenticatedFetch(`/api/syllabus/${planId}/subjects/${targetSubId}/chapters/${targetChapId}/topics/${topicId}`, {
@@ -5180,6 +5902,7 @@ class StorageService {
       body: JSON.stringify({
         [revKey]: newRev,
         lastRevisionDate: targetTopic.lastRevisionDate,
+        nextRevisionDate: targetTopic.nextRevisionDate,
       }),
     }).catch(() => {});
 

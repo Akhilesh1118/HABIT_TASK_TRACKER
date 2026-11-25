@@ -170,19 +170,19 @@ export const ActivityGrid: React.FC<ActivityGridProps> = ({
           </h2>
         </div>
 
-        <div className="flex items-center space-x-0.5 min-[380px]:space-x-1 shrink-0">
+        <div className="flex items-center space-x-1 shrink-0">
           <button
             id="prev-month-btn"
             onClick={onPrevMonth}
             aria-label="Previous Month"
-            className="p-1 min-[380px]:p-1.5 rounded-lg text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors cursor-pointer"
+            className="min-w-[36px] min-h-[36px] sm:min-w-0 sm:min-h-0 flex items-center justify-center p-1.5 rounded-lg text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors cursor-pointer"
           >
-            <ChevronLeft className="w-3.5 h-3.5 min-[380px]:w-4 min-[380px]:h-4" />
+            <ChevronLeft className="w-4 h-4" />
           </button>
           <button
             id="today-month-btn"
             onClick={onCurrentMonth}
-            className="text-[11px] sm:text-xs font-semibold px-2 py-0.5 min-[380px]:px-2.5 min-[380px]:py-1 rounded-lg text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 border border-stone-200/60 dark:border-stone-800 transition-colors cursor-pointer"
+            className="min-h-[36px] sm:min-h-0 text-xs font-semibold px-2.5 py-1 rounded-lg text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 border border-stone-200/60 dark:border-stone-800 transition-colors cursor-pointer whitespace-nowrap"
           >
             Today
           </button>
@@ -190,9 +190,9 @@ export const ActivityGrid: React.FC<ActivityGridProps> = ({
             id="next-month-btn"
             onClick={onNextMonth}
             aria-label="Next Month"
-            className="p-1 min-[380px]:p-1.5 rounded-lg text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors cursor-pointer"
+            className="min-w-[36px] min-h-[36px] sm:min-w-0 sm:min-h-0 flex items-center justify-center p-1.5 rounded-lg text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors cursor-pointer"
           >
-            <ChevronRight className="w-3.5 h-3.5 min-[380px]:w-4 min-[380px]:h-4" />
+            <ChevronRight className="w-4 h-4" />
           </button>
         </div>
       </div>
@@ -226,7 +226,7 @@ export const ActivityGrid: React.FC<ActivityGridProps> = ({
               title={tooltipText}
               className={`${getCellClasses(
                 day
-              )} h-12 sm:h-16 lg:h-18 p-1 min-[380px]:p-1.5 sm:p-2 rounded-lg min-[380px]:rounded-xl`}
+              )} min-h-[46px] sm:h-16 lg:h-18 p-1 min-[380px]:p-1.5 sm:p-2 rounded-lg min-[380px]:rounded-xl`}
             >
               {/* Day Number and Today Marker */}
               <div className="w-full flex items-center justify-between">

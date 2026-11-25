@@ -46,8 +46,15 @@ export const StreakProtectionModal: React.FC<StreakProtectionModalProps> = ({
         onClose();
       }
     };
+    const handleStreakSync = () => {
+      setRefreshNonce((n) => n + 1);
+    };
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener('habits:streak_protection_updated', handleStreakSync);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('habits:streak_protection_updated', handleStreakSync);
+    };
   }, [isOpen, onClose]);
 
   if (!isOpen) return null;
