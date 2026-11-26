@@ -35,9 +35,11 @@ function clearGlobalTimer(): void {
   }
 }
 
+export type FocusTaskCompleteResult = { ok: boolean; changed?: boolean; reverted?: boolean; error?: string };
+
 export function useFocusTimer(
   todayDate: string,
-  onTaskCompleteRequested?: (taskId: string, isHabit: boolean) => void,
+  onTaskCompleteRequested?: (taskId: string, isHabit: boolean) => void | Promise<void | FocusTaskCompleteResult>,
   onSessionSaved?: (session: FocusSession) => void
 ) {
   const [timerState, setTimerState] = useState<ActiveFocusTimerState>(() => {
@@ -98,6 +100,7 @@ export function useFocusTimer(
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
   const stateRef = useRef(timerState);
   stateRef.current = timerState;
+  const isCompletingRef = useRef<boolean>(false);
 
   // Persist state changes to storage
   useEffect(() => {
@@ -175,12 +178,17 @@ export function useFocusTimer(
         }));
       }
     } else {
-      setTimerState((prev) => ({
-        ...prev,
-        remainingSeconds: remaining,
-        elapsedSeconds: elapsed,
-        lastTickAt: now,
-      }));
+      setTimerState((prev) => {
+        if (prev.remainingSeconds === remaining && prev.elapsedSeconds === elapsed) {
+          return prev;
+        }
+        return {
+          ...prev,
+          remainingSeconds: remaining,
+          elapsedSeconds: elapsed,
+          lastTickAt: now,
+        };
+      });
     }
   }, [soundEnabled, todayDate, onSessionSaved, onTaskCompleteRequested]);
 
@@ -201,9 +209,14 @@ export function useFocusTimer(
 
   // Actions: Start
   const start = useCallback((options?: StartSessionOptions) => {
+    if (stateRef.current.status === 'running' && !options) {
+      return;
+    }
+    isCompletingRef.current = false;
     clearGlobalTimer();
 
     setTimerState((prev) => {
+      if (prev.status === 'running' && !options) return prev;
       const mode = options?.mode || prev.mode;
       let focusMins = prev.focusMinutes;
       let breakMins = prev.breakMinutes;
@@ -283,6 +296,7 @@ export function useFocusTimer(
   // Actions: Stop (in-app confirmation handled by ZenFocusMode ConfirmDialog)
   const stop = useCallback((_confirmPrompt: boolean = false) => {
     const curr = stateRef.current;
+    isCompletingRef.current = false;
 
     clearGlobalTimer();
 
@@ -331,13 +345,20 @@ export function useFocusTimer(
       };
     });
     storageService.clearActiveTimerState();
-  }, [timerState.status, todayDate, onSessionSaved]);
+  }, [todayDate, onSessionSaved]);
 
   // Actions: Complete session early or finalize
-  const complete = useCallback((markTaskDone: boolean = true) => {
+  const complete = useCallback(async (markTaskDone: boolean = true): Promise<{
+    completed: boolean;
+    taskSyncOk: boolean;
+    taskSyncError?: string;
+  }> => {
     clearGlobalTimer();
     const curr = stateRef.current;
-    if (curr.status === 'completed') return; // Prevent duplicate submissions!
+    if (isCompletingRef.current || curr.status === 'completed') {
+      return { completed: false, taskSyncOk: true }; // Prevent duplicate submissions!
+    }
+    isCompletingRef.current = true;
     const now = Date.now();
 
     // Actual focus seconds: accumulated focus time across prior intervals + current focus segment
@@ -374,11 +395,6 @@ export function useFocusTimer(
       playFocusChime('focus_complete');
     }
 
-    // If requested, mark associated task / habit completed in parent
-    if (markTaskDone && curr.taskId && onTaskCompleteRequested) {
-      onTaskCompleteRequested(curr.taskId, Boolean(curr.isHabit));
-    }
-
     setTimerState((prev) => ({
       ...prev,
       status: 'completed',
@@ -389,6 +405,24 @@ export function useFocusTimer(
       savedRemainingFocusSeconds: undefined,
     }));
     storageService.clearActiveTimerState();
+
+    // If requested, mark associated task / habit completed in parent and await verification
+    let taskSyncOk = true;
+    let taskSyncError: string | undefined;
+    if (markTaskDone && curr.taskId && onTaskCompleteRequested) {
+      try {
+        const res = await onTaskCompleteRequested(curr.taskId, Boolean(curr.isHabit));
+        if (res && typeof res === 'object' && res.ok === false) {
+          taskSyncOk = false;
+          taskSyncError = res.error;
+        }
+      } catch (err: any) {
+        taskSyncOk = false;
+        taskSyncError = err?.message || 'Failed to update linked task completion.';
+      }
+    }
+
+    return { completed: true, taskSyncOk, taskSyncError };
   }, [soundEnabled, todayDate, onTaskCompleteRequested, onSessionSaved]);
 
   // Start break phase
@@ -495,16 +529,41 @@ export function useFocusTimer(
     syllabusTopicId?: string;
     syllabusSubject?: string;
   }) => {
-    setTimerState((prev) => ({
-      ...prev,
-      taskId: task.id,
-      taskTitle: task.title,
-      taskCategory: task.category || prev.taskCategory,
-      isHabit: task.isHabit,
-      syllabusTopicId: task.syllabusTopicId,
-      syllabusSubject: task.syllabusSubject,
-      autoMarkTaskComplete: true,
-    }));
+    isCompletingRef.current = false;
+    const normalizedId =
+      task.id && task.isHabit && task.id.startsWith('h_item_')
+        ? task.id.slice('h_item_'.length)
+        : task.id;
+    setTimerState((prev) => {
+      const resetAfterCompletion = prev.status === 'completed';
+      const defaultSecs = prev.focusMinutes * 60;
+      const now = Date.now();
+      return {
+        ...prev,
+        ...(resetAfterCompletion
+          ? {
+              sessionId: `foc_${now}`,
+              status: 'idle' as const,
+              isBreakPhase: false,
+              totalSeconds: defaultSecs,
+              remainingSeconds: defaultSecs,
+              elapsedSeconds: 0,
+              accumulatedFocusSeconds: 0,
+              savedRemainingFocusSeconds: undefined,
+              targetEndTime: null,
+              lastTickAt: now,
+              startedAt: new Date(now).toISOString(),
+            }
+          : {}),
+        taskId: normalizedId,
+        taskTitle: task.title,
+        taskCategory: task.category || prev.taskCategory,
+        isHabit: Boolean(task.isHabit),
+        syllabusTopicId: task.syllabusTopicId,
+        syllabusSubject: task.syllabusSubject,
+        autoMarkTaskComplete: true,
+      };
+    });
   }, []);
 
   // Update auto-mark complete preference

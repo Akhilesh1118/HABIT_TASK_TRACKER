@@ -61,7 +61,10 @@ export default async function handler(req: Request, res: Response) {
   const lastPart = pathParts[pathParts.length - 1];
   const isToggleAction = urlPath.endsWith('/toggle') || req.query?.action === 'toggle';
   const isCompletions = urlPath.endsWith('/completions') || req.query?.action === 'completions';
-  const urlId = (req.query?.id as string) || (lastPart && !['habits', 'toggle', 'completions'].includes(lastPart) ? lastPart : '');
+  const pathIdCandidate = isToggleAction ? pathParts[pathParts.length - 2] : lastPart;
+  const urlId =
+    (req.query?.id as string) ||
+    (pathIdCandidate && !['habits', 'toggle', 'completions'].includes(pathIdCandidate) ? pathIdCandidate : '');
 
   // 1. GET - Retrieve all habits or completions
   if (req.method === 'GET') {

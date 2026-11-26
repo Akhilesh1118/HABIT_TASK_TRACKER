@@ -25,7 +25,11 @@ export const QuickNotesCard: React.FC<QuickNotesCardProps> = ({
   const [isNotesExpanded, setIsNotesExpanded] = useState(true);
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
 
-  const saveTimerRef = React.useRef<NodeJS.Timeout | null>(null);
+  const saveTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const statusTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const copiedTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isDirtyRef = React.useRef<boolean>(false);
+  const isMountedRef = React.useRef<boolean>(true);
   const latestNotesRef = React.useRef<string>(quickNotes);
   const selectedDateRef = React.useRef<string>(selectedDate);
 
@@ -34,32 +38,50 @@ export const QuickNotesCard: React.FC<QuickNotesCardProps> = ({
     latestNotesRef.current = quickNotes;
   }, [quickNotes]);
 
-  const flushSave = async (valToSave = latestNotesRef.current) => {
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      if (statusTimerRef.current) clearTimeout(statusTimerRef.current);
+      if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+    };
+  }, []);
+
+  const flushSave = async (valToSave = latestNotesRef.current, force = false) => {
     if (saveTimerRef.current) {
       clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
     }
+    if (!force && !isDirtyRef.current) return;
+    isDirtyRef.current = false;
     const dateToSave = selectedDateRef.current;
     storageService.setDailyNotes(dateToSave, valToSave, userId);
-    setSaveStatus('saving');
+    if (isMountedRef.current) setSaveStatus('saving');
     try {
       const ok = await storageService.syncDailyNotesToServer(userId, dateToSave, valToSave);
+      if (!isMountedRef.current) return;
       if (ok) {
         setSaveStatus('saved');
-        setTimeout(() => setSaveStatus('idle'), 2500);
+        if (statusTimerRef.current) clearTimeout(statusTimerRef.current);
+        statusTimerRef.current = setTimeout(() => {
+          if (isMountedRef.current) setSaveStatus('idle');
+        }, 2500);
       } else {
         setSaveStatus('idle');
       }
     } catch {
-      setSaveStatus('idle');
+      if (isMountedRef.current) setSaveStatus('idle');
     }
   };
 
   // Synchronize Quick Notes when selectedDate changes (flush any pending edits first)
   useEffect(() => {
-    if (saveTimerRef.current) {
-      clearTimeout(saveTimerRef.current);
-      saveTimerRef.current = null;
+    if (saveTimerRef.current || isDirtyRef.current) {
+      if (saveTimerRef.current) {
+        clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+      isDirtyRef.current = false;
       storageService.setDailyNotes(selectedDateRef.current, latestNotesRef.current, userId);
       void storageService.syncDailyNotesToServer(userId, selectedDateRef.current, latestNotesRef.current);
     }
@@ -70,13 +92,16 @@ export const QuickNotesCard: React.FC<QuickNotesCardProps> = ({
     setSaveStatus('idle');
   }, [selectedDate, userId]);
 
-  // Flush pending changes on unmount or browser navigation
+  // Flush pending changes on unmount or browser navigation (only when dirty!)
   useEffect(() => {
     const handleImmediateFlush = () => {
+      const hasPendingWork = Boolean(saveTimerRef.current) || isDirtyRef.current;
       if (saveTimerRef.current) {
         clearTimeout(saveTimerRef.current);
         saveTimerRef.current = null;
       }
+      if (!hasPendingWork) return;
+      isDirtyRef.current = false;
       storageService.setDailyNotes(selectedDateRef.current, latestNotesRef.current, userId);
       void storageService.syncDailyNotesToServer(userId, selectedDateRef.current, latestNotesRef.current);
     };
@@ -110,6 +135,7 @@ export const QuickNotesCard: React.FC<QuickNotesCardProps> = ({
   const handleNotesChange = (val: string) => {
     setQuickNotes(val);
     latestNotesRef.current = val;
+    isDirtyRef.current = true;
     // Persist locally immediately, then sync to server with 800ms debounce
     storageService.setDailyNotes(selectedDateRef.current, val, userId);
 
@@ -118,7 +144,7 @@ export const QuickNotesCard: React.FC<QuickNotesCardProps> = ({
     }
 
     saveTimerRef.current = setTimeout(() => {
-      flushSave(val);
+      void flushSave(val);
     }, DEBOUNCE_DELAY_MS);
   };
 
@@ -132,7 +158,10 @@ export const QuickNotesCard: React.FC<QuickNotesCardProps> = ({
     try {
       await navigator.clipboard.writeText(quickNotes);
       setCopiedNotes(true);
-      setTimeout(() => setCopiedNotes(false), 2000);
+      if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+      copiedTimerRef.current = setTimeout(() => {
+        if (isMountedRef.current) setCopiedNotes(false);
+      }, 2000);
     } catch {
       // fallback
     }

@@ -109,8 +109,8 @@ describe('Responsive Header & Clickable Brand Logo', () => {
     // 7. Profile Avatar Menu
     assert.ok(html.includes('id="user-profile-menu-btn"'), 'Must include profile button');
 
-    // 8. Jump Today Button
-    assert.ok(html.includes('id="jump-today-btn"'), 'Must include jump-today-btn');
+    // 8. No duplicate Jump Today button in top row when navigation tabs already include Today
+    assert.ok(!html.includes('id="jump-today-btn"'), 'Must not duplicate Today button when navigation tabs are active');
   });
 
   it('highlights the active tab in mobile navigation strip', () => {

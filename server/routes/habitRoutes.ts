@@ -5,6 +5,18 @@ import { HabitModel, HabitCompletionModel } from '../models/HabitData.ts';
 import { dbService, getTodayISTStr } from '../services/dbService.ts';
 import type { Habit, HabitCompletion } from '../../src/types.ts';
 
+function sanitizeUpdateBody(input: unknown): Record<string, any> {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return {};
+  const clean: Record<string, any> = {};
+  for (const [key, value] of Object.entries(input as Record<string, any>)) {
+    if (key.startsWith('$') || key === '_id' || key === '__v' || key === '__proto__' || key === 'constructor' || key === 'prototype') {
+      continue;
+    }
+    clean[key] = value;
+  }
+  return clean;
+}
+
 export const habitRouter = express.Router();
 
 // GET /api/habits - Retrieve all habits for the authenticated user
@@ -38,14 +50,14 @@ habitRouter.post('/', requireAuth, async (req: Request, res: Response) => {
     const userId = (req as any).user.userId;
     const body = req.body || {};
 
-    if (!body.name || !body.name.trim()) {
+    if (typeof body.name !== 'string' || !body.name.trim()) {
       return res.status(400).json({
         success: false,
         error: 'Habit name is required',
       });
     }
 
-    if (!body.category) {
+    if (typeof body.category !== 'string' || !body.category.trim()) {
       return res.status(400).json({
         success: false,
         error: 'Habit category is required',
@@ -110,7 +122,7 @@ habitRouter.put('/:id', requireAuth, async (req: Request, res: Response) => {
     }
 
     const updateData: Partial<Habit> = {
-      ...body,
+      ...sanitizeUpdateBody(body),
       id: habitId,
       userId,
     };

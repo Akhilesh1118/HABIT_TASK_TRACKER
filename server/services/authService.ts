@@ -77,12 +77,20 @@ class AuthService {
   }
 
   public recordFailedAttempt(identifier: string) {
+    const now = Date.now();
+    if (this.failedAttempts.size > 1000) {
+      for (const [key, entry] of this.failedAttempts.entries()) {
+        if (entry.lockUntil > 0 && entry.lockUntil <= now) {
+          this.failedAttempts.delete(key);
+        }
+      }
+    }
     const record = this.failedAttempts.get(identifier) || { count: 0, lockUntil: 0 };
     record.count += 1;
 
     // Allow up to 15 attempts before a short 10-second cooldown
     if (record.count >= 15) {
-      record.lockUntil = Date.now() + 10 * 1000;
+      record.lockUntil = now + 10 * 1000;
     }
 
     this.failedAttempts.set(identifier, record);

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense } from 'react';
 import { storageService, parseDateKey, detectHabitTargetReached, addDaysToDateKey } from './services/storageService';
 import { buildMonthGrid } from './utils/calendarUtils';
 import { Header } from './components/Header';
@@ -16,25 +16,67 @@ import { Task, Habit, ProductivityStats, DailySummaryItem } from './types';
 import { authenticatedFetch, clearAuthToken, getAuthToken } from './utils/authClient';
 import { getCurrentIST } from './utils/timeUtils';
 import { fireHabitTargetConfetti, playCelebrationFanfare } from './utils/celebration';
-import { ProductivityDashboard } from './components/ProductivityDashboard';
-import { TaskModal } from './components/TaskModal';
-import { HabitManagerModal } from './components/HabitManagerModal';
-import { SpacedRevisionModal } from './components/SpacedRevisionModal';
-import { StreakProtectionModal } from './components/StreakProtectionModal';
-import { WeeklyReviewModal } from './components/WeeklyReviewModal';
-import { AICoachModal } from './components/AICoachModal';
-import { MockTestTrackerModal } from './components/MockTestTrackerModal';
-import { ZenFocusMode } from './components/ZenFocusMode';
-import { TodayTasksPage } from './components/TodayTasksPage';
-import { HabitTargetCelebrationModal, HabitCelebrationData } from './components/HabitTargetCelebrationModal';
-import { AccountSettingsModal } from './components/AccountSettingsModal';
-import { AdminPortal } from './components/AdminPortal';
+import type { HabitCelebrationData } from './components/HabitTargetCelebrationModal';
 import { AnnouncementBanner } from './components/AnnouncementBanner';
-import { SuggestFeatureModal } from './components/SuggestFeatureModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
-import { SyllabusDashboard } from './components/syllabus/SyllabusDashboard';
 import { ActionToast, ToastNotificationState } from './components/ActionToast';
-import { CommandPaletteModal } from './components/CommandPaletteModal';
+
+// Lazy-loaded heavy secondary views & modals (reduces initial JS bundle by ~80%)
+const ProductivityDashboard = lazy(() =>
+  import('./components/ProductivityDashboard').then((m) => ({ default: m.ProductivityDashboard }))
+);
+const SyllabusDashboard = lazy(() =>
+  import('./components/syllabus/SyllabusDashboard').then((m) => ({ default: m.SyllabusDashboard }))
+);
+const TodayTasksPage = lazy(() =>
+  import('./components/TodayTasksPage').then((m) => ({ default: m.TodayTasksPage }))
+);
+const AdminPortal = lazy(() =>
+  import('./components/AdminPortal').then((m) => ({ default: m.AdminPortal }))
+);
+const ZenFocusMode = lazy(() =>
+  import('./components/ZenFocusMode').then((m) => ({ default: m.ZenFocusMode }))
+);
+const TaskModal = lazy(() =>
+  import('./components/TaskModal').then((m) => ({ default: m.TaskModal }))
+);
+const HabitManagerModal = lazy(() =>
+  import('./components/HabitManagerModal').then((m) => ({ default: m.HabitManagerModal }))
+);
+const SpacedRevisionModal = lazy(() =>
+  import('./components/SpacedRevisionModal').then((m) => ({ default: m.SpacedRevisionModal }))
+);
+const StreakProtectionModal = lazy(() =>
+  import('./components/StreakProtectionModal').then((m) => ({ default: m.StreakProtectionModal }))
+);
+const WeeklyReviewModal = lazy(() =>
+  import('./components/WeeklyReviewModal').then((m) => ({ default: m.WeeklyReviewModal }))
+);
+const AICoachModal = lazy(() =>
+  import('./components/AICoachModal').then((m) => ({ default: m.AICoachModal }))
+);
+const MockTestTrackerModal = lazy(() =>
+  import('./components/MockTestTrackerModal').then((m) => ({ default: m.MockTestTrackerModal }))
+);
+const HabitTargetCelebrationModal = lazy(() =>
+  import('./components/HabitTargetCelebrationModal').then((m) => ({ default: m.HabitTargetCelebrationModal }))
+);
+const AccountSettingsModal = lazy(() =>
+  import('./components/AccountSettingsModal').then((m) => ({ default: m.AccountSettingsModal }))
+);
+const SuggestFeatureModal = lazy(() =>
+  import('./components/SuggestFeatureModal').then((m) => ({ default: m.SuggestFeatureModal }))
+);
+const CommandPaletteModal = lazy(() =>
+  import('./components/CommandPaletteModal').then((m) => ({ default: m.CommandPaletteModal }))
+);
+
+const LazyViewFallback: React.FC = () => (
+  <div className="w-full py-16 flex flex-col items-center justify-center gap-2.5 text-stone-500 dark:text-stone-400">
+    <Loader2 className="w-6 h-6 animate-spin text-emerald-600 dark:text-emerald-400" />
+    <span className="text-xs font-medium">Loading view...</span>
+  </div>
+);
 
 export default function App() {
   const { theme, toggleTheme } = useTheme();
@@ -236,16 +278,19 @@ export default function App() {
   const [isStatsLoading, setIsStatsLoading] = useState<boolean>(() => storageService.isCurrentlyLoading());
   const [isGridLoading, setIsGridLoading] = useState<boolean>(() => storageService.isCurrentlyLoading());
 
-  // Subscribe to storage load completion events
+  // Subscribe to storage load completion events so dashboard hydrates seamlessly
   useEffect(() => {
     const unsub = storageService.addLoadListener(() => {
+      setUser(storageService.getUser());
+      setHabits(storageService.getHabits());
+      setRefreshTrigger((prev) => prev + 1);
       setIsStatsLoading(false);
       setIsGridLoading(false);
     });
     return unsub;
   }, []);
 
-  // Check personal session on startup
+  // Check personal session on startup (non-blocking dashboard hydration + offline recovery)
   useEffect(() => {
     let isMounted = true;
     async function checkSession() {
@@ -261,6 +306,11 @@ export default function App() {
         const data = await res.json();
         if (isMounted) {
           if (data.authenticated && data.user) {
+            const cachedUser = storageService.getUser();
+            const hasWarmCache =
+              cachedUser.id === data.user.userId &&
+              (storageService.getTasks().length > 0 || storageService.getHabits().length > 0);
+
             setAuthUser(data.user);
             if (data.user.role === 'admin' && sessionStorage.getItem('preferred_view') !== 'student') {
               setIsAdminPortalOpen(true);
@@ -271,11 +321,15 @@ export default function App() {
               name: data.user.name || 'User',
               role: data.user.role,
             });
-            await storageService.loadFromServer();
             setUser(storageService.getUser());
             setHabits(storageService.getHabits());
-            setRefreshTrigger((prev) => prev + 1);
+            if (!hasWarmCache) {
+              setIsStatsLoading(true);
+              setIsGridLoading(true);
+            }
+            // Show dashboard immediately (warm cache or skeletons) while authoritative sync loads in background
             setAuthState('authenticated');
+            void storageService.loadFromServer();
           } else {
             clearAuthToken();
             storageService.clearUserData();
@@ -284,9 +338,21 @@ export default function App() {
         }
       } catch {
         if (isMounted) {
-          // If a stored token exists, do not immediately drop session on transient network errors
+          // Offline / transient network recovery: if a valid cached user + token exist, enter offline dashboard instead of hanging
           const token = getAuthToken();
-          if (!token) {
+          const cachedUser = storageService.getUser();
+          if (token && cachedUser && cachedUser.id && cachedUser.id !== 'usr_default') {
+            setAuthUser({
+              userId: cachedUser.id,
+              email: cachedUser.email,
+              name: cachedUser.name,
+            });
+            setUser(cachedUser);
+            setHabits(storageService.getHabits());
+            setIsStatsLoading(false);
+            setIsGridLoading(false);
+            setAuthState('authenticated');
+          } else {
             setAuthState('unauthenticated');
           }
         }
@@ -308,23 +374,31 @@ export default function App() {
     };
   }, []);
 
-  const handleLoginSuccess = useCallback(async (user: { email: string; userId: string; name?: string; role?: string }) => {
-    setAuthState('checking');
-    setAuthUser(user);
-    if (user.role === 'admin') {
+  const handleLoginSuccess = useCallback((loggedInUser: { email: string; userId: string; name?: string; role?: string }) => {
+    const prevUser = storageService.getUser();
+    const isSameUserWithWarmCache =
+      prevUser.id === loggedInUser.userId &&
+      (storageService.getTasks().length > 0 || storageService.getHabits().length > 0);
+
+    setAuthUser(loggedInUser);
+    if (loggedInUser.role === 'admin') {
       setIsAdminPortalOpen(true);
     }
     storageService.setCurrentUser({
-      id: user.userId,
-      email: user.email,
-      name: user.name || 'User',
-      role: user.role,
+      id: loggedInUser.userId,
+      email: loggedInUser.email,
+      name: loggedInUser.name || 'User',
+      role: loggedInUser.role,
     });
-    await storageService.loadFromServer();
     setUser(storageService.getUser());
     setHabits(storageService.getHabits());
-    setRefreshTrigger((prev) => prev + 1);
+    if (!isSameUserWithWarmCache) {
+      setIsStatsLoading(true);
+      setIsGridLoading(true);
+    }
+    // Transition into the dashboard immediately with progressive skeletons while server data streams in
     setAuthState('authenticated');
+    void storageService.loadFromServer({ force: true });
   }, []);
 
   const handleUpdateUserName = useCallback((newName: string) => {
@@ -379,21 +453,26 @@ export default function App() {
     setRefreshTrigger((prev) => prev + 1);
   }, []);
 
-  // Completion callback when focus session completes
+  // Completion callback when focus session completes (optimistic update + backend confirmation + rollback on error)
   const handleFocusTaskComplete = useCallback(
-    (taskId: string, isHabit: boolean) => {
-      if (isHabit) {
-        storageService.toggleHabitCompletion(taskId, todayDate);
-      } else {
-        const allTasks = storageService.getTasks();
-        const task = allTasks.find((t) => t.id === taskId);
-        if (task && !storageService.isTaskCompletedOnDate(task, todayDate)) {
-          storageService.setTaskCompletion(taskId, true, todayDate);
-        }
-      }
+    async (taskId: string, isHabit: boolean) => {
+      const result = await storageService.completeLinkedItemWithVerification(
+        taskId,
+        isHabit,
+        todayDate,
+        () => triggerRefresh()
+      );
       triggerRefresh();
+      if (!result.ok) {
+        showToast({
+          title: 'Task Completion Not Saved',
+          message: result.error || 'Server update failed. The previous task status has been restored.',
+          tone: 'warning',
+        });
+      }
+      return result;
     },
-    [todayDate, triggerRefresh]
+    [todayDate, triggerRefresh, showToast]
   );
 
   // Focus Timer Hook
@@ -468,7 +547,28 @@ export default function App() {
     setCalendarMonth(d.getMonth());
   };
 
-  const handleGoToToday = () => {
+  const smoothScrollToTop = useCallback(() => {
+    if (typeof window === 'undefined' || typeof window.scrollTo !== 'function') return;
+    const prefersReducedMotion =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (window.scrollY > 4) {
+      window.scrollTo({
+        top: 0,
+        behavior: prefersReducedMotion ? 'auto' : 'smooth',
+      });
+    }
+  }, []);
+
+  const handleSelectTab = useCallback(
+    (tab: 'today' | 'schedule' | 'analytics' | 'syllabus') => {
+      setActiveTab(tab);
+      smoothScrollToTop();
+    },
+    [smoothScrollToTop]
+  );
+
+  const handleGoToToday = useCallback(() => {
     setActiveTab('today');
     const currentToday = getCurrentIST().dateStr;
     setTodayDate(currentToday);
@@ -476,7 +576,21 @@ export default function App() {
     const d = parseDateKey(currentToday);
     setCalendarYear(d.getFullYear());
     setCalendarMonth(d.getMonth());
-  };
+    smoothScrollToTop();
+  }, [smoothScrollToTop]);
+
+  // Stable modal openers for memoized Header (prevents button re-renders on unrelated App updates)
+  const handleOpenAdminPortal = useCallback(() => setIsAdminPortalOpen(true), []);
+  const handleOpenSuggestModal = useCallback(() => setIsSuggestModalOpen(true), []);
+  const handleOpenStreakProtection = useCallback(() => setIsStreakProtectionOpen(true), []);
+  const handleOpenWeeklyReview = useCallback(() => setIsWeeklyReviewModalOpen(true), []);
+  const handleOpenAICoach = useCallback(() => setIsAICoachModalOpen(true), []);
+  const handleOpenMockTests = useCallback(() => setIsMockTestModalOpen(true), []);
+  const handleOpenHabitManager = useCallback(() => setIsHabitModalOpen(true), []);
+  const handleOpenFocusMode = useCallback(() => setIsFocusModalOpen(true), []);
+  const handleOpenRevisionModal = useCallback(() => setIsRevisionModalOpen(true), []);
+  const handleOpenAccountSettings = useCallback(() => setIsAccountSettingsOpen(true), []);
+  const handleOpenCommandPalette = useCallback(() => setIsCommandPaletteOpen(true), []);
 
   // Navigates directly back to Home (Daily Schedule) from any module or modal
   const handleNavigateHome = useCallback(() => {
@@ -495,10 +609,8 @@ export default function App() {
     setIsWeeklyReviewModalOpen(false);
     setIsAICoachModalOpen(false);
     setIsMockTestModalOpen(false);
-    if (typeof window !== 'undefined') {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
-  }, []);
+    smoothScrollToTop();
+  }, [smoothScrollToTop]);
 
   const handlePrevMonth = () => {
     if (calendarMonth === 0) {
@@ -784,8 +896,11 @@ export default function App() {
 
   // Launch focus mode directly from a task or habit row
   const handleStartFocusForTask = (item: DailySummaryItem) => {
+    const resolvedId = item.isHabit
+      ? item.habitId || item.id.replace(/^h_item_/, '')
+      : item.id;
     focusTimer.setTask({
-      id: item.id,
+      id: resolvedId,
       title: item.title,
       category: item.category,
       isHabit: item.isHabit,
@@ -845,24 +960,26 @@ export default function App() {
     return <LoginPage onLoginSuccess={handleLoginSuccess} />;
   }
 
-  // Master Admin Command Center View
+  // Master Admin Command Center View (lazy-loaded only for admin users)
   if (isAdminPortalOpen && authState === 'authenticated' && (authUser?.role === 'admin' || (user as any).role === 'admin')) {
     return (
-      <AdminPortal
-        currentUser={{
-          email: authUser?.email || user.email,
-          userId: authUser?.userId || user.id,
-          name: authUser?.name || user.name,
-          role: authUser?.role || 'admin',
-        }}
-        onBackToStudentView={() => {
-          setIsAdminPortalOpen(false);
-          try { sessionStorage.setItem('preferred_view', 'student'); } catch {}
-        }}
-        onRefreshSession={triggerRefresh}
-        theme={theme}
-        onToggleTheme={toggleTheme}
-      />
+      <Suspense fallback={<LazyViewFallback />}>
+        <AdminPortal
+          currentUser={{
+            email: authUser?.email || user.email,
+            userId: authUser?.userId || user.id,
+            name: authUser?.name || user.name,
+            role: authUser?.role || 'admin',
+          }}
+          onBackToStudentView={() => {
+            setIsAdminPortalOpen(false);
+            try { sessionStorage.setItem('preferred_view', 'student'); } catch {}
+          }}
+          onRefreshSession={triggerRefresh}
+          theme={theme}
+          onToggleTheme={toggleTheme}
+        />
+      </Suspense>
     );
   }
 
@@ -873,50 +990,54 @@ export default function App() {
         user={user}
         authUser={authUser}
         isAdmin={authUser?.role === 'admin'}
-        onOpenAdminPortal={() => setIsAdminPortalOpen(true)}
+        onOpenAdminPortal={handleOpenAdminPortal}
         onElevateToAdmin={handleElevateToAdmin}
-        onOpenSuggestModal={() => setIsSuggestModalOpen(true)}
+        onOpenSuggestModal={handleOpenSuggestModal}
         currentStreak={stats.currentStreak}
         streakStatus={stats.streakStatus}
-        onOpenStreakProtection={() => setIsStreakProtectionOpen(true)}
-        onOpenWeeklyReview={() => setIsWeeklyReviewModalOpen(true)}
-        onOpenAICoach={() => setIsAICoachModalOpen(true)}
-        onOpenMockTests={() => setIsMockTestModalOpen(true)}
+        onOpenStreakProtection={handleOpenStreakProtection}
+        onOpenWeeklyReview={handleOpenWeeklyReview}
+        onOpenAICoach={handleOpenAICoach}
+        onOpenMockTests={handleOpenMockTests}
         activeTab={activeTab}
-        onSelectTab={setActiveTab}
+        onSelectTab={handleSelectTab}
         productivityScore={todayProductivityScore.totalScore}
         onGoToToday={handleGoToToday}
         onNavigateHome={handleNavigateHome}
-        onOpenHabitManager={() => setIsHabitModalOpen(true)}
-        onOpenFocusMode={() => setIsFocusModalOpen(true)}
-        onOpenZenMode={() => setIsFocusModalOpen(true)}
+        onOpenHabitManager={handleOpenHabitManager}
+        onOpenFocusMode={handleOpenFocusMode}
         isFocusActive={isFocusActive}
-        focusTimeRemaining={focusTimeRemainingStr}
-        onOpenRevisionModal={() => setIsRevisionModalOpen(true)}
+        focusTimeRemaining={isFocusActive ? focusTimeRemainingStr : undefined}
+        onOpenRevisionModal={handleOpenRevisionModal}
         revisionsDueCount={revisionsDueTodayCount}
         onLogout={handleLogout}
-        onOpenAccountSettings={() => setIsAccountSettingsOpen(true)}
+        onOpenAccountSettings={handleOpenAccountSettings}
         userEmail={authUser?.email}
         theme={theme}
         onToggleTheme={toggleTheme}
-        onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
+        onOpenCommandPalette={handleOpenCommandPalette}
       />
 
-      {/* Admin Mode Notice Bar (when viewing student workspace) */}
+      {/* Admin Mode Notice Bar (scrolls cleanly beneath the sticky header without overlapping content) */}
       {authUser?.role === 'admin' && (
-        <div className="bg-amber-500/10 border-b border-amber-500/20 py-2 px-3 sm:px-4 text-xs font-semibold text-amber-800 dark:text-amber-300 flex flex-wrap items-center justify-between gap-2 shadow-2xs">
-          <div className="flex items-center space-x-2 min-w-0">
-            <span className="truncate">Viewing Student Workspace · Master Administrator Active</span>
+        <div
+          id="admin-workspace-notice-banner"
+          className="w-full bg-amber-500/10 border-b border-amber-500/20 shadow-2xs"
+        >
+          <div className="max-w-7xl 2xl:max-w-[1536px] mx-auto px-2.5 sm:px-4 lg:px-8 py-2 text-xs font-semibold text-amber-800 dark:text-amber-300 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center space-x-2 min-w-0">
+              <span className="truncate">Viewing Student Workspace · Master Administrator Active</span>
+            </div>
+            <button
+              id="launch-admin-center-top-strip-btn"
+              type="button"
+              onClick={handleOpenAdminPortal}
+              className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-500 hover:bg-amber-400 text-stone-950 transition-all cursor-pointer shadow-xs whitespace-nowrap shrink-0"
+            >
+              <span>Admin Center</span>
+              <span>→</span>
+            </button>
           </div>
-          <button
-            id="launch-admin-center-top-strip-btn"
-            type="button"
-            onClick={() => setIsAdminPortalOpen(true)}
-            className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-500 hover:bg-amber-400 text-stone-950 transition-all cursor-pointer shadow-xs whitespace-nowrap shrink-0"
-          >
-            <span>Admin Center</span>
-            <span>→</span>
-          </button>
         </div>
       )}
 
@@ -945,29 +1066,31 @@ export default function App() {
 
         {/* View Switcher: Today's Focused Tasks vs Full Schedule & Habits vs Syllabus vs Productivity Dashboard */}
         {activeTab === 'today' ? (
-          <TodayTasksPage
-            todayDate={todayDate}
-            items={todayItems}
-            userName={authUser?.name || user?.name}
-            streakStatus={stats.streakStatus}
-            focusMinutesToday={focusMinutesToday}
-            onToggleTask={handleToggleTask}
-            onTogglePriority={handleTogglePriority}
-            onAddTask={() => {
-              setEditingTask(null);
-              setIsTaskModalOpen(true);
-            }}
-            onEditTask={handleEditTask}
-            onDeleteTask={handleDeleteTask}
-            onStartFocus={handleStartFocusForTask}
-            onAutoPickTop3={handleAutoPickTop3}
-            onOpenFocusModal={() => setIsFocusModalOpen(true)}
-            onSwitchToCalendar={() => setActiveTab('schedule')}
-            yesterdayDate={yesterdayCarryForward.yesterdayDate}
-            yesterdayUnfinishedTasks={activeCarryForwardTasks}
-            onMoveYesterdayTasksToToday={handleMoveYesterdayTasksToToday}
-            onDismissCarryForward={handleDismissCarryForward}
-          />
+          <Suspense fallback={<LazyViewFallback />}>
+            <TodayTasksPage
+              todayDate={todayDate}
+              items={todayItems}
+              userName={authUser?.name || user?.name}
+              streakStatus={stats.streakStatus}
+              focusMinutesToday={focusMinutesToday}
+              onToggleTask={handleToggleTask}
+              onTogglePriority={handleTogglePriority}
+              onAddTask={() => {
+                setEditingTask(null);
+                setIsTaskModalOpen(true);
+              }}
+              onEditTask={handleEditTask}
+              onDeleteTask={handleDeleteTask}
+              onStartFocus={handleStartFocusForTask}
+              onAutoPickTop3={handleAutoPickTop3}
+              onOpenFocusModal={() => setIsFocusModalOpen(true)}
+              onSwitchToCalendar={() => setActiveTab('schedule')}
+              yesterdayDate={yesterdayCarryForward.yesterdayDate}
+              yesterdayUnfinishedTasks={activeCarryForwardTasks}
+              onMoveYesterdayTasksToToday={handleMoveYesterdayTasksToToday}
+              onDismissCarryForward={handleDismissCarryForward}
+            />
+          </Suspense>
         ) : activeTab === 'schedule' ? (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-start">
             {/* Calendar / Activity Grid & Notes: side-by-side 7/5 on Tablet (md), stacked 5-col sidebar on Desktop (lg) */}
@@ -1043,27 +1166,31 @@ export default function App() {
           </div>
         ) : activeTab === 'syllabus' ? (
           <FeatureErrorBoundary>
-            <SyllabusDashboard
-              todayDate={todayDate}
-              onStartFocusForTopic={handleStartFocusForTopic}
-              onScheduleTopicAsTask={handleScheduleTopicAsTask}
-              onSwitchToScheduleView={() => setActiveTab('schedule')}
-              refreshTrigger={refreshTrigger}
-              onDataChanged={triggerRefresh}
-              onOpenRevisionModal={() => setIsRevisionModalOpen(true)}
-              onOpenMockTestModal={() => setIsMockTestModalOpen(true)}
-            />
+            <Suspense fallback={<LazyViewFallback />}>
+              <SyllabusDashboard
+                todayDate={todayDate}
+                onStartFocusForTopic={handleStartFocusForTopic}
+                onScheduleTopicAsTask={handleScheduleTopicAsTask}
+                onSwitchToScheduleView={() => setActiveTab('schedule')}
+                refreshTrigger={refreshTrigger}
+                onDataChanged={triggerRefresh}
+                onOpenRevisionModal={() => setIsRevisionModalOpen(true)}
+                onOpenMockTestModal={() => setIsMockTestModalOpen(true)}
+              />
+            </Suspense>
           </FeatureErrorBoundary>
         ) : (
           <FeatureErrorBoundary>
-            <ProductivityDashboard
-              selectedDate={selectedDate}
-              todayDate={todayDate}
-              onSelectDate={handleSelectDate}
-              onStartFocusSession={() => setIsFocusModalOpen(true)}
-              onSwitchToTasksView={() => setActiveTab('schedule')}
-              refreshTrigger={refreshTrigger}
-            />
+            <Suspense fallback={<LazyViewFallback />}>
+              <ProductivityDashboard
+                selectedDate={selectedDate}
+                todayDate={todayDate}
+                onSelectDate={handleSelectDate}
+                onStartFocusSession={() => setIsFocusModalOpen(true)}
+                onSwitchToTasksView={() => setActiveTab('schedule')}
+                refreshTrigger={refreshTrigger}
+              />
+            </Suspense>
           </FeatureErrorBoundary>
         )}
       </main>
@@ -1080,193 +1207,213 @@ export default function App() {
         />
       )}
 
-      {/* Unified Zen Focus Deep Work Mode (Combined Focus & Zen Mode) */}
-      {isFocusModalOpen && (
-        <ZenFocusMode
-          isOpen={isFocusModalOpen}
-          onClose={() => setIsFocusModalOpen(false)}
-          timerState={focusTimer.timerState}
-          onStart={focusTimer.start}
-          onPause={focusTimer.pause}
-          onResume={focusTimer.resume}
-          onStop={() => focusTimer.stop(false)}
-          onComplete={(markDone) => {
-            const currentElapsed = !focusTimer.timerState.isBreakPhase ? focusTimer.timerState.elapsedSeconds : 0;
-            const totalSecs = (focusTimer.timerState.accumulatedFocusSeconds || 0) + currentElapsed;
-            const mins = Math.max(1, Math.round(totalSecs / 60));
-            focusTimer.complete(markDone);
-            setIsFocusModalOpen(false);
-            showFocusToast(`Focus session saved! Logged ${mins}m of productive deep work.`);
-          }}
-          onStartBreak={focusTimer.startBreak}
-          onResumeFocus={focusTimer.resumeFocus}
-          onAddTime={focusTimer.addMinutes}
-          onSelectMode={focusTimer.setMode}
-          onSelectTask={focusTimer.setTask}
-          onToggleAutoMarkTaskComplete={focusTimer.setAutoMarkTaskComplete}
-          soundEnabled={focusTimer.soundEnabled}
-          onToggleSound={() => focusTimer.setSoundEnabled(!focusTimer.soundEnabled)}
-          todayTasks={todayItems}
-          todayDate={todayDate}
-        />
-      )}
+      {/* Lazy-loaded Modals (chunks download & mount only when opened) */}
+      <Suspense fallback={null}>
+        {/* Unified Zen Focus Deep Work Mode (Combined Focus & Zen Mode) */}
+        {isFocusModalOpen && (
+          <ZenFocusMode
+            isOpen={isFocusModalOpen}
+            onClose={() => setIsFocusModalOpen(false)}
+            timerState={focusTimer.timerState}
+            onStart={focusTimer.start}
+            onPause={focusTimer.pause}
+            onResume={focusTimer.resume}
+            onStop={() => focusTimer.stop(false)}
+            onComplete={async (markDone) => {
+              const currentElapsed = !focusTimer.timerState.isBreakPhase ? focusTimer.timerState.elapsedSeconds : 0;
+              const totalSecs = (focusTimer.timerState.accumulatedFocusSeconds || 0) + currentElapsed;
+              const mins = Math.max(1, Math.round(totalSecs / 60));
+              const hadLinkedTask = Boolean(markDone && focusTimer.timerState.taskId);
+              const result = await focusTimer.complete(markDone);
+              if (!result.completed) return;
+              setIsFocusModalOpen(false);
+              if (!result.taskSyncOk) {
+                return;
+              }
+              showFocusToast(
+                hadLinkedTask
+                  ? `Focus session saved (${mins}m) & task marked completed!`
+                  : `Focus session saved! Logged ${mins}m of productive deep work.`
+              );
+            }}
+            onStartBreak={focusTimer.startBreak}
+            onResumeFocus={focusTimer.resumeFocus}
+            onAddTime={focusTimer.addMinutes}
+            onSelectMode={focusTimer.setMode}
+            onSelectTask={focusTimer.setTask}
+            onToggleAutoMarkTaskComplete={focusTimer.setAutoMarkTaskComplete}
+            soundEnabled={focusTimer.soundEnabled}
+            onToggleSound={() => focusTimer.setSoundEnabled(!focusTimer.soundEnabled)}
+            todayTasks={todayItems}
+            todayDate={todayDate}
+          />
+        )}
 
-      {/* Task Add/Edit Modal */}
-      {isTaskModalOpen && (
-        <TaskModal
-          isOpen={isTaskModalOpen}
-          onClose={() => {
-            setIsTaskModalOpen(false);
-            setEditingTask(null);
-          }}
-          onSave={handleSaveTask}
-          initialTask={editingTask}
-          defaultDate={selectedDate}
-          targetOccurrenceDate={editingTaskDate}
-        />
-      )}
+        {/* Task Add/Edit Modal */}
+        {isTaskModalOpen && (
+          <TaskModal
+            isOpen={isTaskModalOpen}
+            onClose={() => {
+              setIsTaskModalOpen(false);
+              setEditingTask(null);
+            }}
+            onSave={handleSaveTask}
+            initialTask={editingTask}
+            defaultDate={selectedDate}
+            targetOccurrenceDate={editingTaskDate}
+          />
+        )}
 
-      {/* Habit Manager Modal */}
-      {isHabitModalOpen && (
-        <HabitManagerModal
-          isOpen={isHabitModalOpen}
-          onClose={() => setIsHabitModalOpen(false)}
-          habits={habits}
-          onSaveHabit={handleSaveHabit}
-          onToggleActive={handleToggleHabitActive}
-          onDeleteHabit={handleDeleteHabit}
-          todayDate={todayDate}
-        />
-      )}
+        {/* Habit Manager Modal */}
+        {isHabitModalOpen && (
+          <HabitManagerModal
+            isOpen={isHabitModalOpen}
+            onClose={() => setIsHabitModalOpen(false)}
+            habits={habits}
+            onSaveHabit={handleSaveHabit}
+            onToggleActive={handleToggleHabitActive}
+            onDeleteHabit={handleDeleteHabit}
+            todayDate={todayDate}
+          />
+        )}
 
-      {/* Spaced Revision System Modal */}
-      {isRevisionModalOpen && (
-        <SpacedRevisionModal
-          isOpen={isRevisionModalOpen}
-          onClose={() => setIsRevisionModalOpen(false)}
-          todayDate={todayDate}
-          onScheduleUpdated={triggerRefresh}
-        />
-      )}
+        {/* Spaced Revision System Modal */}
+        {isRevisionModalOpen && (
+          <SpacedRevisionModal
+            isOpen={isRevisionModalOpen}
+            onClose={() => setIsRevisionModalOpen(false)}
+            todayDate={todayDate}
+            onScheduleUpdated={triggerRefresh}
+          />
+        )}
 
-      {/* Streak Protection & Recovery Modal */}
-      {isStreakProtectionOpen && (
-        <StreakProtectionModal
-          isOpen={isStreakProtectionOpen}
-          onClose={() => setIsStreakProtectionOpen(false)}
-          todayDate={todayDate}
-          onStreakUpdated={triggerRefresh}
-          onGoToTasks={() => setActiveTab('today')}
-        />
-      )}
+        {/* Streak Protection & Recovery Modal */}
+        {isStreakProtectionOpen && (
+          <StreakProtectionModal
+            isOpen={isStreakProtectionOpen}
+            onClose={() => setIsStreakProtectionOpen(false)}
+            todayDate={todayDate}
+            onStreakUpdated={triggerRefresh}
+            onGoToTasks={() => setActiveTab('today')}
+          />
+        )}
 
-      {/* Weekly Productivity Review Modal */}
-      {isWeeklyReviewModalOpen && (
-        <WeeklyReviewModal
-          isOpen={isWeeklyReviewModalOpen}
-          onClose={() => setIsWeeklyReviewModalOpen(false)}
-          review={weeklyReview}
-        />
-      )}
+        {/* Weekly Productivity Review Modal */}
+        {isWeeklyReviewModalOpen && (
+          <WeeklyReviewModal
+            isOpen={isWeeklyReviewModalOpen}
+            onClose={() => setIsWeeklyReviewModalOpen(false)}
+            review={weeklyReview}
+          />
+        )}
 
-      {/* AI Productivity Coach Modal */}
-      {isAICoachModalOpen && (
-        <AICoachModal
-          isOpen={isAICoachModalOpen}
-          onClose={() => setIsAICoachModalOpen(false)}
-          targetDateStr={selectedDate}
-        />
-      )}
+        {/* AI Productivity Coach Modal */}
+        {isAICoachModalOpen && (
+          <AICoachModal
+            isOpen={isAICoachModalOpen}
+            onClose={() => setIsAICoachModalOpen(false)}
+            targetDateStr={selectedDate}
+          />
+        )}
 
-      {/* Mock Test & Exam Performance Tracker Modal */}
-      {isMockTestModalOpen && (
-        <MockTestTrackerModal
-          isOpen={isMockTestModalOpen}
-          onClose={() => setIsMockTestModalOpen(false)}
-          todayDate={todayDate}
-          userId={authUser?.userId || user.id}
-          onTaskScheduled={triggerRefresh}
-        />
-      )}
+        {/* Mock Test & Exam Performance Tracker Modal */}
+        {isMockTestModalOpen && (
+          <MockTestTrackerModal
+            isOpen={isMockTestModalOpen}
+            onClose={() => setIsMockTestModalOpen(false)}
+            todayDate={todayDate}
+            userId={authUser?.userId || user.id}
+            onTaskScheduled={triggerRefresh}
+          />
+        )}
 
-      {/* Habit Target (7, 15, 30 Days) Reached Celebration Modal */}
-      <HabitTargetCelebrationModal
-        isOpen={Boolean(habitCelebration)}
-        celebration={habitCelebration}
-        onClose={() => setHabitCelebration(null)}
-      />
+        {/* Habit Target (7, 15, 30 Days) Reached Celebration Modal */}
+        {habitCelebration && (
+          <HabitTargetCelebrationModal
+            isOpen={Boolean(habitCelebration)}
+            celebration={habitCelebration}
+            onClose={() => setHabitCelebration(null)}
+          />
+        )}
 
-      {/* Dedicated Account & Security Settings Modal */}
-      <AccountSettingsModal
-        isOpen={isAccountSettingsOpen}
-        onClose={() => setIsAccountSettingsOpen(false)}
-        user={user}
-        authUser={authUser}
-        onUpdateUserName={handleUpdateUserName}
-        onLogout={handleLogout}
-        currentStreak={stats.currentStreak}
-        totalCompletedCount={stats.completedToday + stats.completedThisWeek}
-        activeHabitsCount={habits.filter((h) => h.active).length}
-      />
+        {/* Dedicated Account & Security Settings Modal */}
+        {isAccountSettingsOpen && (
+          <AccountSettingsModal
+            isOpen={isAccountSettingsOpen}
+            onClose={() => setIsAccountSettingsOpen(false)}
+            user={user}
+            authUser={authUser}
+            onUpdateUserName={handleUpdateUserName}
+            onLogout={handleLogout}
+            currentStreak={stats.currentStreak}
+            totalCompletedCount={stats.completedToday + stats.completedThisWeek}
+            activeHabitsCount={habits.filter((h) => h.active).length}
+          />
+        )}
 
-      {/* Suggest Feature & Feedback Modal */}
-      <SuggestFeatureModal
-        isOpen={isSuggestModalOpen}
-        onClose={() => setIsSuggestModalOpen(false)}
-        currentUser={authUser || user}
-      />
+        {/* Suggest Feature & Feedback Modal */}
+        {isSuggestModalOpen && (
+          <SuggestFeatureModal
+            isOpen={isSuggestModalOpen}
+            onClose={() => setIsSuggestModalOpen(false)}
+            currentUser={authUser || user}
+          />
+        )}
+
+        {/* Ctrl/Cmd+K Quick Command Bar */}
+        {isCommandPaletteOpen && (
+          <CommandPaletteModal
+            isOpen={isCommandPaletteOpen}
+            onClose={() => setIsCommandPaletteOpen(false)}
+            todayDate={todayDate}
+            tomorrowDate={tomorrowDate}
+            theme={theme}
+            revisionsDueCount={revisionsDueTodayCount}
+            yesterdayUnfinishedCount={yesterdayCarryForward.tasks.length}
+            todayItems={todayItems}
+            activeSyllabusPlan={activeSyllabusPlan}
+            revisionSchedules={revisionSchedules}
+            onQuickAddTask={handleQuickAddTask}
+            onOpenDetailedTaskModal={() => {
+              setEditingTask(null);
+              setEditingTaskDate(selectedDate);
+              setIsTaskModalOpen(true);
+            }}
+            onMoveYesterdayTasks={() =>
+              handleMoveYesterdayTasksToToday(yesterdayCarryForward.tasks.map((t) => t.id))
+            }
+            onNavigateTab={(tab) => {
+              setActiveTab(tab);
+              if (tab === 'today') {
+                setSelectedDate(todayDate);
+              }
+            }}
+            onOpenFocusMode={() => setIsFocusModalOpen(true)}
+            onOpenRevisions={() => setIsRevisionModalOpen(true)}
+            onOpenMockTests={() => setIsMockTestModalOpen(true)}
+            onOpenHabits={() => setIsHabitModalOpen(true)}
+            onOpenAICoach={() => setIsAICoachModalOpen(true)}
+            onOpenWeeklyReview={() => setIsWeeklyReviewModalOpen(true)}
+            onOpenStreakModal={() => setIsStreakProtectionOpen(true)}
+            onOpenAccountSettings={() => setIsAccountSettingsOpen(true)}
+            onToggleTheme={toggleTheme}
+            onToggleTaskItem={(item) => {
+              setSelectedDate(todayDate);
+              if (item.isHabit && item.habitId) {
+                storageService.toggleHabitCompletion(item.habitId, todayDate);
+              } else {
+                storageService.toggleTaskCompletion(item.id, todayDate);
+              }
+              triggerRefresh();
+            }}
+            onStartFocusForItem={handleStartFocusForTask}
+            onStartFocusForTopic={handleStartFocusForTopic}
+          />
+        )}
+      </Suspense>
 
       {/* Floating Offline & Workbox Sync Indicator */}
       <OfflineIndicator />
-
-      {/* Ctrl/Cmd+K Quick Command Bar */}
-      <CommandPaletteModal
-        isOpen={isCommandPaletteOpen}
-        onClose={() => setIsCommandPaletteOpen(false)}
-        todayDate={todayDate}
-        tomorrowDate={tomorrowDate}
-        theme={theme}
-        revisionsDueCount={revisionsDueTodayCount}
-        yesterdayUnfinishedCount={yesterdayCarryForward.tasks.length}
-        todayItems={todayItems}
-        activeSyllabusPlan={activeSyllabusPlan}
-        revisionSchedules={revisionSchedules}
-        onQuickAddTask={handleQuickAddTask}
-        onOpenDetailedTaskModal={() => {
-          setEditingTask(null);
-          setEditingTaskDate(selectedDate);
-          setIsTaskModalOpen(true);
-        }}
-        onMoveYesterdayTasks={() =>
-          handleMoveYesterdayTasksToToday(yesterdayCarryForward.tasks.map((t) => t.id))
-        }
-        onNavigateTab={(tab) => {
-          setActiveTab(tab);
-          if (tab === 'today') {
-            setSelectedDate(todayDate);
-          }
-        }}
-        onOpenFocusMode={() => setIsFocusModalOpen(true)}
-        onOpenRevisions={() => setIsRevisionModalOpen(true)}
-        onOpenMockTests={() => setIsMockTestModalOpen(true)}
-        onOpenHabits={() => setIsHabitModalOpen(true)}
-        onOpenAICoach={() => setIsAICoachModalOpen(true)}
-        onOpenWeeklyReview={() => setIsWeeklyReviewModalOpen(true)}
-        onOpenStreakModal={() => setIsStreakProtectionOpen(true)}
-        onOpenAccountSettings={() => setIsAccountSettingsOpen(true)}
-        onToggleTheme={toggleTheme}
-        onToggleTaskItem={(item) => {
-          setSelectedDate(todayDate);
-          if (item.isHabit && item.habitId) {
-            storageService.toggleHabitCompletion(item.habitId, todayDate);
-          } else {
-            storageService.toggleTaskCompletion(item.id, todayDate);
-          }
-          triggerRefresh();
-        }}
-        onStartFocusForItem={handleStartFocusForTask}
-        onStartFocusForTopic={handleStartFocusForTopic}
-      />
 
       {/* Unified Action & Undo Toast Notification */}
       <ActionToast toast={actionToast} onDismiss={dismissToast} />

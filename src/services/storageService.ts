@@ -159,6 +159,27 @@ export function getInitialSpacedRevisions(): TopicRevisionSchedule[] {
 
 // Storage service class
 class StorageService {
+  // Raw-string-keyed parse caches: validated against exact localStorage string so external writes never cause stale reads
+  private tasksCache: { raw: string | null; value: Task[] } = { raw: null, value: [] };
+  private habitsCache: { raw: string | null; value: Habit[] } = { raw: null, value: [] };
+  private taskCompletionsCache: {
+    raw: string | null;
+    todayIST: string;
+    list: TaskCompletion[];
+    byKey: Map<string, TaskCompletion>;
+  } = { raw: null, todayIST: '', list: [], byKey: new Map() };
+  private habitCompletionsCache: {
+    raw: string | null;
+    todayIST: string;
+    list: HabitCompletion[];
+    byKey: Map<string, HabitCompletion>;
+  } = { raw: null, todayIST: '', list: [], byKey: new Map() };
+  private focusSessionsCache: {
+    raw: string | null;
+    userId: string;
+    value: FocusSession[];
+  } = { raw: null, userId: '', value: [] };
+
   constructor() {
     this.ensureInitialized();
   }
@@ -446,18 +467,27 @@ class StorageService {
 
   // --- TASKS API ---
   public getTasks(): Task[] {
+    if (typeof window === 'undefined') return [];
     const data = localStorage.getItem(STORAGE_KEYS.TASKS);
-    if (!data) return [];
+    if (!data) {
+      this.tasksCache = { raw: null, value: [] };
+      return [];
+    }
+    if (this.tasksCache.raw === data) {
+      return this.tasksCache.value.slice();
+    }
     try {
       const tasks: any[] = JSON.parse(data);
       if (!Array.isArray(tasks)) return [];
-      return tasks.map((t) => ({
+      const normalized: Task[] = tasks.map((t) => ({
         ...t,
         scheduledDate: t.scheduledDate || t.date || t.dueDate || (t.createdAt ? t.createdAt.split('T')[0] : ''),
         status: t.status || (t.completed ? 'completed' : 'pending'),
         completed: Boolean(t.completed || t.status === 'completed'),
         completedAt: t.completedAt || (t.completed ? t.updatedAt || t.createdAt : null),
       }));
+      this.tasksCache = { raw: data, value: normalized };
+      return normalized.slice();
     } catch {
       return [];
     }
@@ -708,30 +738,40 @@ class StorageService {
   }
 
   // --- TASK COMPLETIONS API (Date-Specific Occurrence Records) ---
-  public getTaskCompletions(): TaskCompletion[] {
-    if (typeof window === 'undefined') return [];
+  private getTaskCompletionsSnapshot(): { list: TaskCompletion[]; byKey: Map<string, TaskCompletion> } {
+    if (typeof window === 'undefined') return { list: [], byKey: new Map() };
     const data = localStorage.getItem(STORAGE_KEYS.TASK_COMPLETIONS);
-    if (!data) return [];
+    const todayIST = getCurrentIST().dateStr;
+    if (!data) {
+      this.taskCompletionsCache = { raw: null, todayIST, list: [], byKey: new Map() };
+      return { list: [], byKey: new Map() };
+    }
+    if (this.taskCompletionsCache.raw === data && this.taskCompletionsCache.todayIST === todayIST) {
+      return { list: this.taskCompletionsCache.list, byKey: this.taskCompletionsCache.byKey };
+    }
     try {
       const parsed: TaskCompletion[] = JSON.parse(data);
-      if (!Array.isArray(parsed)) return [];
-      const todayIST = getCurrentIST().dateStr;
+      if (!Array.isArray(parsed)) return { list: [], byKey: new Map() };
       // Deduplicate on the fly by taskId + date and filter out any invalid future completions
       const uniqueMap = new Map<string, TaskCompletion>();
       for (const item of parsed) {
         if (item && item.taskId && item.date) {
-          // Reject completions on future dates
           if (item.completed && item.date > todayIST) {
             continue;
           }
-          const key = `${item.taskId}_${item.date}`;
-          uniqueMap.set(key, item);
+          uniqueMap.set(`${item.taskId}_${item.date}`, item);
         }
       }
-      return Array.from(uniqueMap.values());
+      const list = Array.from(uniqueMap.values());
+      this.taskCompletionsCache = { raw: data, todayIST, list, byKey: uniqueMap };
+      return { list, byKey: uniqueMap };
     } catch {
-      return [];
+      return { list: [], byKey: new Map() };
     }
+  }
+
+  public getTaskCompletions(): TaskCompletion[] {
+    return this.getTaskCompletionsSnapshot().list.slice();
   }
 
   public isTaskCompletedOnDate(task: Task, dateStr: string): boolean {
@@ -740,8 +780,8 @@ class StorageService {
     if (dateStr > todayIST) {
       return false;
     }
-    const completions = this.getTaskCompletions();
-    const explicit = completions.find((c) => c.taskId === task.id && c.date === dateStr);
+    const { byKey } = this.getTaskCompletionsSnapshot();
+    const explicit = byKey.get(`${task.id}_${dateStr}`);
     if (explicit !== undefined) {
       return Boolean(explicit.completed);
     }
@@ -1101,8 +1141,23 @@ class StorageService {
 
   // --- HABITS API ---
   public getHabits(): Habit[] {
+    if (typeof window === 'undefined') return [];
     const data = localStorage.getItem(STORAGE_KEYS.HABITS);
-    return data ? JSON.parse(data) : [];
+    if (!data) {
+      this.habitsCache = { raw: null, value: [] };
+      return [];
+    }
+    if (this.habitsCache.raw === data) {
+      return this.habitsCache.value.slice();
+    }
+    try {
+      const parsed = JSON.parse(data);
+      if (!Array.isArray(parsed)) return [];
+      this.habitsCache = { raw: data, value: parsed };
+      return parsed.slice();
+    } catch {
+      return [];
+    }
   }
 
   public saveHabit(habitData: Omit<Habit, 'id' | 'createdAt'> & { id?: string }): Habit {
@@ -1371,12 +1426,19 @@ class StorageService {
 
   // --- HABIT COMPLETIONS API ---
   public getHabitCompletions(): HabitCompletion[] {
+    if (typeof window === 'undefined') return [];
     const data = localStorage.getItem(STORAGE_KEYS.HABIT_COMPLETIONS);
-    if (!data) return [];
+    const todayIST = getCurrentIST().dateStr;
+    if (!data) {
+      this.habitCompletionsCache = { raw: null, todayIST, list: [], byKey: new Map() };
+      return [];
+    }
+    if (this.habitCompletionsCache.raw === data && this.habitCompletionsCache.todayIST === todayIST) {
+      return this.habitCompletionsCache.list.slice();
+    }
     try {
       const parsed: HabitCompletion[] = JSON.parse(data);
       if (!Array.isArray(parsed)) return [];
-      const todayIST = getCurrentIST().dateStr;
       // Deduplicate on the fly by habitId + date and filter out any invalid future completions
       const uniqueMap = new Map<string, HabitCompletion>();
       for (const item of parsed) {
@@ -1389,7 +1451,9 @@ class StorageService {
           uniqueMap.set(key, item);
         }
       }
-      return Array.from(uniqueMap.values());
+      const list = Array.from(uniqueMap.values());
+      this.habitCompletionsCache = { raw: data, todayIST, list, byKey: uniqueMap };
+      return list.slice();
     } catch {
       return [];
     }
@@ -1433,6 +1497,271 @@ class StorageService {
     }).catch(() => {});
     this.syncWithServer(true);
     return !wasCompleted;
+  }
+
+  public setHabitCompletion(habitId: string, completed: boolean, dateStr: string): boolean {
+    const normalizedHabitId = habitId.startsWith('h_item_') ? habitId.slice('h_item_'.length) : habitId;
+    const habitExists = this.getHabits().some((h) => h.id === normalizedHabitId);
+    if (!habitExists) return false;
+
+    const todayIST = getCurrentIST().dateStr;
+    if (completed && dateStr !== todayIST) {
+      console.warn('Habit completion can only be marked for today.');
+      return false;
+    }
+
+    const completions = this.getHabitCompletions();
+    const existing = completions.find((c) => c.habitId === normalizedHabitId && c.date === dateStr);
+    const wasCompleted = existing ? Boolean(existing.completed) : false;
+    if (wasCompleted === completed) {
+      return completed;
+    }
+
+    const filtered = completions.filter((c) => !(c.habitId === normalizedHabitId && c.date === dateStr));
+    if (completed) {
+      const user = this.getUser();
+      filtered.push({
+        id: `hc_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
+        habitId: normalizedHabitId,
+        userId: user.id,
+        date: dateStr,
+        completed: true,
+      });
+    }
+
+    localStorage.setItem(STORAGE_KEYS.HABIT_COMPLETIONS, JSON.stringify(filtered));
+    authenticatedFetch(`/api/habits/${encodeURIComponent(normalizedHabitId)}/toggle`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ date: dateStr, completed }),
+    }).catch(() => {});
+    this.syncWithServer(true);
+    return completed;
+  }
+
+  /**
+   * Optimistically marks an exact linked task or habit (matched strictly by ID, never by title)
+   * as completed for dateStr, confirms persistence with the backend API, and atomically rolls back
+   * localStorage if the server rejects or fails the update while online.
+   */
+  public async completeLinkedItemWithVerification(
+    itemId: string,
+    isHabit: boolean,
+    dateStr: string,
+    onOptimisticApplied?: () => void
+  ): Promise<{ ok: boolean; changed: boolean; reverted?: boolean; error?: string }> {
+    if (!itemId || typeof window === 'undefined') {
+      return { ok: true, changed: false };
+    }
+
+    const todayIST = getCurrentIST().dateStr;
+    const targetDate = dateStr || todayIST;
+    const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+
+    const restoreKey = (key: string, prevRaw: string | null) => {
+      if (prevRaw === null) {
+        localStorage.removeItem(key);
+      } else {
+        localStorage.setItem(key, prevRaw);
+      }
+    };
+
+    if (isHabit) {
+      const normalizedHabitId = itemId.startsWith('h_item_') ? itemId.slice('h_item_'.length) : itemId;
+      const habitExists = this.getHabits().some((h) => h.id === normalizedHabitId);
+      if (!habitExists) {
+        return { ok: true, changed: false };
+      }
+      if (targetDate !== todayIST) {
+        return { ok: false, changed: false, error: 'Habits can only be completed for today.' };
+      }
+
+      const completions = this.getHabitCompletions();
+      const alreadyDone = completions.some(
+        (c) => c.habitId === normalizedHabitId && c.date === targetDate && c.completed
+      );
+      if (alreadyDone) {
+        return { ok: true, changed: false };
+      }
+
+      const prevHabitCompsRaw = localStorage.getItem(STORAGE_KEYS.HABIT_COMPLETIONS);
+      const user = this.getUser();
+      const filtered = completions.filter(
+        (c) => !(c.habitId === normalizedHabitId && c.date === targetDate)
+      );
+      filtered.push({
+        id: `hc_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+        habitId: normalizedHabitId,
+        userId: user.id,
+        date: targetDate,
+        completed: true,
+      });
+      localStorage.setItem(STORAGE_KEYS.HABIT_COMPLETIONS, JSON.stringify(filtered));
+      onOptimisticApplied?.();
+
+      if (isOffline) {
+        this.syncWithServer(true);
+        return { ok: true, changed: true };
+      }
+
+      try {
+        const res = await authenticatedFetch(`/api/habits/${encodeURIComponent(normalizedHabitId)}/toggle`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ date: targetDate, completed: true }),
+        });
+
+        if (!res.ok) {
+          let serverError = 'Failed to save habit completion on the server.';
+          try {
+            const errData = await res.json();
+            if (errData?.error) serverError = errData.error;
+          } catch {}
+          restoreKey(STORAGE_KEYS.HABIT_COMPLETIONS, prevHabitCompsRaw);
+          return { ok: false, changed: false, reverted: true, error: serverError };
+        }
+
+        this.syncWithServer(true);
+        return { ok: true, changed: true };
+      } catch {
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+          this.syncWithServer(true);
+          return { ok: true, changed: true };
+        }
+        restoreKey(STORAGE_KEYS.HABIT_COMPLETIONS, prevHabitCompsRaw);
+        return {
+          ok: false,
+          changed: false,
+          reverted: true,
+          error: 'Unable to reach the server to save habit completion. Previous state was restored.',
+        };
+      }
+    }
+
+    // Standard / Recurring Task completion by exact task.id
+    const tasks = this.getTasks();
+    const index = tasks.findIndex((t) => t.id === itemId);
+    if (index === -1) {
+      return { ok: true, changed: false };
+    }
+
+    const task = tasks[index];
+    if (this.isTaskCompletedOnDate(task, targetDate)) {
+      return { ok: true, changed: false };
+    }
+
+    if (targetDate !== todayIST) {
+      return { ok: false, changed: false, error: 'Task completion can only be updated for today.' };
+    }
+
+    const prevTasksRaw = localStorage.getItem(STORAGE_KEYS.TASKS);
+    const prevTaskCompsRaw = localStorage.getItem(STORAGE_KEYS.TASK_COMPLETIONS);
+    const prevRevsRaw = localStorage.getItem(STORAGE_KEYS.SPACED_REVISIONS);
+
+    const now = new Date().toISOString();
+    const isRecurring = Boolean(task.recurringSchedule && task.recurringSchedule !== 'none');
+
+    const completions = this.getTaskCompletions();
+    const filteredComps = completions.filter((c) => !(c.taskId === itemId && c.date === targetDate));
+    const user = this.getUser();
+    filteredComps.push({
+      id: `tc_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+      taskId: itemId,
+      userId: user.id,
+      date: targetDate,
+      completed: true,
+      completedAt: now,
+    });
+    localStorage.setItem(STORAGE_KEYS.TASK_COMPLETIONS, JSON.stringify(filteredComps));
+
+    if (!isRecurring) {
+      tasks[index] = {
+        ...task,
+        completed: true,
+        status: 'completed',
+        completedAt: now,
+        updatedAt: now,
+      };
+      localStorage.setItem(STORAGE_KEYS.TASKS, JSON.stringify(tasks));
+    }
+
+    if (task.isRevisionTask && task.revisionScheduleId && task.revisionStepIndex !== undefined) {
+      this.markRevisionStepComplete(task.revisionScheduleId, task.revisionStepIndex);
+    }
+
+    onOptimisticApplied?.();
+
+    if (isOffline) {
+      this.syncWithServer(true);
+      return { ok: true, changed: true };
+    }
+
+    const rollbackTask = () => {
+      restoreKey(STORAGE_KEYS.TASKS, prevTasksRaw);
+      restoreKey(STORAGE_KEYS.TASK_COMPLETIONS, prevTaskCompsRaw);
+      restoreKey(STORAGE_KEYS.SPACED_REVISIONS, prevRevsRaw);
+    };
+
+    try {
+      const patchBody = JSON.stringify({
+        completed: true,
+        date: targetDate,
+        status: 'completed',
+        completedAt: now,
+      });
+
+      let res = await authenticatedFetch(`/api/tasks/${encodeURIComponent(itemId)}/complete`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: patchBody,
+      });
+
+      // Handle race where a newly created local task has not yet finished debounced /api/sync
+      if (res.status === 404) {
+        const createRes = await authenticatedFetch('/api/tasks', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            ...task,
+            completed: false,
+            status: 'pending',
+            completedAt: null,
+          }),
+        });
+        if (createRes.ok) {
+          res = await authenticatedFetch(`/api/tasks/${encodeURIComponent(itemId)}/complete`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: patchBody,
+          });
+        }
+      }
+
+      if (!res.ok) {
+        let serverError = 'Failed to save task completion on the server.';
+        try {
+          const errData = await res.json();
+          if (errData?.error) serverError = errData.error;
+        } catch {}
+        rollbackTask();
+        return { ok: false, changed: false, reverted: true, error: serverError };
+      }
+
+      this.syncWithServer(true);
+      return { ok: true, changed: true };
+    } catch {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        this.syncWithServer(true);
+        return { ok: true, changed: true };
+      }
+      rollbackTask();
+      return {
+        ok: false,
+        changed: false,
+        reverted: true,
+        error: 'Unable to reach the server to save task completion. Previous state was restored.',
+      };
+    }
   }
 
   /**
@@ -4295,19 +4624,25 @@ class StorageService {
   public getFocusSessions(): FocusSession[] {
     if (typeof window === 'undefined') return [];
     const data = localStorage.getItem(STORAGE_KEYS.FOCUS_SESSIONS);
-    let parsed: FocusSession[] = [];
-    if (data) {
-      try {
-        const val = JSON.parse(data);
-        if (Array.isArray(val)) parsed = val;
-      } catch {}
-    }
-
     const currentUserId = this.getAuthenticatedUserId();
+    if (!data) {
+      this.focusSessionsCache = { raw: null, userId: currentUserId, value: [] };
+      return [];
+    }
+    if (this.focusSessionsCache.raw === data && this.focusSessionsCache.userId === currentUserId) {
+      return this.focusSessionsCache.value.slice();
+    }
+    let parsed: FocusSession[] = [];
+    try {
+      const val = JSON.parse(data);
+      if (Array.isArray(val)) parsed = val;
+    } catch {}
+
     const filtered = parsed.filter(
       (s) => s && !s.id?.startsWith('foc_seed_') && !s.id?.startsWith('foc_yest_') && (!s.userId || s.userId === currentUserId)
     );
-    return filtered;
+    this.focusSessionsCache = { raw: data, userId: currentUserId, value: filtered };
+    return filtered.slice();
   }
 
   public saveFocusSession(session: FocusSession): void {

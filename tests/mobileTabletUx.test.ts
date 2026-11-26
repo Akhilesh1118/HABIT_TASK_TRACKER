@@ -91,11 +91,14 @@ describe('Mobile & Tablet UI/UX Improvements', () => {
       'Theme toggle button should stay hidden below sm in top bar to declutter mobile header'
     );
 
-    // 40px touch target on mobile menu button
+    // Uniform 36px aligned mobile menu toggle matching sibling streak, focus & profile controls
     assert.ok(
-      html.includes('id="mobile-menu-toggle-btn"') && html.includes('w-10 h-10'),
-      'Mobile hamburger toggle must have a 40x40px touch target'
+      html.includes('id="mobile-menu-toggle-btn"') && html.includes('w-9 h-9'),
+      'Mobile menu toggle must align cleanly at 36x36px with sibling header controls'
     );
+    assert.strictEqual((html.match(/id="streak-badge"/g) || []).length, 1);
+    assert.strictEqual((html.match(/id="focus-mode-nav-btn"/g) || []).length, 1);
+    assert.strictEqual((html.match(/id="mobile-menu-toggle-btn"/g) || []).length, 1);
 
     // Subtle right-edge scroll cue on mobile nav strip
     assert.ok(

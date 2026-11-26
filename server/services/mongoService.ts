@@ -7,7 +7,7 @@ mongoose.set('bufferCommands', false);
  * Global cached MongoDB connection for serverless / container environments
  */
 let cachedConnection: typeof mongoose | null = null;
-let isConnecting = false;
+let connectionPromise: Promise<typeof mongoose | null> | null = null;
 
 // Attach error handlers to prevent unhandled 'error' events from crashing the process
 mongoose.connection.on('error', (err) => {
@@ -30,36 +30,35 @@ export async function connectToDatabase(): Promise<typeof mongoose | null> {
     return cachedConnection;
   }
 
-  if (isConnecting) {
-    // Wait briefly if connection is in-flight
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    if (cachedConnection && mongoose.connection.readyState === 1) {
+  if (connectionPromise) {
+    return connectionPromise;
+  }
+
+  connectionPromise = (async () => {
+    try {
+      const opts = {
+        bufferCommands: false,
+        maxPoolSize: 10,
+        serverSelectionTimeoutMS: 5000,
+        socketTimeoutMS: 45000,
+      };
+
+      cachedConnection = await mongoose.connect(uri.trim(), opts);
+      console.log('[MongoDB] Connected successfully to MongoDB Atlas');
+
+      // Drop legacy global unique index id_1 on collections if present, allowing multi-user compound indexes
+      await sanitizeMongoIndexes();
+
       return cachedConnection;
+    } catch (error: any) {
+      console.error('[MongoDB] Connection error:', error?.message || error);
+      return null;
+    } finally {
+      connectionPromise = null;
     }
-  }
+  })();
 
-  try {
-    isConnecting = true;
-    const opts = {
-      bufferCommands: false,
-      maxPoolSize: 10,
-      serverSelectionTimeoutMS: 5000,
-      socketTimeoutMS: 45000,
-    };
-
-    cachedConnection = await mongoose.connect(uri.trim(), opts);
-    isConnecting = false;
-    console.log('[MongoDB] Connected successfully to MongoDB Atlas');
-
-    // Drop legacy global unique index id_1 on collections if present, allowing multi-user compound indexes
-    await sanitizeMongoIndexes();
-
-    return cachedConnection;
-  } catch (error: any) {
-    isConnecting = false;
-    console.error('[MongoDB] Connection error:', error?.message || error);
-    return null;
-  }
+  return connectionPromise;
 }
 
 export async function sanitizeMongoIndexes(): Promise<void> {

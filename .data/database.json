@@ -104,7 +104,7 @@
       "name": "🔄 Night Revision & Next-day Plan",
       "startDate": "2026-10-14",
       "target": "25 minutes",
-      "updatedAt": "2026-11-25T16:56:48.087Z"
+      "updatedAt": "2026-11-26T17:52:14.649Z"
     },
     {
       "_id": "6acf4e09d461def27d0791fb",
@@ -120,7 +120,17 @@
       "name": "🧘 Meditation",
       "startDate": "2026-10-14",
       "target": "15 minutes",
-      "updatedAt": "2026-11-25T16:56:48.087Z"
+      "updatedAt": "2026-11-26T17:52:14.649Z"
+    },
+    {
+      "id": "habit_survivor_1",
+      "userId": "student_survivor_02",
+      "name": "Survivor Habit 1",
+      "category": "Personal Learning",
+      "frequency": "daily",
+      "startDate": "2026-11-01",
+      "active": true,
+      "createdAt": "2026-11-26T18:34:51.503Z"
     }
   ],
   "tasks": [
@@ -1188,7 +1198,7 @@
       "scheduledDate": "2026-10-13",
       "status": "completed",
       "title": "Gk lecture 6",
-      "updatedAt": "Wed Nov 25 2026 16:56:48 GMT+0000 (Coordinated Universal Time)"
+      "updatedAt": "Thu Nov 26 2026 17:52:14 GMT+0000 (Coordinated Universal Time)"
     },
     {
       "_id": "6ace023ad461def27d06c250",
@@ -1209,7 +1219,7 @@
       "scheduledDate": "2026-10-13",
       "status": "completed",
       "title": "Reasoning",
-      "updatedAt": "Wed Nov 25 2026 16:56:48 GMT+0000 (Coordinated Universal Time)"
+      "updatedAt": "Thu Nov 26 2026 17:52:14 GMT+0000 (Coordinated Universal Time)"
     },
     {
       "_id": "6acee973d461def27d074f79",
@@ -1230,7 +1240,7 @@
       "scheduledDate": "2026-10-14",
       "status": "completed",
       "title": "GK",
-      "updatedAt": "Wed Nov 25 2026 16:56:48 GMT+0000 (Coordinated Universal Time)"
+      "updatedAt": "Thu Nov 26 2026 17:52:14 GMT+0000 (Coordinated Universal Time)"
     },
     {
       "_id": "6acf6bced461def27d07b42c",
@@ -1250,7 +1260,7 @@
       "scheduledDate": "2026-10-14",
       "status": "completed",
       "title": "Math",
-      "updatedAt": "Wed Nov 25 2026 16:56:48 GMT+0000 (Coordinated Universal Time)",
+      "updatedAt": "Thu Nov 26 2026 17:52:14 GMT+0000 (Coordinated Universal Time)",
       "description": "Class 3"
     },
     {
@@ -1271,7 +1281,7 @@
       "scheduledDate": "2026-10-14",
       "status": "completed",
       "title": "REASONING",
-      "updatedAt": "Wed Nov 25 2026 16:56:48 GMT+0000 (Coordinated Universal Time)"
+      "updatedAt": "Thu Nov 26 2026 17:52:14 GMT+0000 (Coordinated Universal Time)"
     },
     {
       "_id": "6ad08b8ed461def27d0899a2",
@@ -1291,7 +1301,7 @@
       "scheduledDate": "2026-10-15",
       "status": "completed",
       "title": "REASONING",
-      "updatedAt": "Wed Nov 25 2026 16:56:48 GMT+0000 (Coordinated Universal Time)"
+      "updatedAt": "Thu Nov 26 2026 17:52:14 GMT+0000 (Coordinated Universal Time)"
     },
     {
       "_id": "6ad1a373d461def27d0981b8",
@@ -1313,7 +1323,7 @@
       "scheduledDate": "2026-10-16",
       "status": "completed",
       "title": "GK",
-      "updatedAt": "Wed Nov 25 2026 16:56:48 GMT+0000 (Coordinated Universal Time)"
+      "updatedAt": "Thu Nov 26 2026 17:52:14 GMT+0000 (Coordinated Universal Time)"
     },
     {
       "_id": "6ad59d33d461def27d0c0790",
@@ -1333,7 +1343,7 @@
       "scheduledDate": "2026-10-19",
       "status": "completed",
       "title": "GK LECTURE 11",
-      "updatedAt": "Wed Nov 25 2026 16:56:48 GMT+0000 (Coordinated Universal Time)"
+      "updatedAt": "Thu Nov 26 2026 17:52:14 GMT+0000 (Coordinated Universal Time)"
     },
     {
       "_id": "6ad6d069354b60358af55ad5",
@@ -1357,7 +1367,7 @@
       "studySubject": "GK",
       "studyTopic": "ANCIENT HISTORY 712AD",
       "title": "HISTORY",
-      "updatedAt": "Wed Nov 25 2026 16:56:48 GMT+0000 (Coordinated Universal Time)"
+      "updatedAt": "Thu Nov 26 2026 17:52:14 GMT+0000 (Coordinated Universal Time)"
     },
     {
       "_id": "6ad6d069354b60358af55ad6",
@@ -1385,7 +1395,7 @@
       "studySubject": "GK",
       "studyTopic": "ANCIENT HISTORY 712AD",
       "title": "🧠 Revise: ANCIENT HISTORY 712AD (Day 1)",
-      "updatedAt": "Wed Nov 25 2026 16:56:48 GMT+0000 (Coordinated Universal Time)",
+      "updatedAt": "Thu Nov 26 2026 17:52:14 GMT+0000 (Coordinated Universal Time)",
       "isTopPriority": false
     },
     {
@@ -1414,7 +1424,7 @@
       "studySubject": "GK",
       "studyTopic": "ANCIENT HISTORY 712AD",
       "title": "🧠 Revise: ANCIENT HISTORY 712AD (Day 7)",
-      "updatedAt": "Wed Nov 25 2026 16:56:48 GMT+0000 (Coordinated Universal Time)",
+      "updatedAt": "Thu Nov 26 2026 17:52:14 GMT+0000 (Coordinated Universal Time)",
       "isTopPriority": true,
       "priorityRank": 2
     },
@@ -1444,7 +1454,7 @@
       "studySubject": "GK",
       "studyTopic": "ANCIENT HISTORY 712AD",
       "title": "🧠 Revise: ANCIENT HISTORY 712AD (Day 3)",
-      "updatedAt": "Wed Nov 25 2026 16:56:48 GMT+0000 (Coordinated Universal Time)"
+      "updatedAt": "Thu Nov 26 2026 17:52:14 GMT+0000 (Coordinated Universal Time)"
     },
     {
       "_id": "6add8cd6354b60358afac899",
@@ -1466,7 +1476,7 @@
       "scheduledDate": "2026-10-25",
       "status": "completed",
       "title": "PET QUESTION",
-      "updatedAt": "Wed Nov 25 2026 16:56:48 GMT+0000 (Coordinated Universal Time)"
+      "updatedAt": "Thu Nov 26 2026 17:52:14 GMT+0000 (Coordinated Universal Time)"
     },
     {
       "_id": "6add99e9354b60358afadb13",
@@ -1488,7 +1498,7 @@
       "scheduledDate": "2026-10-25",
       "status": "completed",
       "title": "PET QUESTION",
-      "updatedAt": "Wed Nov 25 2026 16:56:48 GMT+0000 (Coordinated Universal Time)"
+      "updatedAt": "Thu Nov 26 2026 17:52:14 GMT+0000 (Coordinated Universal Time)"
     },
     {
       "_id": "6adf2e18354b60358afc3ae8",
@@ -1607,7 +1617,7 @@
       "status": "completed",
       "targetOccurrenceDate": "2026-10-27",
       "title": "GK LECTURE 17",
-      "updatedAt": "Wed Nov 25 2026 16:56:48 GMT+0000 (Coordinated Universal Time)"
+      "updatedAt": "Thu Nov 26 2026 17:52:14 GMT+0000 (Coordinated Universal Time)"
     },
     {
       "_id": "6ae15d059ac7589404cfe05f",
@@ -1630,7 +1640,7 @@
       "status": "pending",
       "targetOccurrenceDate": "2026-10-28",
       "title": "ENGLISH",
-      "updatedAt": "Wed Nov 25 2026 16:56:48 GMT+0000 (Coordinated Universal Time)"
+      "updatedAt": "Thu Nov 26 2026 17:52:14 GMT+0000 (Coordinated Universal Time)"
     },
     {
       "_id": "6ae2d0ef9ac7589404d0aabc",
@@ -1660,7 +1670,7 @@
       "status": "completed",
       "targetOccurrenceDate": "2026-10-29",
       "title": "GK LECTURE 19",
-      "updatedAt": "Wed Nov 25 2026 16:56:48 GMT+0000 (Coordinated Universal Time)"
+      "updatedAt": "Thu Nov 26 2026 17:52:14 GMT+0000 (Coordinated Universal Time)"
     },
     {
       "_id": "6ae705ef47776a0e3aaa1086",
@@ -1712,7 +1722,7 @@
       "status": "completed",
       "targetOccurrenceDate": "2026-11-02",
       "title": "GK LECTURE",
-      "updatedAt": "Wed Nov 25 2026 16:56:48 GMT+0000 (Coordinated Universal Time)"
+      "updatedAt": "Thu Nov 26 2026 17:52:14 GMT+0000 (Coordinated Universal Time)"
     },
     {
       "_id": "6ae15ed39ac7589404cfe0d7",
@@ -1740,7 +1750,7 @@
       "status": "completed",
       "targetOccurrenceDate": "2026-11-05",
       "title": "MATH",
-      "updatedAt": "Wed Nov 25 2026 16:56:48 GMT+0000 (Coordinated Universal Time)"
+      "updatedAt": "Thu Nov 26 2026 17:52:14 GMT+0000 (Coordinated Universal Time)"
     },
     {
       "_id": "6aecc3d37d07bc9037c2721c",
@@ -1762,7 +1772,7 @@
       "status": "completed",
       "targetOccurrenceDate": "2026-11-05",
       "title": "html",
-      "updatedAt": "Wed Nov 25 2026 16:56:48 GMT+0000 (Coordinated Universal Time)"
+      "updatedAt": "Thu Nov 26 2026 17:52:14 GMT+0000 (Coordinated Universal Time)"
     },
     {
       "_id": "6aee0af87d07bc9037c29d53",
@@ -1783,7 +1793,7 @@
       "status": "pending",
       "targetOccurrenceDate": "2026-11-06",
       "title": "html",
-      "updatedAt": "Wed Nov 25 2026 16:56:48 GMT+0000 (Coordinated Universal Time)"
+      "updatedAt": "Thu Nov 26 2026 17:52:14 GMT+0000 (Coordinated Universal Time)"
     },
     {
       "_id": "6aef4cfa1bd32a39bc1061b4",
@@ -1804,7 +1814,7 @@
       "status": "completed",
       "targetOccurrenceDate": "2026-11-07",
       "title": "html",
-      "updatedAt": "Wed Nov 25 2026 16:56:48 GMT+0000 (Coordinated Universal Time)"
+      "updatedAt": "Thu Nov 26 2026 17:52:14 GMT+0000 (Coordinated Universal Time)"
     },
     {
       "_id": "6aef4cfc1bd32a39bc1061b5",
@@ -1825,7 +1835,7 @@
       "status": "pending",
       "targetOccurrenceDate": "2026-11-07",
       "title": "html",
-      "updatedAt": "Wed Nov 25 2026 16:56:48 GMT+0000 (Coordinated Universal Time)"
+      "updatedAt": "Thu Nov 26 2026 17:52:14 GMT+0000 (Coordinated Universal Time)"
     },
     {
       "_id": "6ad64ec6d461def27d0c5de7",
@@ -1858,7 +1868,7 @@
       "status": "completed",
       "targetOccurrenceDate": "2026-11-24",
       "title": "Economic",
-      "updatedAt": "Wed Nov 25 2026 16:56:48 GMT+0000 (Coordinated Universal Time)"
+      "updatedAt": "Thu Nov 26 2026 17:52:14 GMT+0000 (Coordinated Universal Time)"
     },
     {
       "_id": "6b047d2720fab64d02eb6a6e",
@@ -1880,6 +1890,104 @@
       "targetOccurrenceDate": "2026-11-23",
       "title": "Economic lecture 2",
       "updatedAt": "Mon Nov 23 2026 18:27:30 GMT+0000 (Coordinated Universal Time)"
+    },
+    {
+      "_id": "6b072d7b20fab64d02ec2846",
+      "userId": "6acc5b69adc97ce6c9cf6944",
+      "id": "task_1795632503496_uo393",
+      "__v": 0,
+      "category": "GK",
+      "completed": true,
+      "completedAt": "2026-11-25T19:39:55.718Z",
+      "createdAt": "Wed Nov 25 2026 18:48:27 GMT+0000 (Coordinated Universal Time)",
+      "date": "2026-11-26",
+      "description": "ECONOMICS",
+      "dueTime": "20:00",
+      "duration": "2 hour",
+      "enableSpacedRevision": false,
+      "isStudySession": false,
+      "isTopPriority": true,
+      "priorityRank": 1,
+      "recurringSchedule": "none",
+      "scheduledDate": "2026-11-26",
+      "status": "completed",
+      "targetOccurrenceDate": "2026-11-26",
+      "title": "LECTURE 6",
+      "updatedAt": "Thu Nov 26 2026 17:52:14 GMT+0000 (Coordinated Universal Time)"
+    },
+    {
+      "_id": "6b07c6a420fab64d02ec3ff5",
+      "id": "task_1795671694355_0nd1u",
+      "userId": "6acc5b69adc97ce6c9cf6944",
+      "__v": 0,
+      "category": "GK",
+      "completed": true,
+      "completedAt": "2026-11-26T17:35:41.102Z",
+      "createdAt": "Thu Nov 26 2026 05:41:56 GMT+0000 (Coordinated Universal Time)",
+      "date": "2026-11-26",
+      "description": "Inflation & unemployment",
+      "dueTime": "20:00",
+      "duration": "2 hour",
+      "enableSpacedRevision": false,
+      "isStudySession": false,
+      "isTopPriority": true,
+      "priorityRank": 2,
+      "recurringSchedule": "none",
+      "scheduledDate": "2026-11-26",
+      "status": "completed",
+      "targetOccurrenceDate": "2026-11-26",
+      "title": "Economics Lecture 7",
+      "updatedAt": "Thu Nov 26 2026 17:52:14 GMT+0000 (Coordinated Universal Time)"
+    },
+    {
+      "id": "task_survivor_1",
+      "userId": "student_survivor_02",
+      "title": "Survivor Task 1",
+      "category": "SSC CGL",
+      "date": "2026-11-03",
+      "completed": true,
+      "createdAt": "2026-11-26T18:34:51.503Z",
+      "updatedAt": "2026-11-26T18:34:51.503Z"
+    },
+    {
+      "id": "task_audit_sanitize",
+      "userId": "audit_route_user",
+      "title": "Updated Safe Title",
+      "category": "Quant",
+      "date": "2026-11-26",
+      "scheduledDate": "2026-11-26",
+      "dueDate": "2026-11-26",
+      "description": "",
+      "completed": false,
+      "status": "pending",
+      "completedAt": null,
+      "recurringSchedule": "none",
+      "excludedDates": [],
+      "isTopPriority": false,
+      "isStudySession": false,
+      "enableSpacedRevision": false,
+      "createdAt": "2026-11-26T18:35:11.046Z",
+      "updatedAt": "2026-11-26T18:35:11.075Z"
+    },
+    {
+      "id": "task_exact_1",
+      "userId": "u_focus_sync",
+      "title": "Solve 50 Trigonometry Questions",
+      "category": "Quant",
+      "date": "2026-11-27",
+      "scheduledDate": "2026-11-27",
+      "dueDate": "2026-11-27",
+      "description": "",
+      "completed": true,
+      "status": "completed",
+      "completedAt": "2026-11-26T18:35:22.097Z",
+      "recurringSchedule": "none",
+      "excludedDates": [],
+      "isTopPriority": false,
+      "isStudySession": false,
+      "enableSpacedRevision": false,
+      "createdAt": "2026-11-26T18:34:32.735Z",
+      "updatedAt": "2026-11-26T18:35:22.182Z"
     }
   ],
   "habitCompletions": [
@@ -2046,7 +2154,7 @@
       "completed": true,
       "createdAt": "2026-11-23T16:50:02.759Z",
       "id": "hc_1795452597732_5uxx",
-      "updatedAt": "2026-11-25T16:56:48.088Z"
+      "updatedAt": "2026-11-26T17:52:14.649Z"
     },
     {
       "_id": "6aec042b7d07bc9037c24e48",
@@ -2057,7 +2165,7 @@
       "completed": true,
       "createdAt": "2026-11-23T16:50:08.606Z",
       "id": "hc_h_item_habit_1793300670054_nj7rl_2026-11-05",
-      "updatedAt": "2026-11-25T16:56:48.088Z"
+      "updatedAt": "2026-11-26T17:52:14.649Z"
     },
     {
       "_id": "6aec04e97d07bc9037c24e54",
@@ -2068,7 +2176,7 @@
       "completed": true,
       "createdAt": "2026-11-23T16:50:08.606Z",
       "id": "hc_habit_1791970823939_2mt1g_2026-11-05",
-      "updatedAt": "2026-11-25T16:56:48.088Z"
+      "updatedAt": "2026-11-26T17:52:14.649Z"
     },
     {
       "_id": "6aec04f97d07bc9037c24e56",
@@ -2079,7 +2187,7 @@
       "completed": true,
       "createdAt": "2026-11-23T16:50:08.606Z",
       "id": "hc_habit_1791970706574_ozcd3_2026-11-05",
-      "updatedAt": "2026-11-25T16:56:48.088Z"
+      "updatedAt": "2026-11-26T17:52:14.649Z"
     },
     {
       "_id": "6aecc3bb7d07bc9037c2721a",
@@ -2090,7 +2198,7 @@
       "completed": true,
       "createdAt": "2026-11-23T16:50:08.606Z",
       "id": "hc_1793901494397_4vqx",
-      "updatedAt": "2026-11-25T16:56:48.088Z"
+      "updatedAt": "2026-11-26T17:52:14.649Z"
     },
     {
       "_id": "6aee0a807d07bc9037c29d37",
@@ -2101,7 +2209,7 @@
       "completed": true,
       "createdAt": "2026-11-23T16:50:08.606Z",
       "id": "hc_1793985152393_updz",
-      "updatedAt": "2026-11-25T16:56:48.088Z"
+      "updatedAt": "2026-11-26T17:52:14.649Z"
     },
     {
       "_id": "6aee0a857d07bc9037c29d3a",
@@ -2112,7 +2220,7 @@
       "completed": true,
       "createdAt": "2026-11-23T16:50:08.606Z",
       "id": "hc_1793985156840_26ec",
-      "updatedAt": "2026-11-25T16:56:48.088Z"
+      "updatedAt": "2026-11-26T17:52:14.649Z"
     },
     {
       "_id": "6aef4ccd1bd32a39bc1061a6",
@@ -2123,7 +2231,7 @@
       "completed": true,
       "createdAt": "2026-11-23T16:50:08.606Z",
       "id": "hc_1794067657708_w2t4",
-      "updatedAt": "2026-11-25T16:56:48.088Z"
+      "updatedAt": "2026-11-26T17:52:14.649Z"
     },
     {
       "_id": "6aef4cd11bd32a39bc1061a7",
@@ -2134,7 +2242,7 @@
       "completed": true,
       "createdAt": "2026-11-23T16:50:08.606Z",
       "id": "hc_1794067665402_0pgt",
-      "updatedAt": "2026-11-25T16:56:48.088Z"
+      "updatedAt": "2026-11-26T17:52:14.649Z"
     },
     {
       "_id": "6aef4cd41bd32a39bc1061a8",
@@ -2145,7 +2253,7 @@
       "completed": true,
       "createdAt": "2026-11-23T16:50:08.606Z",
       "id": "hc_1794067667865_0qqi",
-      "updatedAt": "2026-11-25T16:56:48.088Z"
+      "updatedAt": "2026-11-26T17:52:14.649Z"
     },
     {
       "_id": "6af0b4ac1bd32a39bc10aebc",
@@ -2156,7 +2264,7 @@
       "completed": true,
       "createdAt": "2026-11-23T16:50:08.606Z",
       "id": "hc_1794159785309_yx9i",
-      "updatedAt": "2026-11-25T16:56:48.088Z"
+      "updatedAt": "2026-11-26T17:52:14.649Z"
     },
     {
       "_id": "6af0b4ae1bd32a39bc10aebd",
@@ -2167,7 +2275,7 @@
       "completed": true,
       "createdAt": "2026-11-23T16:50:08.606Z",
       "id": "hc_1794159790423_ujxj",
-      "updatedAt": "2026-11-25T16:56:48.088Z"
+      "updatedAt": "2026-11-26T17:52:14.649Z"
     },
     {
       "_id": "6af0b4b01bd32a39bc10aebe",
@@ -2178,7 +2286,7 @@
       "completed": true,
       "createdAt": "2026-11-23T16:50:08.606Z",
       "id": "hc_1794159791994_u3s9",
-      "updatedAt": "2026-11-25T16:56:48.088Z"
+      "updatedAt": "2026-11-26T17:52:14.649Z"
     },
     {
       "_id": "6af350141bd32a39bc8a7baf",
@@ -2189,7 +2297,7 @@
       "completed": true,
       "createdAt": "2026-11-23T16:50:08.606Z",
       "id": "hc_habit_1791970706574_ozcd3_2026-11-10",
-      "updatedAt": "2026-11-25T16:56:48.088Z"
+      "updatedAt": "2026-11-26T17:52:14.649Z"
     },
     {
       "_id": "6af49c8c1bd32a39bc8a9e8e",
@@ -2200,7 +2308,7 @@
       "completed": true,
       "createdAt": "2026-11-23T16:50:08.606Z",
       "id": "hc_habit_1791970706574_ozcd3_2026-11-11",
-      "updatedAt": "2026-11-25T16:56:48.088Z"
+      "updatedAt": "2026-11-26T17:52:14.649Z"
     },
     {
       "_id": "6af49c9d1bd32a39bc8a9e8f",
@@ -2211,7 +2319,7 @@
       "completed": true,
       "createdAt": "2026-11-23T16:50:08.606Z",
       "id": "hc_habit_1791970823939_2mt1g_2026-11-11",
-      "updatedAt": "2026-11-25T16:56:48.088Z"
+      "updatedAt": "2026-11-26T17:52:14.649Z"
     },
     {
       "_id": "6b05c09120fab64d02ebc369",
@@ -2222,7 +2330,7 @@
       "completed": true,
       "createdAt": "2026-11-24T16:51:29.500Z",
       "id": "hc_1795539085670_8ots",
-      "updatedAt": "2026-11-25T16:56:48.088Z"
+      "updatedAt": "2026-11-26T17:52:14.649Z"
     },
     {
       "_id": "6b05c89d20fab64d02ebc4dc",
@@ -2233,7 +2341,7 @@
       "completed": true,
       "createdAt": "2026-11-24T17:25:49.769Z",
       "id": "hc_habit_1791970757775_ql16w_2026-11-24",
-      "updatedAt": "2026-11-25T16:56:48.088Z"
+      "updatedAt": "2026-11-26T17:52:14.649Z"
     },
     {
       "_id": "6b07095d20fab64d02ec1eeb",
@@ -2244,7 +2352,7 @@
       "completed": true,
       "createdAt": "2026-11-25T16:14:21.358Z",
       "id": "hc_1795623256368_88qy",
-      "updatedAt": "2026-11-25T16:56:48.088Z"
+      "updatedAt": "2026-11-26T17:52:14.649Z"
     },
     {
       "_id": "6b07134a20fab64d02ec22dd",
@@ -2255,7 +2363,43 @@
       "completed": true,
       "createdAt": "2026-11-25T16:56:42.349Z",
       "id": "hc_1795625801984_fnvh",
-      "updatedAt": "2026-11-25T16:56:48.088Z"
+      "updatedAt": "2026-11-26T17:52:14.649Z"
+    },
+    {
+      "_id": "6b08716320fab64d02ec678a",
+      "date": "2026-11-26",
+      "habitId": "h_item_habit_1791970823939_2mt1g",
+      "userId": "6acc5b69adc97ce6c9cf6944",
+      "__v": 0,
+      "completed": true,
+      "createdAt": "2026-11-26T17:50:27.556Z",
+      "id": "hc_1795715422871_fh61",
+      "updatedAt": "2026-11-26T17:52:14.649Z"
+    },
+    {
+      "_id": "6b0871cb20fab64d02ec67af",
+      "date": "2026-11-26",
+      "userId": "6acc5b69adc97ce6c9cf6944",
+      "habitId": "habit_1791970823939_2mt1g",
+      "__v": 0,
+      "completed": true,
+      "createdAt": "2026-11-26T17:52:11.857Z",
+      "id": "hc_1795715528380_2fiy",
+      "updatedAt": "2026-11-26T17:52:14.649Z"
+    },
+    {
+      "id": "comp_survivor_1",
+      "habitId": "habit_survivor_1",
+      "userId": "student_survivor_02",
+      "date": "2026-11-03",
+      "completed": true
+    },
+    {
+      "id": "hc_habit_exact_1_2026-11-27",
+      "habitId": "habit_exact_1",
+      "userId": "u_focus_sync",
+      "date": "2026-11-27",
+      "completed": true
     }
   ],
   "taskCompletions": [
@@ -2284,16 +2428,36 @@
       "updatedAt": "2026-11-23T18:27:30.275Z"
     },
     {
-      "_id": "6b051afd20fab64d02eb8ca9",
-      "date": "2026-11-24",
+      "_id": "6b086df020fab64d02ec65c0",
+      "taskId": "task_1795671694355_0nd1u",
+      "date": "2026-11-26",
       "userId": "6acc5b69adc97ce6c9cf6944",
-      "taskId": "task_1792429763719_fh3bv",
       "__v": 0,
       "completed": true,
-      "completedAt": "2026-11-24T05:04:57.199Z",
-      "createdAt": "2026-11-24T05:05:01.408Z",
-      "id": "tc_1795496701407_tqmfp",
-      "updatedAt": "2026-11-25T16:56:48.089Z"
+      "completedAt": "2026-11-26T17:35:41.102Z",
+      "createdAt": "2026-11-26T17:35:44.659Z",
+      "id": "tc_1795714541103_8f71",
+      "updatedAt": "2026-11-26T17:52:12.408Z"
+    },
+    {
+      "_id": "6b08716820fab64d02ec678c",
+      "date": "2026-11-26",
+      "userId": "6acc5b69adc97ce6c9cf6944",
+      "taskId": "task_1795632503496_uo393",
+      "__v": 0,
+      "completed": true,
+      "completedAt": "2026-11-25T19:39:55.718Z",
+      "createdAt": "2026-11-26T17:50:32.587Z",
+      "id": "tc_1795635595718_s4or",
+      "updatedAt": "2026-11-26T17:52:12.408Z"
+    },
+    {
+      "id": "tc_1795718122183_7w4l5",
+      "taskId": "task_exact_1",
+      "userId": "u_focus_sync",
+      "date": "2026-11-27",
+      "completed": true,
+      "completedAt": "2026-11-26T18:35:22.097Z"
     }
   ],
   "focusSessions": [
@@ -2306,8 +2470,8 @@
       "mode": "custom",
       "wasCompletedNaturally": true,
       "date": "2026-11-03",
-      "startedAt": "2026-11-25T17:13:17.351Z",
-      "completedAt": "2026-11-25T17:13:17.351Z"
+      "startedAt": "2026-11-26T18:34:51.503Z",
+      "completedAt": "2026-11-26T18:34:51.503Z"
     },
     {
       "_id": "6aeb03ea7d07bc9037c2218e",
@@ -4307,6 +4471,882 @@
     }
   ],
   "auditLogs": [
+    {
+      "id": "audit_1795718095191_lwowl",
+      "adminEmail": "admin.sync@platform.test",
+      "adminId": "admin_sync_cascade_99",
+      "action": "DELETE_USER_PERMANENT",
+      "targetUserId": "user_cloud_sync_survivor_02",
+      "targetUserEmail": "survivor.sync@platform.test",
+      "details": "Permanently deleted user: survivor.sync@platform.test (Name: Survivor Sync User, Role: user). Associated records purged: 0 tasks, 0 habits, 0 focus sessions, 0 habit completions, 1 syllabus plans, 1 mock tests, 1 revision schedules.",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T18:34:55.191Z",
+      "ip": "127.0.0.1",
+      "metadata": {
+        "deletedCounts": {
+          "user": 1,
+          "tasks": 0,
+          "habits": 0,
+          "habitCompletions": 0,
+          "taskCompletions": 0,
+          "focusSessions": 0,
+          "categories": 0,
+          "dailyPriorities": 0,
+          "dailyNotes": 0,
+          "syllabusPlans": 1,
+          "mockTests": 1,
+          "revisionSchedules": 1
+        }
+      }
+    },
+    {
+      "id": "audit_1795718095174_i2aqb",
+      "adminEmail": "admin.sync@platform.test",
+      "adminId": "admin_sync_cascade_99",
+      "action": "DELETE_USER_PERMANENT",
+      "targetUserId": "user_cloud_sync_target_01",
+      "targetUserEmail": "target.sync@platform.test",
+      "details": "Permanently deleted user: target.sync@platform.test (Name: Target Sync User, Role: user). Associated records purged: 0 tasks, 0 habits, 0 focus sessions, 0 habit completions, 1 syllabus plans, 1 mock tests, 1 revision schedules.",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T18:34:55.174Z",
+      "ip": "127.0.0.1",
+      "metadata": {
+        "deletedCounts": {
+          "user": 1,
+          "tasks": 0,
+          "habits": 0,
+          "habitCompletions": 0,
+          "taskCompletions": 0,
+          "focusSessions": 0,
+          "categories": 0,
+          "dailyPriorities": 0,
+          "dailyNotes": 0,
+          "syllabusPlans": 1,
+          "mockTests": 1,
+          "revisionSchedules": 1
+        }
+      }
+    },
+    {
+      "id": "audit_1795718093840_f2qk3",
+      "adminEmail": "admin@test.local",
+      "action": "UPDATE_STUDENT_SUGGESTION",
+      "details": "Updated suggestion sug_1795718093820_uxucj: status=planned",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T18:34:53.840Z"
+    },
+    {
+      "id": "audit_1795718093739_hl0dl",
+      "adminEmail": "admin@test.local",
+      "action": "DELETE_ANNOUNCEMENT",
+      "details": "Deleted announcement ID: ann_1795718093718_nkuif",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T18:34:53.739Z"
+    },
+    {
+      "id": "audit_1795718093731_pi8vo",
+      "adminEmail": "admin@test.local",
+      "action": "UPDATE_ANNOUNCEMENT",
+      "details": "Updated announcement ID: ann_1795718093718_nkuif",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T18:34:53.731Z"
+    },
+    {
+      "id": "audit_1795718093718_coimp",
+      "adminEmail": "admin@test.local",
+      "action": "CREATE_ANNOUNCEMENT",
+      "details": "Published announcement: \"Exam Alert 2026\"",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T18:34:53.718Z"
+    },
+    {
+      "id": "audit_1795718093703_x5ano",
+      "adminEmail": "admin@test.local",
+      "action": "UPDATE_FLOW_SETTINGS",
+      "details": "Updated platform flow & feature toggles: {\"featureToggles\":{\"focusMode\":true,\"spacedRevision\":true,\"mockTests\":true,\"aiCoach\":true,\"streakProtection\":true,\"quickNotes\":true,\"publicRegistration\":true,\"maintenanceMode\":false},\"defaultStudyTargetHours\":5,\"activeAcademicCycle\":\"SSC CGL 2026 Tier 1 Drill\"}",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T18:34:53.703Z"
+    },
+    {
+      "id": "audit_1795718091706_zbyp0",
+      "adminEmail": "master.admin@platform.internal",
+      "adminId": "admin_test_id_99",
+      "action": "DELETE_USER_PERMANENT",
+      "targetUserId": "student_cascade_target_01",
+      "targetUserEmail": "target.student@domain.test",
+      "details": "Permanently deleted user: target.student@domain.test (Name: Target Student, Role: user). Associated records purged: 2 tasks, 1 habits, 1 focus sessions, 1 habit completions, 0 syllabus plans, 0 mock tests, 0 revision schedules.",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T18:34:51.706Z",
+      "ip": "127.0.0.1",
+      "metadata": {
+        "deletedCounts": {
+          "user": 1,
+          "tasks": 2,
+          "habits": 1,
+          "habitCompletions": 1,
+          "taskCompletions": 0,
+          "focusSessions": 1,
+          "categories": 0,
+          "dailyPriorities": 1,
+          "dailyNotes": 1,
+          "syllabusPlans": 0,
+          "mockTests": 0,
+          "revisionSchedules": 0
+        }
+      }
+    },
+    {
+      "id": "audit_1795718091692_yfa5a",
+      "adminEmail": "system@test.local",
+      "action": "ACTIVATE_USER",
+      "details": "User account reactivated: admin@example.com",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T18:34:51.692Z"
+    },
+    {
+      "id": "audit_1795718091678_ylqh1",
+      "adminEmail": "system@test.local",
+      "action": "ACTIVATE_USER",
+      "details": "User account reactivated: akhileshyadav11189125198@gmail.com",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T18:34:51.678Z"
+    },
+    {
+      "id": "audit_1795718091667_yc6p6",
+      "adminEmail": "system@test.local",
+      "action": "ACTIVATE_USER",
+      "details": "User account reactivated: aky9842@gmail.com",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T18:34:51.667Z"
+    },
+    {
+      "id": "audit_1795718091656_i2dyz",
+      "adminEmail": "system@test.local",
+      "action": "DEACTIVATE_USER",
+      "details": "User account suspended: admin@example.com",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T18:34:51.656Z"
+    },
+    {
+      "id": "audit_1795718091645_hijw4",
+      "adminEmail": "system@test.local",
+      "action": "DEACTIVATE_USER",
+      "details": "User account suspended: akhileshyadav11189125198@gmail.com",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T18:34:51.645Z"
+    },
+    {
+      "id": "audit_1795718091630_ienxw",
+      "adminEmail": "system@test.local",
+      "action": "DEACTIVATE_USER",
+      "details": "User account suspended: aky9842@gmail.com",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T18:34:51.630Z"
+    },
+    {
+      "id": "audit_1795718088743_jye3r",
+      "adminEmail": "pw_edge_1795718087115@test.com",
+      "action": "USER_PASSWORD_CHANGE",
+      "targetUserId": "usr_1795718087539_kik2yd",
+      "targetUserEmail": "pw_edge_1795718087115@test.com",
+      "details": "User updated account password (pw_edge_1795718087115@test.com)",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T18:34:48.743Z"
+    },
+    {
+      "id": "audit_1795718084898_hb8hf",
+      "adminEmail": "settings_1795718083655@test.com",
+      "action": "USER_PASSWORD_CHANGE",
+      "targetUserId": "usr_1795718084082_06brus",
+      "targetUserEmail": "settings_1795718083655@test.com",
+      "details": "User updated account password (settings_1795718083655@test.com)",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T18:34:44.898Z"
+    },
+    {
+      "id": "audit_1795715584858_sn2bd",
+      "adminEmail": "admin.sync@platform.test",
+      "adminId": "admin_sync_cascade_99",
+      "action": "DELETE_USER_PERMANENT",
+      "targetUserId": "user_cloud_sync_survivor_02",
+      "targetUserEmail": "survivor.sync@platform.test",
+      "details": "Permanently deleted user: survivor.sync@platform.test (Name: Survivor Sync User, Role: user). Associated records purged: 0 tasks, 0 habits, 0 focus sessions, 0 habit completions, 1 syllabus plans, 1 mock tests, 1 revision schedules.",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T17:53:04.858Z",
+      "ip": "127.0.0.1",
+      "metadata": {
+        "deletedCounts": {
+          "user": 1,
+          "tasks": 0,
+          "habits": 0,
+          "habitCompletions": 0,
+          "taskCompletions": 0,
+          "focusSessions": 0,
+          "categories": 0,
+          "dailyPriorities": 0,
+          "dailyNotes": 0,
+          "syllabusPlans": 1,
+          "mockTests": 1,
+          "revisionSchedules": 1
+        }
+      }
+    },
+    {
+      "id": "audit_1795715584843_w4h8p",
+      "adminEmail": "admin.sync@platform.test",
+      "adminId": "admin_sync_cascade_99",
+      "action": "DELETE_USER_PERMANENT",
+      "targetUserId": "user_cloud_sync_target_01",
+      "targetUserEmail": "target.sync@platform.test",
+      "details": "Permanently deleted user: target.sync@platform.test (Name: Target Sync User, Role: user). Associated records purged: 0 tasks, 0 habits, 0 focus sessions, 0 habit completions, 1 syllabus plans, 1 mock tests, 1 revision schedules.",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T17:53:04.843Z",
+      "ip": "127.0.0.1",
+      "metadata": {
+        "deletedCounts": {
+          "user": 1,
+          "tasks": 0,
+          "habits": 0,
+          "habitCompletions": 0,
+          "taskCompletions": 0,
+          "focusSessions": 0,
+          "categories": 0,
+          "dailyPriorities": 0,
+          "dailyNotes": 0,
+          "syllabusPlans": 1,
+          "mockTests": 1,
+          "revisionSchedules": 1
+        }
+      }
+    },
+    {
+      "id": "audit_1795715583608_plb0w",
+      "adminEmail": "admin@test.local",
+      "action": "UPDATE_STUDENT_SUGGESTION",
+      "details": "Updated suggestion sug_1795715583591_injza: status=planned",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T17:53:03.608Z"
+    },
+    {
+      "id": "audit_1795715583517_rsbil",
+      "adminEmail": "admin@test.local",
+      "action": "DELETE_ANNOUNCEMENT",
+      "details": "Deleted announcement ID: ann_1795715583497_94bet",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T17:53:03.517Z"
+    },
+    {
+      "id": "audit_1795715583507_hyz3e",
+      "adminEmail": "admin@test.local",
+      "action": "UPDATE_ANNOUNCEMENT",
+      "details": "Updated announcement ID: ann_1795715583497_94bet",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T17:53:03.507Z"
+    },
+    {
+      "id": "audit_1795715583497_qbr36",
+      "adminEmail": "admin@test.local",
+      "action": "CREATE_ANNOUNCEMENT",
+      "details": "Published announcement: \"Exam Alert 2026\"",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T17:53:03.497Z"
+    },
+    {
+      "id": "audit_1795715583486_uol9d",
+      "adminEmail": "admin@test.local",
+      "action": "UPDATE_FLOW_SETTINGS",
+      "details": "Updated platform flow & feature toggles: {\"featureToggles\":{\"focusMode\":true,\"spacedRevision\":true,\"mockTests\":true,\"aiCoach\":true,\"streakProtection\":true,\"quickNotes\":true,\"publicRegistration\":true,\"maintenanceMode\":false},\"defaultStudyTargetHours\":5,\"activeAcademicCycle\":\"SSC CGL 2026 Tier 1 Drill\"}",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T17:53:03.486Z"
+    },
+    {
+      "id": "audit_1795715581612_3dsmy",
+      "adminEmail": "master.admin@platform.internal",
+      "adminId": "admin_test_id_99",
+      "action": "DELETE_USER_PERMANENT",
+      "targetUserId": "student_cascade_target_01",
+      "targetUserEmail": "target.student@domain.test",
+      "details": "Permanently deleted user: target.student@domain.test (Name: Target Student, Role: user). Associated records purged: 2 tasks, 1 habits, 1 focus sessions, 1 habit completions, 0 syllabus plans, 0 mock tests, 0 revision schedules.",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T17:53:01.612Z",
+      "ip": "127.0.0.1",
+      "metadata": {
+        "deletedCounts": {
+          "user": 1,
+          "tasks": 2,
+          "habits": 1,
+          "habitCompletions": 1,
+          "taskCompletions": 0,
+          "focusSessions": 1,
+          "categories": 0,
+          "dailyPriorities": 1,
+          "dailyNotes": 1,
+          "syllabusPlans": 0,
+          "mockTests": 0,
+          "revisionSchedules": 0
+        }
+      }
+    },
+    {
+      "id": "audit_1795715581599_xih1u",
+      "adminEmail": "system@test.local",
+      "action": "ACTIVATE_USER",
+      "details": "User account reactivated: admin@example.com",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T17:53:01.599Z"
+    },
+    {
+      "id": "audit_1795715581589_qfwv0",
+      "adminEmail": "system@test.local",
+      "action": "ACTIVATE_USER",
+      "details": "User account reactivated: akhileshyadav11189125198@gmail.com",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T17:53:01.589Z"
+    },
+    {
+      "id": "audit_1795715581583_sgzel",
+      "adminEmail": "system@test.local",
+      "action": "ACTIVATE_USER",
+      "details": "User account reactivated: aky9842@gmail.com",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T17:53:01.583Z"
+    },
+    {
+      "id": "audit_1795715581572_o78xf",
+      "adminEmail": "system@test.local",
+      "action": "DEACTIVATE_USER",
+      "details": "User account suspended: admin@example.com",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T17:53:01.572Z"
+    },
+    {
+      "id": "audit_1795715581561_prf8f",
+      "adminEmail": "system@test.local",
+      "action": "DEACTIVATE_USER",
+      "details": "User account suspended: akhileshyadav11189125198@gmail.com",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T17:53:01.561Z"
+    },
+    {
+      "id": "audit_1795715581550_e7blg",
+      "adminEmail": "system@test.local",
+      "action": "DEACTIVATE_USER",
+      "details": "User account suspended: aky9842@gmail.com",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T17:53:01.550Z"
+    },
+    {
+      "id": "audit_1795715578732_s5fya",
+      "adminEmail": "pw_edge_1795715577157@test.com",
+      "action": "USER_PASSWORD_CHANGE",
+      "targetUserId": "usr_1795715577552_bdt3bw",
+      "targetUserEmail": "pw_edge_1795715577157@test.com",
+      "details": "User updated account password (pw_edge_1795715577157@test.com)",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T17:52:58.732Z"
+    },
+    {
+      "id": "audit_1795715574968_7wrw6",
+      "adminEmail": "settings_1795715573739@test.com",
+      "action": "USER_PASSWORD_CHANGE",
+      "targetUserId": "usr_1795715574168_x2g8ru",
+      "targetUserEmail": "settings_1795715573739@test.com",
+      "details": "User updated account password (settings_1795715573739@test.com)",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T17:52:54.968Z"
+    },
+    {
+      "id": "audit_1795709477347_i8o5g",
+      "adminEmail": "admin.sync@platform.test",
+      "adminId": "admin_sync_cascade_99",
+      "action": "DELETE_USER_PERMANENT",
+      "targetUserId": "user_cloud_sync_survivor_02",
+      "targetUserEmail": "survivor.sync@platform.test",
+      "details": "Permanently deleted user: survivor.sync@platform.test (Name: Survivor Sync User, Role: user). Associated records purged: 0 tasks, 0 habits, 0 focus sessions, 0 habit completions, 1 syllabus plans, 1 mock tests, 1 revision schedules.",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T16:11:17.347Z",
+      "ip": "127.0.0.1",
+      "metadata": {
+        "deletedCounts": {
+          "user": 1,
+          "tasks": 0,
+          "habits": 0,
+          "habitCompletions": 0,
+          "taskCompletions": 0,
+          "focusSessions": 0,
+          "categories": 0,
+          "dailyPriorities": 0,
+          "dailyNotes": 0,
+          "syllabusPlans": 1,
+          "mockTests": 1,
+          "revisionSchedules": 1
+        }
+      }
+    },
+    {
+      "id": "audit_1795709477328_bihgr",
+      "adminEmail": "admin.sync@platform.test",
+      "adminId": "admin_sync_cascade_99",
+      "action": "DELETE_USER_PERMANENT",
+      "targetUserId": "user_cloud_sync_target_01",
+      "targetUserEmail": "target.sync@platform.test",
+      "details": "Permanently deleted user: target.sync@platform.test (Name: Target Sync User, Role: user). Associated records purged: 0 tasks, 0 habits, 0 focus sessions, 0 habit completions, 1 syllabus plans, 1 mock tests, 1 revision schedules.",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T16:11:17.328Z",
+      "ip": "127.0.0.1",
+      "metadata": {
+        "deletedCounts": {
+          "user": 1,
+          "tasks": 0,
+          "habits": 0,
+          "habitCompletions": 0,
+          "taskCompletions": 0,
+          "focusSessions": 0,
+          "categories": 0,
+          "dailyPriorities": 0,
+          "dailyNotes": 0,
+          "syllabusPlans": 1,
+          "mockTests": 1,
+          "revisionSchedules": 1
+        }
+      }
+    },
+    {
+      "id": "audit_1795709475720_21h6f",
+      "adminEmail": "admin@test.local",
+      "action": "UPDATE_STUDENT_SUGGESTION",
+      "details": "Updated suggestion sug_1795709475703_h2whl: status=planned",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T16:11:15.720Z"
+    },
+    {
+      "id": "audit_1795709475623_bxhx2",
+      "adminEmail": "admin@test.local",
+      "action": "DELETE_ANNOUNCEMENT",
+      "details": "Deleted announcement ID: ann_1795709475598_z1tdw",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T16:11:15.623Z"
+    },
+    {
+      "id": "audit_1795709475613_z7cli",
+      "adminEmail": "admin@test.local",
+      "action": "UPDATE_ANNOUNCEMENT",
+      "details": "Updated announcement ID: ann_1795709475598_z1tdw",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T16:11:15.613Z"
+    },
+    {
+      "id": "audit_1795709475598_zkpsd",
+      "adminEmail": "admin@test.local",
+      "action": "CREATE_ANNOUNCEMENT",
+      "details": "Published announcement: \"Exam Alert 2026\"",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T16:11:15.598Z"
+    },
+    {
+      "id": "audit_1795709475585_lc1wj",
+      "adminEmail": "admin@test.local",
+      "action": "UPDATE_FLOW_SETTINGS",
+      "details": "Updated platform flow & feature toggles: {\"featureToggles\":{\"focusMode\":true,\"spacedRevision\":true,\"mockTests\":true,\"aiCoach\":true,\"streakProtection\":true,\"quickNotes\":true,\"publicRegistration\":true,\"maintenanceMode\":false},\"defaultStudyTargetHours\":5,\"activeAcademicCycle\":\"SSC CGL 2026 Tier 1 Drill\"}",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T16:11:15.585Z"
+    },
+    {
+      "id": "audit_1795709473275_k2aa6",
+      "adminEmail": "master.admin@platform.internal",
+      "adminId": "admin_test_id_99",
+      "action": "DELETE_USER_PERMANENT",
+      "targetUserId": "student_cascade_target_01",
+      "targetUserEmail": "target.student@domain.test",
+      "details": "Permanently deleted user: target.student@domain.test (Name: Target Student, Role: user). Associated records purged: 2 tasks, 1 habits, 1 focus sessions, 1 habit completions, 0 syllabus plans, 0 mock tests, 0 revision schedules.",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T16:11:13.275Z",
+      "ip": "127.0.0.1",
+      "metadata": {
+        "deletedCounts": {
+          "user": 1,
+          "tasks": 2,
+          "habits": 1,
+          "habitCompletions": 1,
+          "taskCompletions": 0,
+          "focusSessions": 1,
+          "categories": 0,
+          "dailyPriorities": 1,
+          "dailyNotes": 1,
+          "syllabusPlans": 0,
+          "mockTests": 0,
+          "revisionSchedules": 0
+        }
+      }
+    },
+    {
+      "id": "audit_1795709473260_64j5a",
+      "adminEmail": "system@test.local",
+      "action": "ACTIVATE_USER",
+      "details": "User account reactivated: admin@example.com",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T16:11:13.260Z"
+    },
+    {
+      "id": "audit_1795709473250_wv94d",
+      "adminEmail": "system@test.local",
+      "action": "ACTIVATE_USER",
+      "details": "User account reactivated: akhileshyadav11189125198@gmail.com",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T16:11:13.250Z"
+    },
+    {
+      "id": "audit_1795709473239_ddbix",
+      "adminEmail": "system@test.local",
+      "action": "ACTIVATE_USER",
+      "details": "User account reactivated: aky9842@gmail.com",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T16:11:13.239Z"
+    },
+    {
+      "id": "audit_1795709473227_c3zu9",
+      "adminEmail": "system@test.local",
+      "action": "DEACTIVATE_USER",
+      "details": "User account suspended: admin@example.com",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T16:11:13.227Z"
+    },
+    {
+      "id": "audit_1795709473213_r43di",
+      "adminEmail": "system@test.local",
+      "action": "DEACTIVATE_USER",
+      "details": "User account suspended: akhileshyadav11189125198@gmail.com",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T16:11:13.213Z"
+    },
+    {
+      "id": "audit_1795709473202_d9ff6",
+      "adminEmail": "system@test.local",
+      "action": "DEACTIVATE_USER",
+      "details": "User account suspended: aky9842@gmail.com",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T16:11:13.202Z"
+    },
+    {
+      "id": "audit_1795709470207_fskkp",
+      "adminEmail": "pw_edge_1795709468563@test.com",
+      "action": "USER_PASSWORD_CHANGE",
+      "targetUserId": "usr_1795709468969_uhq50n",
+      "targetUserEmail": "pw_edge_1795709468563@test.com",
+      "details": "User updated account password (pw_edge_1795709468563@test.com)",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T16:11:10.207Z"
+    },
+    {
+      "id": "audit_1795709466339_p67gq",
+      "adminEmail": "settings_1795709465069@test.com",
+      "action": "USER_PASSWORD_CHANGE",
+      "targetUserId": "usr_1795709465522_dep8l3",
+      "targetUserEmail": "settings_1795709465069@test.com",
+      "details": "User updated account password (settings_1795709465069@test.com)",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T16:11:06.339Z"
+    },
+    {
+      "id": "audit_1795674694419_lwx4g",
+      "adminEmail": "admin@test.local",
+      "action": "UPDATE_STUDENT_SUGGESTION",
+      "details": "Updated suggestion sug_1795674694402_efy0i: status=planned",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T06:31:34.419Z"
+    },
+    {
+      "id": "audit_1795674694315_l3y22",
+      "adminEmail": "admin@test.local",
+      "action": "DELETE_ANNOUNCEMENT",
+      "details": "Deleted announcement ID: ann_1795674694291_jimgf",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T06:31:34.315Z"
+    },
+    {
+      "id": "audit_1795674694304_isffl",
+      "adminEmail": "admin@test.local",
+      "action": "UPDATE_ANNOUNCEMENT",
+      "details": "Updated announcement ID: ann_1795674694291_jimgf",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T06:31:34.304Z"
+    },
+    {
+      "id": "audit_1795674694291_5qite",
+      "adminEmail": "admin@test.local",
+      "action": "CREATE_ANNOUNCEMENT",
+      "details": "Published announcement: \"Exam Alert 2026\"",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T06:31:34.291Z"
+    },
+    {
+      "id": "audit_1795674694264_0voqm",
+      "adminEmail": "admin@test.local",
+      "action": "UPDATE_FLOW_SETTINGS",
+      "details": "Updated platform flow & feature toggles: {\"featureToggles\":{\"focusMode\":true,\"spacedRevision\":true,\"mockTests\":true,\"aiCoach\":true,\"streakProtection\":true,\"quickNotes\":true,\"publicRegistration\":true,\"maintenanceMode\":false},\"defaultStudyTargetHours\":5,\"activeAcademicCycle\":\"SSC CGL 2026 Tier 1 Drill\"}",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T06:31:34.264Z"
+    },
+    {
+      "id": "audit_1795674690152_mtht9",
+      "adminEmail": "pw_edge_1795674688478@test.com",
+      "action": "USER_PASSWORD_CHANGE",
+      "targetUserId": "usr_1795674688896_eqzyey",
+      "targetUserEmail": "pw_edge_1795674688478@test.com",
+      "details": "User updated account password (pw_edge_1795674688478@test.com)",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T06:31:30.152Z"
+    },
+    {
+      "id": "audit_1795674686180_iwwqa",
+      "adminEmail": "settings_1795674684873@test.com",
+      "action": "USER_PASSWORD_CHANGE",
+      "targetUserId": "usr_1795674685325_v2fqhh",
+      "targetUserEmail": "settings_1795674684873@test.com",
+      "details": "User updated account password (settings_1795674684873@test.com)",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T06:31:26.180Z"
+    },
+    {
+      "id": "audit_1795672695926_xpqn8",
+      "adminEmail": "admin@test.local",
+      "action": "UPDATE_STUDENT_SUGGESTION",
+      "details": "Updated suggestion sug_1795672695911_9jnpn: status=planned",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T05:58:15.926Z"
+    },
+    {
+      "id": "audit_1795672695834_yggra",
+      "adminEmail": "admin@test.local",
+      "action": "DELETE_ANNOUNCEMENT",
+      "details": "Deleted announcement ID: ann_1795672695808_98bo8",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T05:58:15.834Z"
+    },
+    {
+      "id": "audit_1795672695824_2hab3",
+      "adminEmail": "admin@test.local",
+      "action": "UPDATE_ANNOUNCEMENT",
+      "details": "Updated announcement ID: ann_1795672695808_98bo8",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T05:58:15.824Z"
+    },
+    {
+      "id": "audit_1795672695808_pdxla",
+      "adminEmail": "admin@test.local",
+      "action": "CREATE_ANNOUNCEMENT",
+      "details": "Published announcement: \"Exam Alert 2026\"",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T05:58:15.808Z"
+    },
+    {
+      "id": "audit_1795672695795_8jrr3",
+      "adminEmail": "admin@test.local",
+      "action": "UPDATE_FLOW_SETTINGS",
+      "details": "Updated platform flow & feature toggles: {\"featureToggles\":{\"focusMode\":true,\"spacedRevision\":true,\"mockTests\":true,\"aiCoach\":true,\"streakProtection\":true,\"quickNotes\":true,\"publicRegistration\":true,\"maintenanceMode\":false},\"defaultStudyTargetHours\":5,\"activeAcademicCycle\":\"SSC CGL 2026 Tier 1 Drill\"}",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T05:58:15.795Z"
+    },
+    {
+      "id": "audit_1795672691708_tcgjc",
+      "adminEmail": "pw_edge_1795672690048@test.com",
+      "action": "USER_PASSWORD_CHANGE",
+      "targetUserId": "usr_1795672690447_3gjhu8",
+      "targetUserEmail": "pw_edge_1795672690048@test.com",
+      "details": "User updated account password (pw_edge_1795672690048@test.com)",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T05:58:11.708Z"
+    },
+    {
+      "id": "audit_1795672687797_qzh5u",
+      "adminEmail": "settings_1795672686284@test.com",
+      "action": "USER_PASSWORD_CHANGE",
+      "targetUserId": "usr_1795672686772_delcar",
+      "targetUserEmail": "settings_1795672686284@test.com",
+      "details": "User updated account password (settings_1795672686284@test.com)",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T05:58:07.797Z"
+    },
+    {
+      "id": "audit_1795662122007_6ebqu",
+      "adminEmail": "admin@test.local",
+      "action": "UPDATE_STUDENT_SUGGESTION",
+      "details": "Updated suggestion sug_1795662121987_p4ldf: status=planned",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T03:02:02.007Z"
+    },
+    {
+      "id": "audit_1795662121900_bgj4s",
+      "adminEmail": "admin@test.local",
+      "action": "DELETE_ANNOUNCEMENT",
+      "details": "Deleted announcement ID: ann_1795662121876_5n3it",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T03:02:01.900Z"
+    },
+    {
+      "id": "audit_1795662121890_8a5b4",
+      "adminEmail": "admin@test.local",
+      "action": "UPDATE_ANNOUNCEMENT",
+      "details": "Updated announcement ID: ann_1795662121876_5n3it",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T03:02:01.890Z"
+    },
+    {
+      "id": "audit_1795662121876_i3o4q",
+      "adminEmail": "admin@test.local",
+      "action": "CREATE_ANNOUNCEMENT",
+      "details": "Published announcement: \"Exam Alert 2026\"",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T03:02:01.876Z"
+    },
+    {
+      "id": "audit_1795662121861_9nvpw",
+      "adminEmail": "admin@test.local",
+      "action": "UPDATE_FLOW_SETTINGS",
+      "details": "Updated platform flow & feature toggles: {\"featureToggles\":{\"focusMode\":true,\"spacedRevision\":true,\"mockTests\":true,\"aiCoach\":true,\"streakProtection\":true,\"quickNotes\":true,\"publicRegistration\":true,\"maintenanceMode\":false},\"defaultStudyTargetHours\":5,\"activeAcademicCycle\":\"SSC CGL 2026 Tier 1 Drill\"}",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T03:02:01.861Z"
+    },
+    {
+      "id": "audit_1795662118013_jwev9",
+      "adminEmail": "pw_edge_1795662116376@test.com",
+      "action": "USER_PASSWORD_CHANGE",
+      "targetUserId": "usr_1795662116795_mfnx6h",
+      "targetUserEmail": "pw_edge_1795662116376@test.com",
+      "details": "User updated account password (pw_edge_1795662116376@test.com)",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T03:01:58.013Z"
+    },
+    {
+      "id": "audit_1795662114136_csqfk",
+      "adminEmail": "settings_1795662112790@test.com",
+      "action": "USER_PASSWORD_CHANGE",
+      "targetUserId": "usr_1795662113259_8gb6r8",
+      "targetUserEmail": "settings_1795662112790@test.com",
+      "details": "User updated account password (settings_1795662112790@test.com)",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T03:01:54.136Z"
+    },
+    {
+      "id": "audit_1795662024348_pf1eo",
+      "adminEmail": "admin@test.local",
+      "action": "UPDATE_STUDENT_SUGGESTION",
+      "details": "Updated suggestion sug_1795662024329_p364a: status=planned",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T03:00:24.348Z"
+    },
+    {
+      "id": "audit_1795662024254_mx2pq",
+      "adminEmail": "admin@test.local",
+      "action": "DELETE_ANNOUNCEMENT",
+      "details": "Deleted announcement ID: ann_1795662024232_spjku",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T03:00:24.254Z"
+    },
+    {
+      "id": "audit_1795662024244_e9v0b",
+      "adminEmail": "admin@test.local",
+      "action": "UPDATE_ANNOUNCEMENT",
+      "details": "Updated announcement ID: ann_1795662024232_spjku",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T03:00:24.244Z"
+    },
+    {
+      "id": "audit_1795662024232_99lst",
+      "adminEmail": "admin@test.local",
+      "action": "CREATE_ANNOUNCEMENT",
+      "details": "Published announcement: \"Exam Alert 2026\"",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T03:00:24.232Z"
+    },
+    {
+      "id": "audit_1795662024217_fma6r",
+      "adminEmail": "admin@test.local",
+      "action": "UPDATE_FLOW_SETTINGS",
+      "details": "Updated platform flow & feature toggles: {\"featureToggles\":{\"focusMode\":true,\"spacedRevision\":true,\"mockTests\":true,\"aiCoach\":true,\"streakProtection\":true,\"quickNotes\":true,\"publicRegistration\":true,\"maintenanceMode\":false},\"defaultStudyTargetHours\":5,\"activeAcademicCycle\":\"SSC CGL 2026 Tier 1 Drill\"}",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T03:00:24.217Z"
+    },
+    {
+      "id": "audit_1795662020436_bxh0r",
+      "adminEmail": "pw_edge_1795662018884@test.com",
+      "action": "USER_PASSWORD_CHANGE",
+      "targetUserId": "usr_1795662019262_4eg4p4",
+      "targetUserEmail": "pw_edge_1795662018884@test.com",
+      "details": "User updated account password (pw_edge_1795662018884@test.com)",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T03:00:20.436Z"
+    },
+    {
+      "id": "audit_1795662016700_qseqz",
+      "adminEmail": "settings_1795662015489@test.com",
+      "action": "USER_PASSWORD_CHANGE",
+      "targetUserId": "usr_1795662015890_tq199e",
+      "targetUserEmail": "settings_1795662015489@test.com",
+      "details": "User updated account password (settings_1795662015489@test.com)",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T03:00:16.700Z"
+    },
+    {
+      "id": "audit_1795660657389_kazqx",
+      "adminEmail": "admin@test.local",
+      "action": "UPDATE_STUDENT_SUGGESTION",
+      "details": "Updated suggestion sug_1795660657374_z3bc9: status=planned",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T02:37:37.389Z"
+    },
+    {
+      "id": "audit_1795660657290_b0g67",
+      "adminEmail": "admin@test.local",
+      "action": "DELETE_ANNOUNCEMENT",
+      "details": "Deleted announcement ID: ann_1795660657265_c8k0h",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T02:37:37.290Z"
+    },
+    {
+      "id": "audit_1795660657276_y7ku5",
+      "adminEmail": "admin@test.local",
+      "action": "UPDATE_ANNOUNCEMENT",
+      "details": "Updated announcement ID: ann_1795660657265_c8k0h",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T02:37:37.276Z"
+    },
+    {
+      "id": "audit_1795660657265_5y559",
+      "adminEmail": "admin@test.local",
+      "action": "CREATE_ANNOUNCEMENT",
+      "details": "Published announcement: \"Exam Alert 2026\"",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T02:37:37.265Z"
+    },
+    {
+      "id": "audit_1795660657250_b3ec9",
+      "adminEmail": "admin@test.local",
+      "action": "UPDATE_FLOW_SETTINGS",
+      "details": "Updated platform flow & feature toggles: {\"featureToggles\":{\"focusMode\":true,\"spacedRevision\":true,\"mockTests\":true,\"aiCoach\":true,\"streakProtection\":true,\"quickNotes\":true,\"publicRegistration\":true,\"maintenanceMode\":false},\"defaultStudyTargetHours\":5,\"activeAcademicCycle\":\"SSC CGL 2026 Tier 1 Drill\"}",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T02:37:37.250Z"
+    },
+    {
+      "id": "audit_1795660652944_dxxog",
+      "adminEmail": "pw_edge_1795660651331@test.com",
+      "action": "USER_PASSWORD_CHANGE",
+      "targetUserId": "usr_1795660651740_3vel7k",
+      "targetUserEmail": "pw_edge_1795660651331@test.com",
+      "details": "User updated account password (pw_edge_1795660651331@test.com)",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T02:37:32.944Z"
+    },
+    {
+      "id": "audit_1795660649031_oinkd",
+      "adminEmail": "settings_1795660647707@test.com",
+      "action": "USER_PASSWORD_CHANGE",
+      "targetUserId": "usr_1795660648164_iu2omy",
+      "targetUserEmail": "settings_1795660647707@test.com",
+      "details": "User updated account password (settings_1795660647707@test.com)",
+      "status": "SUCCESS",
+      "timestamp": "2026-11-26T02:37:29.031Z"
+    },
     {
       "id": "audit_1795628937821_j3wkn",
       "adminEmail": "admin.sync@platform.test",
@@ -6918,1185 +7958,113 @@
           "dailyNotes": 0
         }
       }
-    },
-    {
-      "id": "audit_1793724545780_gpd94",
-      "adminEmail": "aky9842@gmail.com",
-      "adminId": "6aaa82ad324e4764b161c6dd",
-      "action": "DELETE_USER_PERMANENT",
-      "targetUserId": "6ae9a580e69d35f842b66343",
-      "targetUserEmail": "audit_usera_1793697151888@example.com",
-      "details": "Permanently deleted user: audit_usera_1793697151888@example.com (Name: Audit User A, Role: user). Associated records purged: 2 tasks, 1 habits, 1 focus sessions, 1 habit completions.",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T16:49:05.780Z",
-      "ip": "2401:4900:8f61:4a56:2ddd:86dd:d602:a566",
-      "metadata": {
-        "deletedCounts": {
-          "user": 1,
-          "tasks": 2,
-          "habits": 1,
-          "habitCompletions": 1,
-          "taskCompletions": 0,
-          "focusSessions": 1,
-          "categories": 1,
-          "dailyPriorities": 1,
-          "dailyNotes": 1
-        }
-      }
-    },
-    {
-      "id": "audit_1793724540972_ora3u",
-      "adminEmail": "aky9842@gmail.com",
-      "adminId": "6aaa82ad324e4764b161c6dd",
-      "action": "DELETE_USER_PERMANENT",
-      "targetUserId": "6ae9a581e69d35f842b66345",
-      "targetUserEmail": "audit_userb_1793697151888@example.com",
-      "details": "Permanently deleted user: audit_userb_1793697151888@example.com (Name: Audit User B, Role: user). Associated records purged: 0 tasks, 0 habits, 0 focus sessions, 0 habit completions.",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T16:49:00.972Z",
-      "ip": "2401:4900:8f61:4a56:2ddd:86dd:d602:a566",
-      "metadata": {
-        "deletedCounts": {
-          "user": 1,
-          "tasks": 0,
-          "habits": 0,
-          "habitCompletions": 0,
-          "taskCompletions": 0,
-          "focusSessions": 0,
-          "categories": 1,
-          "dailyPriorities": 0,
-          "dailyNotes": 0
-        }
-      }
-    },
-    {
-      "id": "audit_1793724536591_tp3pp",
-      "adminEmail": "aky9842@gmail.com",
-      "adminId": "6aaa82ad324e4764b161c6dd",
-      "action": "DELETE_USER_PERMANENT",
-      "targetUserId": "6ae9a408e69d35f842b6632f",
-      "targetUserEmail": "audit_usera_1793696775523@example.com",
-      "details": "Permanently deleted user: audit_usera_1793696775523@example.com (Name: Audit User A, Role: user). Associated records purged: 0 tasks, 1 habits, 0 focus sessions, 0 habit completions.",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T16:48:56.591Z",
-      "ip": "2401:4900:8f61:4a56:2ddd:86dd:d602:a566",
-      "metadata": {
-        "deletedCounts": {
-          "user": 1,
-          "tasks": 0,
-          "habits": 1,
-          "habitCompletions": 0,
-          "taskCompletions": 0,
-          "focusSessions": 0,
-          "categories": 1,
-          "dailyPriorities": 0,
-          "dailyNotes": 0
-        }
-      }
-    },
-    {
-      "id": "audit_1793724529349_t4jqv",
-      "adminEmail": "aky9842@gmail.com",
-      "adminId": "6aaa82ad324e4764b161c6dd",
-      "action": "DELETE_USER_PERMANENT",
-      "targetUserId": "6ae9a595e69d35f842b66347",
-      "targetUserEmail": "audit_usera_1793697172471@example.com",
-      "details": "Permanently deleted user: audit_usera_1793697172471@example.com (Name: Audit User A, Role: user). Associated records purged: 2 tasks, 1 habits, 1 focus sessions, 1 habit completions.",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T16:48:49.349Z",
-      "ip": "2401:4900:8f61:4a56:2ddd:86dd:d602:a566",
-      "metadata": {
-        "deletedCounts": {
-          "user": 1,
-          "tasks": 2,
-          "habits": 1,
-          "habitCompletions": 1,
-          "taskCompletions": 0,
-          "focusSessions": 1,
-          "categories": 1,
-          "dailyPriorities": 1,
-          "dailyNotes": 1
-        }
-      }
-    },
-    {
-      "id": "audit_1793724526559_jyyb7",
-      "adminEmail": "aky9842@gmail.com",
-      "adminId": "6aaa82ad324e4764b161c6dd",
-      "action": "DELETE_USER_PERMANENT",
-      "targetUserId": "6ae9a595e69d35f842b66349",
-      "targetUserEmail": "audit_userb_1793697172471@example.com",
-      "details": "Permanently deleted user: audit_userb_1793697172471@example.com (Name: Audit User B, Role: user). Associated records purged: 0 tasks, 0 habits, 0 focus sessions, 0 habit completions.",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T16:48:46.559Z",
-      "ip": "2401:4900:8f61:4a56:2ddd:86dd:d602:a566",
-      "metadata": {
-        "deletedCounts": {
-          "user": 1,
-          "tasks": 0,
-          "habits": 0,
-          "habitCompletions": 0,
-          "taskCompletions": 0,
-          "focusSessions": 0,
-          "categories": 1,
-          "dailyPriorities": 0,
-          "dailyNotes": 0
-        }
-      }
-    },
-    {
-      "id": "audit_1793724523503_8rjfu",
-      "adminEmail": "aky9842@gmail.com",
-      "adminId": "6aaa82ad324e4764b161c6dd",
-      "action": "DELETE_USER_PERMANENT",
-      "targetUserId": "6ae9a5abe69d35f842b6634b",
-      "targetUserEmail": "audit_usera_1793697195321@example.com",
-      "details": "Permanently deleted user: audit_usera_1793697195321@example.com (Name: Audit User A, Role: user). Associated records purged: 2 tasks, 1 habits, 1 focus sessions, 1 habit completions.",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T16:48:43.503Z",
-      "ip": "2401:4900:8f61:4a56:2ddd:86dd:d602:a566",
-      "metadata": {
-        "deletedCounts": {
-          "user": 1,
-          "tasks": 2,
-          "habits": 1,
-          "habitCompletions": 1,
-          "taskCompletions": 0,
-          "focusSessions": 1,
-          "categories": 1,
-          "dailyPriorities": 1,
-          "dailyNotes": 1
-        }
-      }
-    },
-    {
-      "id": "audit_1793724518163_oh78f",
-      "adminEmail": "aky9842@gmail.com",
-      "adminId": "6aaa82ad324e4764b161c6dd",
-      "action": "DELETE_USER_PERMANENT",
-      "targetUserId": "6ae9a5ace69d35f842b6634d",
-      "targetUserEmail": "audit_userb_1793697195321@example.com",
-      "details": "Permanently deleted user: audit_userb_1793697195321@example.com (Name: Audit User B, Role: user). Associated records purged: 0 tasks, 0 habits, 0 focus sessions, 0 habit completions.",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T16:48:38.163Z",
-      "ip": "2401:4900:8f61:4a56:2ddd:86dd:d602:a566",
-      "metadata": {
-        "deletedCounts": {
-          "user": 1,
-          "tasks": 0,
-          "habits": 0,
-          "habitCompletions": 0,
-          "taskCompletions": 0,
-          "focusSessions": 0,
-          "categories": 1,
-          "dailyPriorities": 0,
-          "dailyNotes": 0
-        }
-      }
-    },
-    {
-      "id": "audit_1793724513045_zb21a",
-      "adminEmail": "aky9842@gmail.com",
-      "adminId": "6aaa82ad324e4764b161c6dd",
-      "action": "DELETE_USER_PERMANENT",
-      "targetUserId": "usr_1793706694574_fp1o6b",
-      "targetUserEmail": "reset_test_1793706693478@example.com",
-      "details": "Permanently deleted user: reset_test_1793706693478@example.com (Name: Reset Tester, Role: user). Associated records purged: 0 tasks, 0 habits, 0 focus sessions, 0 habit completions.",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T16:48:33.045Z",
-      "ip": "2401:4900:8f61:4a56:2ddd:86dd:d602:a566",
-      "metadata": {
-        "deletedCounts": {
-          "user": 1,
-          "tasks": 0,
-          "habits": 0,
-          "habitCompletions": 0,
-          "taskCompletions": 0,
-          "focusSessions": 0,
-          "categories": 0,
-          "dailyPriorities": 0,
-          "dailyNotes": 0
-        }
-      }
-    },
-    {
-      "id": "audit_1793724508407_lvv1z",
-      "adminEmail": "aky9842@gmail.com",
-      "adminId": "6aaa82ad324e4764b161c6dd",
-      "action": "DELETE_USER_PERMANENT",
-      "targetUserId": "usr_1793707272662_uxk814",
-      "targetUserEmail": "reset_test_1793707271455@example.com",
-      "details": "Permanently deleted user: reset_test_1793707271455@example.com (Name: Reset Tester, Role: user). Associated records purged: 0 tasks, 0 habits, 0 focus sessions, 0 habit completions.",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T16:48:28.407Z",
-      "ip": "2401:4900:8f61:4a56:2ddd:86dd:d602:a566",
-      "metadata": {
-        "deletedCounts": {
-          "user": 1,
-          "tasks": 0,
-          "habits": 0,
-          "habitCompletions": 0,
-          "taskCompletions": 0,
-          "focusSessions": 0,
-          "categories": 0,
-          "dailyPriorities": 0,
-          "dailyNotes": 0
-        }
-      }
-    },
-    {
-      "id": "audit_1793724502423_tee3m",
-      "adminEmail": "aky9842@gmail.com",
-      "adminId": "6aaa82ad324e4764b161c6dd",
-      "action": "DELETE_USER_PERMANENT",
-      "targetUserId": "usr_1793707745777_yfldp2",
-      "targetUserEmail": "reset_test_1793707744653@example.com",
-      "details": "Permanently deleted user: reset_test_1793707744653@example.com (Name: Reset Tester, Role: user). Associated records purged: 0 tasks, 0 habits, 0 focus sessions, 0 habit completions.",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T16:48:22.423Z",
-      "ip": "2401:4900:8f61:4a56:2ddd:86dd:d602:a566",
-      "metadata": {
-        "deletedCounts": {
-          "user": 1,
-          "tasks": 0,
-          "habits": 0,
-          "habitCompletions": 0,
-          "taskCompletions": 0,
-          "focusSessions": 0,
-          "categories": 0,
-          "dailyPriorities": 0,
-          "dailyNotes": 0
-        }
-      }
-    },
-    {
-      "id": "audit_1793724498498_n3cl6",
-      "adminEmail": "aky9842@gmail.com",
-      "adminId": "6aaa82ad324e4764b161c6dd",
-      "action": "DELETE_USER_PERMANENT",
-      "targetUserId": "usr_1793708139354_ew9ux9",
-      "targetUserEmail": "reset_test_1793708137946@example.com",
-      "details": "Permanently deleted user: reset_test_1793708137946@example.com (Name: Reset Tester, Role: user). Associated records purged: 0 tasks, 0 habits, 0 focus sessions, 0 habit completions.",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T16:48:18.498Z",
-      "ip": "2401:4900:8f61:4a56:2ddd:86dd:d602:a566",
-      "metadata": {
-        "deletedCounts": {
-          "user": 1,
-          "tasks": 0,
-          "habits": 0,
-          "habitCompletions": 0,
-          "taskCompletions": 0,
-          "focusSessions": 0,
-          "categories": 0,
-          "dailyPriorities": 0,
-          "dailyNotes": 0
-        }
-      }
-    },
-    {
-      "id": "audit_1793724490128_bcl8i",
-      "adminEmail": "aky9842@gmail.com",
-      "adminId": "6aaa82ad324e4764b161c6dd",
-      "action": "DELETE_USER_PERMANENT",
-      "targetUserId": "usr_1793708649879_bi3kb1",
-      "targetUserEmail": "reset_test_1793708648767@example.com",
-      "details": "Permanently deleted user: reset_test_1793708648767@example.com (Name: Reset Tester, Role: user). Associated records purged: 0 tasks, 0 habits, 0 focus sessions, 0 habit completions.",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T16:48:10.128Z",
-      "ip": "2401:4900:8f61:4a56:2ddd:86dd:d602:a566",
-      "metadata": {
-        "deletedCounts": {
-          "user": 1,
-          "tasks": 0,
-          "habits": 0,
-          "habitCompletions": 0,
-          "taskCompletions": 0,
-          "focusSessions": 0,
-          "categories": 0,
-          "dailyPriorities": 0,
-          "dailyNotes": 0
-        }
-      }
-    },
-    {
-      "id": "audit_1793724487308_091m0",
-      "adminEmail": "aky9842@gmail.com",
-      "adminId": "6aaa82ad324e4764b161c6dd",
-      "action": "DELETE_USER_PERMANENT",
-      "targetUserId": "usr_1793708709048_7cl36h",
-      "targetUserEmail": "reset_test_1793708707867@example.com",
-      "details": "Permanently deleted user: reset_test_1793708707867@example.com (Name: Reset Tester, Role: user). Associated records purged: 0 tasks, 0 habits, 0 focus sessions, 0 habit completions.",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T16:48:07.308Z",
-      "ip": "2401:4900:8f61:4a56:2ddd:86dd:d602:a566",
-      "metadata": {
-        "deletedCounts": {
-          "user": 1,
-          "tasks": 0,
-          "habits": 0,
-          "habitCompletions": 0,
-          "taskCompletions": 0,
-          "focusSessions": 0,
-          "categories": 0,
-          "dailyPriorities": 0,
-          "dailyNotes": 0
-        }
-      }
-    },
-    {
-      "id": "audit_1793724484162_e72wn",
-      "adminEmail": "aky9842@gmail.com",
-      "adminId": "6aaa82ad324e4764b161c6dd",
-      "action": "DELETE_USER_PERMANENT",
-      "targetUserId": "usr_1793713782393_f19a9s",
-      "targetUserEmail": "reset_test_1793713781150@example.com",
-      "details": "Permanently deleted user: reset_test_1793713781150@example.com (Name: Reset Tester, Role: user). Associated records purged: 0 tasks, 0 habits, 0 focus sessions, 0 habit completions.",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T16:48:04.162Z",
-      "ip": "2401:4900:8f61:4a56:2ddd:86dd:d602:a566",
-      "metadata": {
-        "deletedCounts": {
-          "user": 1,
-          "tasks": 0,
-          "habits": 0,
-          "habitCompletions": 0,
-          "taskCompletions": 0,
-          "focusSessions": 0,
-          "categories": 0,
-          "dailyPriorities": 0,
-          "dailyNotes": 0
-        }
-      }
-    },
-    {
-      "id": "audit_1793724480681_5y9mt",
-      "adminEmail": "aky9842@gmail.com",
-      "adminId": "6aaa82ad324e4764b161c6dd",
-      "action": "DELETE_USER_PERMANENT",
-      "targetUserId": "usr_1793713878884_u5ttox",
-      "targetUserEmail": "reset_test_1793713877662@example.com",
-      "details": "Permanently deleted user: reset_test_1793713877662@example.com (Name: Reset Tester, Role: user). Associated records purged: 0 tasks, 0 habits, 0 focus sessions, 0 habit completions.",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T16:48:00.681Z",
-      "ip": "2401:4900:8f61:4a56:2ddd:86dd:d602:a566",
-      "metadata": {
-        "deletedCounts": {
-          "user": 1,
-          "tasks": 0,
-          "habits": 0,
-          "habitCompletions": 0,
-          "taskCompletions": 0,
-          "focusSessions": 0,
-          "categories": 0,
-          "dailyPriorities": 0,
-          "dailyNotes": 0
-        }
-      }
-    },
-    {
-      "id": "audit_1793724476274_hglln",
-      "adminEmail": "aky9842@gmail.com",
-      "adminId": "6aaa82ad324e4764b161c6dd",
-      "action": "DELETE_USER_PERMANENT",
-      "targetUserId": "usr_1793714089749_gn852n",
-      "targetUserEmail": "reset_test_1793714088650@example.com",
-      "details": "Permanently deleted user: reset_test_1793714088650@example.com (Name: Reset Tester, Role: user). Associated records purged: 0 tasks, 0 habits, 0 focus sessions, 0 habit completions.",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T16:47:56.274Z",
-      "ip": "2401:4900:8f61:4a56:2ddd:86dd:d602:a566",
-      "metadata": {
-        "deletedCounts": {
-          "user": 1,
-          "tasks": 0,
-          "habits": 0,
-          "habitCompletions": 0,
-          "taskCompletions": 0,
-          "focusSessions": 0,
-          "categories": 0,
-          "dailyPriorities": 0,
-          "dailyNotes": 0
-        }
-      }
-    },
-    {
-      "id": "audit_1793724472396_pcke9",
-      "adminEmail": "aky9842@gmail.com",
-      "adminId": "6aaa82ad324e4764b161c6dd",
-      "action": "DELETE_USER_PERMANENT",
-      "targetUserId": "usr_1793720003309_b8z461",
-      "targetUserEmail": "reset_test_1793720002806@example.com",
-      "details": "Permanently deleted user: reset_test_1793720002806@example.com (Name: Reset Tester, Role: user). Associated records purged: 0 tasks, 0 habits, 0 focus sessions, 0 habit completions.",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T16:47:52.396Z",
-      "ip": "2401:4900:8f61:4a56:2ddd:86dd:d602:a566",
-      "metadata": {
-        "deletedCounts": {
-          "user": 1,
-          "tasks": 0,
-          "habits": 0,
-          "habitCompletions": 0,
-          "taskCompletions": 0,
-          "focusSessions": 0,
-          "categories": 0,
-          "dailyPriorities": 0,
-          "dailyNotes": 0
-        }
-      }
-    },
-    {
-      "id": "audit_1793724467914_uomop",
-      "adminEmail": "aky9842@gmail.com",
-      "adminId": "6aaa82ad324e4764b161c6dd",
-      "action": "DELETE_USER_PERMANENT",
-      "targetUserId": "admin_test_id_99",
-      "targetUserEmail": "master.admin@platform.internal",
-      "details": "Permanently deleted user: master.admin@platform.internal (Name: Master Admin, Role: admin). Associated records purged: 0 tasks, 0 habits, 0 focus sessions, 0 habit completions.",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T16:47:47.914Z",
-      "ip": "2401:4900:8f61:4a56:2ddd:86dd:d602:a566",
-      "metadata": {
-        "deletedCounts": {
-          "user": 1,
-          "tasks": 0,
-          "habits": 0,
-          "habitCompletions": 0,
-          "taskCompletions": 0,
-          "focusSessions": 0,
-          "categories": 0,
-          "dailyPriorities": 0,
-          "dailyNotes": 0
-        }
-      }
-    },
-    {
-      "id": "audit_1793724458555_qlmez",
-      "adminEmail": "aky9842@gmail.com",
-      "adminId": "6aaa82ad324e4764b161c6dd",
-      "action": "DELETE_USER_PERMANENT",
-      "targetUserId": "student_survivor_02",
-      "targetUserEmail": "survivor.student@domain.test",
-      "details": "Permanently deleted user: survivor.student@domain.test (Name: Survivor Student, Role: user). Associated records purged: 0 tasks, 0 habits, 0 focus sessions, 0 habit completions.",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T16:47:38.555Z",
-      "ip": "2401:4900:8f61:4a56:2ddd:86dd:d602:a566",
-      "metadata": {
-        "deletedCounts": {
-          "user": 1,
-          "tasks": 0,
-          "habits": 0,
-          "habitCompletions": 0,
-          "taskCompletions": 0,
-          "focusSessions": 0,
-          "categories": 0,
-          "dailyPriorities": 1,
-          "dailyNotes": 1
-        }
-      }
-    },
-    {
-      "id": "audit_1793724417310_k2edw",
-      "adminEmail": "aky9842@gmail.com",
-      "action": "UPDATE_ANNOUNCEMENT",
-      "details": "Updated announcement ID: ann_launch",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T16:46:57.310Z",
-      "ip": "2401:4900:8f61:4a56:2ddd:86dd:d602:a566"
-    },
-    {
-      "id": "audit_1793724415761_0i88m",
-      "adminEmail": "aky9842@gmail.com",
-      "action": "UPDATE_ANNOUNCEMENT",
-      "details": "Updated announcement ID: ann_launch",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T16:46:55.761Z",
-      "ip": "2401:4900:8f61:4a56:2ddd:86dd:d602:a566"
-    },
-    {
-      "id": "audit_1793724414599_dfefg",
-      "adminEmail": "aky9842@gmail.com",
-      "action": "UPDATE_ANNOUNCEMENT",
-      "details": "Updated announcement ID: ann_1793695860584_z0vjn",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T16:46:54.599Z",
-      "ip": "2401:4900:8f61:4a56:2ddd:86dd:d602:a566"
-    },
-    {
-      "id": "audit_1793724413726_qum9h",
-      "adminEmail": "aky9842@gmail.com",
-      "action": "UPDATE_ANNOUNCEMENT",
-      "details": "Updated announcement ID: ann_1793695860584_z0vjn",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T16:46:53.726Z",
-      "ip": "2401:4900:8f61:4a56:2ddd:86dd:d602:a566"
-    },
-    {
-      "id": "audit_1793724083636_pmvag",
-      "adminEmail": "aky9842@gmail.com",
-      "adminId": "6aaa82ad324e4764b161c6dd",
-      "action": "DELETE_USER_PERMANENT",
-      "targetUserId": "usr_1793723242095_dmscg7",
-      "targetUserEmail": "reset_test_1793723241475@example.com",
-      "details": "Permanently deleted user: reset_test_1793723241475@example.com (Name: Reset Tester, Role: user). Associated records purged: 0 tasks, 0 habits, 0 focus sessions, 0 habit completions.",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T16:41:23.636Z",
-      "ip": "2401:4900:8f61:4a56:2ddd:86dd:d602:a566",
-      "metadata": {
-        "deletedCounts": {
-          "user": 1,
-          "tasks": 0,
-          "habits": 0,
-          "habitCompletions": 0,
-          "taskCompletions": 0,
-          "focusSessions": 0,
-          "categories": 0,
-          "dailyPriorities": 0,
-          "dailyNotes": 0
-        }
-      }
-    },
-    {
-      "id": "audit_1793723240895_vhprr",
-      "adminEmail": "admin@test.local",
-      "action": "UPDATE_STUDENT_SUGGESTION",
-      "details": "Updated suggestion sug_1793723240867_mno55: status=planned",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T16:27:20.895Z"
-    },
-    {
-      "id": "audit_1793723240749_j8dn4",
-      "adminEmail": "admin@test.local",
-      "action": "DELETE_ANNOUNCEMENT",
-      "details": "Deleted announcement ID: ann_1793723240722_cifh0",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T16:27:20.749Z"
-    },
-    {
-      "id": "audit_1793723240736_fp0r8",
-      "adminEmail": "admin@test.local",
-      "action": "UPDATE_ANNOUNCEMENT",
-      "details": "Updated announcement ID: ann_1793723240722_cifh0",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T16:27:20.736Z"
-    },
-    {
-      "id": "audit_1793723240722_o6e4w",
-      "adminEmail": "admin@test.local",
-      "action": "CREATE_ANNOUNCEMENT",
-      "details": "Published announcement: \"Exam Alert 2026\"",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T16:27:20.722Z"
-    },
-    {
-      "id": "audit_1793723240713_xijaj",
-      "adminEmail": "admin@test.local",
-      "action": "UPDATE_FLOW_SETTINGS",
-      "details": "Updated platform flow & feature toggles: {\"featureToggles\":{\"focusMode\":true,\"spacedRevision\":true,\"mockTests\":true,\"aiCoach\":true,\"streakProtection\":true,\"quickNotes\":true,\"publicRegistration\":true,\"maintenanceMode\":false},\"defaultStudyTargetHours\":5,\"activeAcademicCycle\":\"SSC CGL 2026 Tier 1 Drill\"}",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T16:27:20.713Z"
-    },
-    {
-      "id": "audit_1793723238974_nxe6m",
-      "adminEmail": "master.admin@platform.internal",
-      "adminId": "admin_test_id_99",
-      "action": "DELETE_USER_PERMANENT",
-      "targetUserId": "student_cascade_target_01",
-      "targetUserEmail": "target.student@domain.test",
-      "details": "Permanently deleted user: target.student@domain.test (Name: Target Student, Role: user). Associated records purged: 2 tasks, 1 habits, 1 focus sessions, 1 habit completions.",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T16:27:18.974Z",
-      "ip": "127.0.0.1",
-      "metadata": {
-        "deletedCounts": {
-          "user": 1,
-          "tasks": 2,
-          "habits": 1,
-          "habitCompletions": 1,
-          "taskCompletions": 0,
-          "focusSessions": 1,
-          "categories": 0,
-          "dailyPriorities": 1,
-          "dailyNotes": 1
-        }
-      }
-    },
-    {
-      "id": "audit_1793723238949_xattk",
-      "adminEmail": "system@test.local",
-      "action": "ACTIVATE_USER",
-      "details": "User account reactivated: admin@example.com",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T16:27:18.949Z"
-    },
-    {
-      "id": "audit_1793723238923_itrw1",
-      "adminEmail": "system@test.local",
-      "action": "ACTIVATE_USER",
-      "details": "User account reactivated: aky9842@gmail.com",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T16:27:18.923Z"
-    },
-    {
-      "id": "audit_1793723238902_kv9l2",
-      "adminEmail": "system@test.local",
-      "action": "DEACTIVATE_USER",
-      "details": "User account suspended: admin@example.com",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T16:27:18.902Z"
-    },
-    {
-      "id": "audit_1793723238884_ie3q7",
-      "adminEmail": "system@test.local",
-      "action": "DEACTIVATE_USER",
-      "details": "User account suspended: aky9842@gmail.com",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T16:27:18.884Z"
-    },
-    {
-      "id": "audit_1793721069170_cw6zu",
-      "adminEmail": "admin@test.local",
-      "action": "UPDATE_STUDENT_SUGGESTION",
-      "details": "Updated suggestion sug_1793721069144_xdmyb: status=planned",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T15:51:09.170Z"
-    },
-    {
-      "id": "audit_1793721069046_2hq5m",
-      "adminEmail": "admin@test.local",
-      "action": "DELETE_ANNOUNCEMENT",
-      "details": "Deleted announcement ID: ann_1793721069027_92v2x",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T15:51:09.046Z"
-    },
-    {
-      "id": "audit_1793721069034_r015g",
-      "adminEmail": "admin@test.local",
-      "action": "UPDATE_ANNOUNCEMENT",
-      "details": "Updated announcement ID: ann_1793721069027_92v2x",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T15:51:09.034Z"
-    },
-    {
-      "id": "audit_1793721069027_icjjt",
-      "adminEmail": "admin@test.local",
-      "action": "CREATE_ANNOUNCEMENT",
-      "details": "Published announcement: \"Exam Alert 2026\"",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T15:51:09.027Z"
-    },
-    {
-      "id": "audit_1793721069013_o34ps",
-      "adminEmail": "admin@test.local",
-      "action": "UPDATE_FLOW_SETTINGS",
-      "details": "Updated platform flow & feature toggles: {\"featureToggles\":{\"focusMode\":true,\"spacedRevision\":true,\"mockTests\":true,\"aiCoach\":true,\"streakProtection\":true,\"quickNotes\":true,\"publicRegistration\":true,\"maintenanceMode\":false},\"defaultStudyTargetHours\":5,\"activeAcademicCycle\":\"SSC CGL 2026 Tier 1 Drill\"}",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T15:51:09.013Z"
-    },
-    {
-      "id": "audit_1793721067926_4iqy7",
-      "adminEmail": "master.admin@platform.internal",
-      "adminId": "admin_test_id_99",
-      "action": "DELETE_USER_PERMANENT",
-      "targetUserId": "student_cascade_target_01",
-      "targetUserEmail": "target.student@domain.test",
-      "details": "Permanently deleted user: target.student@domain.test (Name: Target Student, Role: user). Associated records purged: 2 tasks, 1 habits, 1 focus sessions, 1 habit completions.",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T15:51:07.926Z",
-      "ip": "127.0.0.1",
-      "metadata": {
-        "deletedCounts": {
-          "user": 1,
-          "tasks": 2,
-          "habits": 1,
-          "habitCompletions": 1,
-          "taskCompletions": 0,
-          "focusSessions": 1,
-          "categories": 0,
-          "dailyPriorities": 1,
-          "dailyNotes": 1
-        }
-      }
-    },
-    {
-      "id": "audit_1793721067909_8p693",
-      "adminEmail": "system@test.local",
-      "action": "ACTIVATE_USER",
-      "details": "User account reactivated: admin@example.com",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T15:51:07.909Z"
-    },
-    {
-      "id": "audit_1793721067896_w9o9d",
-      "adminEmail": "system@test.local",
-      "action": "ACTIVATE_USER",
-      "details": "User account reactivated: aky9842@gmail.com",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T15:51:07.896Z"
-    },
-    {
-      "id": "audit_1793721067883_htvh0",
-      "adminEmail": "system@test.local",
-      "action": "DEACTIVATE_USER",
-      "details": "User account suspended: admin@example.com",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T15:51:07.883Z"
-    },
-    {
-      "id": "audit_1793721067876_1xgkc",
-      "adminEmail": "system@test.local",
-      "action": "DEACTIVATE_USER",
-      "details": "User account suspended: aky9842@gmail.com",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T15:51:07.876Z"
-    },
-    {
-      "id": "audit_1793720214347_mezyi",
-      "adminEmail": "admin@test.local",
-      "action": "UPDATE_STUDENT_SUGGESTION",
-      "details": "Updated suggestion sug_1793720214325_8sll2: status=planned",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T15:36:54.347Z"
-    },
-    {
-      "id": "audit_1793720214245_ubg6d",
-      "adminEmail": "admin@test.local",
-      "action": "DELETE_ANNOUNCEMENT",
-      "details": "Deleted announcement ID: ann_1793720214222_91b4p",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T15:36:54.245Z"
-    },
-    {
-      "id": "audit_1793720214233_k7fq7",
-      "adminEmail": "admin@test.local",
-      "action": "UPDATE_ANNOUNCEMENT",
-      "details": "Updated announcement ID: ann_1793720214222_91b4p",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T15:36:54.233Z"
-    },
-    {
-      "id": "audit_1793720214222_p4mmc",
-      "adminEmail": "admin@test.local",
-      "action": "CREATE_ANNOUNCEMENT",
-      "details": "Published announcement: \"Exam Alert 2026\"",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T15:36:54.222Z"
-    },
-    {
-      "id": "audit_1793720214209_wazjj",
-      "adminEmail": "admin@test.local",
-      "action": "UPDATE_FLOW_SETTINGS",
-      "details": "Updated platform flow & feature toggles: {\"featureToggles\":{\"focusMode\":true,\"spacedRevision\":true,\"mockTests\":true,\"aiCoach\":true,\"streakProtection\":true,\"quickNotes\":true,\"publicRegistration\":true,\"maintenanceMode\":false},\"defaultStudyTargetHours\":5,\"activeAcademicCycle\":\"SSC CGL 2026 Tier 1 Drill\"}",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T15:36:54.209Z"
-    },
-    {
-      "id": "audit_1793720213486_5qlil",
-      "adminEmail": "master.admin@platform.internal",
-      "adminId": "admin_test_id_99",
-      "action": "DELETE_USER_PERMANENT",
-      "targetUserId": "student_cascade_target_01",
-      "targetUserEmail": "target.student@domain.test",
-      "details": "Permanently deleted user: target.student@domain.test (Name: Target Student, Role: user). Associated records purged: 2 tasks, 1 habits, 1 focus sessions, 1 habit completions.",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T15:36:53.486Z",
-      "ip": "127.0.0.1",
-      "metadata": {
-        "deletedCounts": {
-          "user": 1,
-          "tasks": 2,
-          "habits": 1,
-          "habitCompletions": 1,
-          "taskCompletions": 0,
-          "focusSessions": 1,
-          "categories": 0,
-          "dailyPriorities": 1,
-          "dailyNotes": 1
-        }
-      }
-    },
-    {
-      "id": "audit_1793720213469_wym7g",
-      "adminEmail": "system@test.local",
-      "action": "ACTIVATE_USER",
-      "details": "User account reactivated: admin@example.com",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T15:36:53.469Z"
-    },
-    {
-      "id": "audit_1793720213456_r127k",
-      "adminEmail": "system@test.local",
-      "action": "ACTIVATE_USER",
-      "details": "User account reactivated: aky9842@gmail.com",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T15:36:53.456Z"
-    },
-    {
-      "id": "audit_1793720213444_xe8ma",
-      "adminEmail": "system@test.local",
-      "action": "DEACTIVATE_USER",
-      "details": "User account suspended: admin@example.com",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T15:36:53.444Z"
-    },
-    {
-      "id": "audit_1793720213432_6wnv4",
-      "adminEmail": "system@test.local",
-      "action": "DEACTIVATE_USER",
-      "details": "User account suspended: aky9842@gmail.com",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T15:36:53.432Z"
-    },
-    {
-      "id": "audit_1793720026999_hfhpr",
-      "adminEmail": "admin@test.local",
-      "action": "UPDATE_STUDENT_SUGGESTION",
-      "details": "Updated suggestion sug_1793720026980_b0wun: status=planned",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T15:33:46.999Z"
-    },
-    {
-      "id": "audit_1793720026901_lnk7i",
-      "adminEmail": "admin@test.local",
-      "action": "DELETE_ANNOUNCEMENT",
-      "details": "Deleted announcement ID: ann_1793720026878_zvoup",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T15:33:46.901Z"
-    },
-    {
-      "id": "audit_1793720026889_lez7h",
-      "adminEmail": "admin@test.local",
-      "action": "UPDATE_ANNOUNCEMENT",
-      "details": "Updated announcement ID: ann_1793720026878_zvoup",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T15:33:46.889Z"
-    },
-    {
-      "id": "audit_1793720026878_z99y5",
-      "adminEmail": "admin@test.local",
-      "action": "CREATE_ANNOUNCEMENT",
-      "details": "Published announcement: \"Exam Alert 2026\"",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T15:33:46.878Z"
-    },
-    {
-      "id": "audit_1793720026865_3vjpx",
-      "adminEmail": "admin@test.local",
-      "action": "UPDATE_FLOW_SETTINGS",
-      "details": "Updated platform flow & feature toggles: {\"featureToggles\":{\"focusMode\":true,\"spacedRevision\":true,\"mockTests\":true,\"aiCoach\":true,\"streakProtection\":true,\"quickNotes\":true,\"publicRegistration\":true,\"maintenanceMode\":false},\"defaultStudyTargetHours\":5,\"activeAcademicCycle\":\"SSC CGL 2026 Tier 1 Drill\"}",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T15:33:46.865Z"
-    },
-    {
-      "id": "audit_1793720025961_gfbi0",
-      "adminEmail": "master.admin@platform.internal",
-      "adminId": "admin_test_id_99",
-      "action": "DELETE_USER_PERMANENT",
-      "targetUserId": "student_cascade_target_01",
-      "targetUserEmail": "target.student@domain.test",
-      "details": "Permanently deleted user: target.student@domain.test (Name: Target Student, Role: user). Associated records purged: 2 tasks, 1 habits, 1 focus sessions, 1 habit completions.",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T15:33:45.961Z",
-      "ip": "127.0.0.1",
-      "metadata": {
-        "deletedCounts": {
-          "user": 1,
-          "tasks": 2,
-          "habits": 1,
-          "habitCompletions": 1,
-          "taskCompletions": 0,
-          "focusSessions": 1,
-          "categories": 0,
-          "dailyPriorities": 1,
-          "dailyNotes": 1
-        }
-      }
-    },
-    {
-      "id": "audit_1793720025946_ytbzf",
-      "adminEmail": "system@test.local",
-      "action": "ACTIVATE_USER",
-      "details": "User account reactivated: admin@example.com",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T15:33:45.946Z"
-    },
-    {
-      "id": "audit_1793720025931_bwmdj",
-      "adminEmail": "system@test.local",
-      "action": "ACTIVATE_USER",
-      "details": "User account reactivated: aky9842@gmail.com",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T15:33:45.931Z"
-    },
-    {
-      "id": "audit_1793720025918_nl74e",
-      "adminEmail": "system@test.local",
-      "action": "DEACTIVATE_USER",
-      "details": "User account suspended: admin@example.com",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T15:33:45.918Z"
-    },
-    {
-      "id": "audit_1793720025909_y0mz2",
-      "adminEmail": "system@test.local",
-      "action": "DEACTIVATE_USER",
-      "details": "User account suspended: aky9842@gmail.com",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T15:33:45.909Z"
-    },
-    {
-      "id": "audit_1793720001127_h4veu",
-      "adminEmail": "admin@test.local",
-      "action": "UPDATE_STUDENT_SUGGESTION",
-      "details": "Updated suggestion sug_1793720001098_4gry4: status=planned",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T15:33:21.127Z"
-    },
-    {
-      "id": "audit_1793720001005_olqqk",
-      "adminEmail": "admin@test.local",
-      "action": "DELETE_ANNOUNCEMENT",
-      "details": "Deleted announcement ID: ann_1793720000957_c85hc",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T15:33:21.005Z"
-    },
-    {
-      "id": "audit_1793720000991_4uivg",
-      "adminEmail": "admin@test.local",
-      "action": "UPDATE_ANNOUNCEMENT",
-      "details": "Updated announcement ID: ann_1793720000957_c85hc",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T15:33:20.991Z"
-    },
-    {
-      "id": "audit_1793720000957_r90y6",
-      "adminEmail": "admin@test.local",
-      "action": "CREATE_ANNOUNCEMENT",
-      "details": "Published announcement: \"Exam Alert 2026\"",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T15:33:20.957Z"
-    },
-    {
-      "id": "audit_1793720000943_ahb62",
-      "adminEmail": "admin@test.local",
-      "action": "UPDATE_FLOW_SETTINGS",
-      "details": "Updated platform flow & feature toggles: {\"featureToggles\":{\"focusMode\":true,\"spacedRevision\":true,\"mockTests\":true,\"aiCoach\":true,\"streakProtection\":true,\"quickNotes\":true,\"publicRegistration\":true,\"maintenanceMode\":false},\"defaultStudyTargetHours\":5,\"activeAcademicCycle\":\"SSC CGL 2026 Tier 1 Drill\"}",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T15:33:20.943Z"
-    },
-    {
-      "id": "audit_1793719999804_474gk",
-      "adminEmail": "master.admin@platform.internal",
-      "adminId": "admin_test_id_99",
-      "action": "DELETE_USER_PERMANENT",
-      "targetUserId": "student_cascade_target_01",
-      "targetUserEmail": "target.student@domain.test",
-      "details": "Permanently deleted user: target.student@domain.test (Name: Target Student, Role: user). Associated records purged: 2 tasks, 1 habits, 1 focus sessions, 1 habit completions.",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T15:33:19.804Z",
-      "ip": "127.0.0.1",
-      "metadata": {
-        "deletedCounts": {
-          "user": 1,
-          "tasks": 2,
-          "habits": 1,
-          "habitCompletions": 1,
-          "taskCompletions": 0,
-          "focusSessions": 1,
-          "categories": 0,
-          "dailyPriorities": 1,
-          "dailyNotes": 1
-        }
-      }
-    },
-    {
-      "id": "audit_1793719999788_vjvuf",
-      "adminEmail": "system@test.local",
-      "action": "ACTIVATE_USER",
-      "details": "User account reactivated: admin@example.com",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T15:33:19.788Z"
-    },
-    {
-      "id": "audit_1793719999771_g75lt",
-      "adminEmail": "system@test.local",
-      "action": "ACTIVATE_USER",
-      "details": "User account reactivated: aky9842@gmail.com",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T15:33:19.771Z"
-    },
-    {
-      "id": "audit_1793719999756_yuwmd",
-      "adminEmail": "system@test.local",
-      "action": "DEACTIVATE_USER",
-      "details": "User account suspended: admin@example.com",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T15:33:19.756Z"
-    },
-    {
-      "id": "audit_1793719999741_i8kgy",
-      "adminEmail": "system@test.local",
-      "action": "DEACTIVATE_USER",
-      "details": "User account suspended: aky9842@gmail.com",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T15:33:19.741Z"
-    },
-    {
-      "id": "audit_1793719974501_jd7je",
-      "adminEmail": "master.admin@platform.internal",
-      "adminId": "admin_test_id_99",
-      "action": "DELETE_USER_PERMANENT",
-      "targetUserId": "student_cascade_target_01",
-      "targetUserEmail": "target.student@domain.test",
-      "details": "Permanently deleted user: target.student@domain.test (Name: Target Student, Role: user). Associated records purged: 2 tasks, 1 habits, 1 focus sessions, 1 habit completions.",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T15:32:54.501Z",
-      "ip": "127.0.0.1",
-      "metadata": {
-        "deletedCounts": {
-          "user": 1,
-          "tasks": 2,
-          "habits": 1,
-          "habitCompletions": 1,
-          "taskCompletions": 0,
-          "focusSessions": 1,
-          "categories": 0,
-          "dailyPriorities": 1,
-          "dailyNotes": 1
-        }
-      }
-    },
-    {
-      "id": "audit_1793719974486_iwmrw",
-      "adminEmail": "system@test.local",
-      "action": "ACTIVATE_USER",
-      "details": "User account reactivated: admin@example.com",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T15:32:54.486Z"
-    },
-    {
-      "id": "audit_1793719974472_qcq5w",
-      "adminEmail": "system@test.local",
-      "action": "ACTIVATE_USER",
-      "details": "User account reactivated: aky9842@gmail.com",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T15:32:54.472Z"
-    },
-    {
-      "id": "audit_1793719974459_8263u",
-      "adminEmail": "system@test.local",
-      "action": "DEACTIVATE_USER",
-      "details": "User account suspended: admin@example.com",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T15:32:54.459Z"
-    },
-    {
-      "id": "audit_1793719974445_1saos",
-      "adminEmail": "system@test.local",
-      "action": "DEACTIVATE_USER",
-      "details": "User account suspended: aky9842@gmail.com",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T15:32:54.445Z"
-    },
-    {
-      "id": "audit_1793719948994_qte15",
-      "adminEmail": "master.admin@platform.internal",
-      "adminId": "admin_test_id_99",
-      "action": "DELETE_USER_PERMANENT",
-      "targetUserId": "student_cascade_target_01",
-      "targetUserEmail": "target.student@domain.test",
-      "details": "Permanently deleted user: target.student@domain.test (Name: Target Student, Role: user). Associated records purged: 2 tasks, 1 habits, 1 focus sessions, 1 habit completions.",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T15:32:28.994Z",
-      "ip": "127.0.0.1",
-      "metadata": {
-        "deletedCounts": {
-          "user": 1,
-          "tasks": 2,
-          "habits": 1,
-          "habitCompletions": 1,
-          "taskCompletions": 0,
-          "focusSessions": 1,
-          "categories": 0,
-          "dailyPriorities": 1,
-          "dailyNotes": 1
-        }
-      }
-    },
-    {
-      "id": "audit_1793719948978_xsx5v",
-      "adminEmail": "diff@admin.com",
-      "adminId": "different_admin",
-      "action": "DELETE_USER_PERMANENT",
-      "targetUserId": "admin_test_id_99",
-      "targetUserEmail": "master.admin@platform.internal",
-      "details": "Permanently deleted user: master.admin@platform.internal (Name: Master Admin, Role: admin). Associated records purged: 0 tasks, 0 habits, 0 focus sessions, 0 habit completions.",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T15:32:28.978Z",
-      "metadata": {
-        "deletedCounts": {
-          "user": 1,
-          "tasks": 0,
-          "habits": 0,
-          "habitCompletions": 0,
-          "taskCompletions": 0,
-          "focusSessions": 0,
-          "categories": 0,
-          "dailyPriorities": 0,
-          "dailyNotes": 0
-        }
-      }
-    },
-    {
-      "id": "audit_1793719812522_7yeei",
-      "adminEmail": "master.admin@platform.internal",
-      "adminId": "admin_test_id_99",
-      "action": "DELETE_USER_PERMANENT",
-      "targetUserId": "student_cascade_target_01",
-      "targetUserEmail": "target.student@domain.test",
-      "details": "Permanently deleted user: target.student@domain.test (Name: Target Student, Role: user). Associated records purged: 0 tasks, 0 habits, 0 focus sessions, 0 habit completions.",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T15:30:12.522Z",
-      "ip": "127.0.0.1",
-      "metadata": {
-        "deletedCounts": {
-          "user": 1,
-          "tasks": 0,
-          "habits": 0,
-          "habitCompletions": 0,
-          "taskCompletions": 0,
-          "focusSessions": 0,
-          "categories": 0,
-          "dailyPriorities": 1,
-          "dailyNotes": 1
-        }
-      }
-    },
-    {
-      "id": "audit_1793719812505_y56jl",
-      "adminEmail": "diff@admin.com",
-      "adminId": "different_admin",
-      "action": "DELETE_USER_PERMANENT",
-      "targetUserId": "admin_test_id_99",
-      "targetUserEmail": "master.admin@platform.internal",
-      "details": "Permanently deleted user: master.admin@platform.internal (Name: Master Admin, Role: user). Associated records purged: 0 tasks, 0 habits, 0 focus sessions, 0 habit completions.",
-      "status": "SUCCESS",
-      "timestamp": "2026-11-03T15:30:12.505Z",
-      "metadata": {
-        "deletedCounts": {
-          "user": 1,
-          "tasks": 0,
-          "habits": 0,
-          "habitCompletions": 0,
-          "taskCompletions": 0,
-          "focusSessions": 0,
-          "categories": 0,
-          "dailyPriorities": 0,
-          "dailyNotes": 0
-        }
-      }
     }
   ],
   "studentSuggestions": [
+    {
+      "title": "Dark mode contrast tweak for code blocks",
+      "description": "Make dark mode syntax colors slightly brighter for readability.",
+      "category": "ui_ux",
+      "userName": "Aky Student",
+      "userEmail": "aky@example.com",
+      "id": "sug_1795718093820_uxucj",
+      "upvotes": 2,
+      "status": "planned",
+      "createdAt": "2026-11-26T18:34:53.820Z",
+      "adminReply": "Good catch! Scheduled for next sprint.",
+      "updatedAt": "2026-11-26T18:34:53.840Z"
+    },
+    {
+      "title": "Dark mode contrast tweak for code blocks",
+      "description": "Make dark mode syntax colors slightly brighter for readability.",
+      "category": "ui_ux",
+      "userName": "Aky Student",
+      "userEmail": "aky@example.com",
+      "id": "sug_1795715583591_injza",
+      "upvotes": 2,
+      "status": "planned",
+      "createdAt": "2026-11-26T17:53:03.591Z",
+      "adminReply": "Good catch! Scheduled for next sprint.",
+      "updatedAt": "2026-11-26T17:53:03.608Z"
+    },
+    {
+      "title": "Dark mode contrast tweak for code blocks",
+      "description": "Make dark mode syntax colors slightly brighter for readability.",
+      "category": "ui_ux",
+      "userName": "Aky Student",
+      "userEmail": "aky@example.com",
+      "id": "sug_1795709475703_h2whl",
+      "upvotes": 2,
+      "status": "planned",
+      "createdAt": "2026-11-26T16:11:15.703Z",
+      "adminReply": "Good catch! Scheduled for next sprint.",
+      "updatedAt": "2026-11-26T16:11:15.720Z"
+    },
+    {
+      "title": "Dark mode contrast tweak for code blocks",
+      "description": "Make dark mode syntax colors slightly brighter for readability.",
+      "category": "ui_ux",
+      "userName": "Aky Student",
+      "userEmail": "aky@example.com",
+      "id": "sug_1795674694402_efy0i",
+      "upvotes": 2,
+      "status": "planned",
+      "createdAt": "2026-11-26T06:31:34.402Z",
+      "adminReply": "Good catch! Scheduled for next sprint.",
+      "updatedAt": "2026-11-26T06:31:34.419Z"
+    },
+    {
+      "title": "Dark mode contrast tweak for code blocks",
+      "description": "Make dark mode syntax colors slightly brighter for readability.",
+      "category": "ui_ux",
+      "userName": "Aky Student",
+      "userEmail": "aky@example.com",
+      "id": "sug_1795672695911_9jnpn",
+      "upvotes": 2,
+      "status": "planned",
+      "createdAt": "2026-11-26T05:58:15.911Z",
+      "adminReply": "Good catch! Scheduled for next sprint.",
+      "updatedAt": "2026-11-26T05:58:15.926Z"
+    },
+    {
+      "title": "Dark mode contrast tweak for code blocks",
+      "description": "Make dark mode syntax colors slightly brighter for readability.",
+      "category": "ui_ux",
+      "userName": "Aky Student",
+      "userEmail": "aky@example.com",
+      "id": "sug_1795662121987_p4ldf",
+      "upvotes": 2,
+      "status": "planned",
+      "createdAt": "2026-11-26T03:02:01.987Z",
+      "adminReply": "Good catch! Scheduled for next sprint.",
+      "updatedAt": "2026-11-26T03:02:02.007Z"
+    },
+    {
+      "title": "Dark mode contrast tweak for code blocks",
+      "description": "Make dark mode syntax colors slightly brighter for readability.",
+      "category": "ui_ux",
+      "userName": "Aky Student",
+      "userEmail": "aky@example.com",
+      "id": "sug_1795662024329_p364a",
+      "upvotes": 2,
+      "status": "planned",
+      "createdAt": "2026-11-26T03:00:24.329Z",
+      "adminReply": "Good catch! Scheduled for next sprint.",
+      "updatedAt": "2026-11-26T03:00:24.348Z"
+    },
+    {
+      "title": "Dark mode contrast tweak for code blocks",
+      "description": "Make dark mode syntax colors slightly brighter for readability.",
+      "category": "ui_ux",
+      "userName": "Aky Student",
+      "userEmail": "aky@example.com",
+      "id": "sug_1795660657374_z3bc9",
+      "upvotes": 2,
+      "status": "planned",
+      "createdAt": "2026-11-26T02:37:37.374Z",
+      "adminReply": "Good catch! Scheduled for next sprint.",
+      "updatedAt": "2026-11-26T02:37:37.389Z"
+    },
     {
       "title": "Dark mode contrast tweak for code blocks",
       "description": "Make dark mode syntax colors slightly brighter for readability.",
@@ -9183,12 +9151,28 @@
       "createdAt": "2026-11-19T14:18:54.917Z"
     },
     {
+      "id": "usr_1795709480490_4a6acz",
+      "email": "reset_test_1795709480046@example.com",
+      "name": "Reset Tester",
+      "passwordHash": "$2b$12$36WAuHA8wSpLjk3HhiNeGewEzUYPFEGV6eC16Pc7jTzvR5PAnEMvu",
+      "role": "user",
+      "createdAt": "2026-11-26T16:11:20.490Z"
+    },
+    {
+      "id": "usr_1795715587558_ctjm32",
+      "email": "reset_test_1795715587142@example.com",
+      "name": "Reset Tester",
+      "passwordHash": "$2b$12$9NT8pSS6sTwTim8fFIklre0iYCst0Nzu.lao2El2F.WBVwG5B/wre",
+      "role": "user",
+      "createdAt": "2026-11-26T17:53:07.558Z"
+    },
+    {
       "id": "admin_test_id_99",
       "email": "master.admin@platform.internal",
       "name": "Master Admin",
       "passwordHash": "hashed_admin_pass",
       "role": "admin",
-      "createdAt": "2026-11-25T17:13:17.323Z"
+      "createdAt": "2026-11-26T18:34:51.479Z"
     },
     {
       "id": "student_survivor_02",
@@ -9196,7 +9180,7 @@
       "name": "Survivor Student",
       "passwordHash": "hashed_survivor_pass",
       "role": "user",
-      "createdAt": "2026-11-25T17:13:17.341Z"
+      "createdAt": "2026-11-26T18:34:51.495Z"
     },
     {
       "id": "6aaa82ad324e4764b161c6dd",
@@ -9227,6 +9211,14 @@
       "createdAt": "2026-11-04T18:48:25.235Z",
       "isDeactivated": false,
       "deactivatedAt": null
+    },
+    {
+      "id": "usr_1795718098202_xchxl3",
+      "email": "reset_test_1795718097764@example.com",
+      "name": "Reset Tester",
+      "passwordHash": "$2b$12$gfRbKfp7kVADzSZ.haUpfOUTJXOYWsriAp2D/d0svGLYfhiWTRQf.",
+      "role": "user",
+      "createdAt": "2026-11-26T18:34:58.202Z"
     }
   ],
   "categories": [
@@ -12621,6 +12613,150 @@
       "color": "#78716c",
       "isDefault": true,
       "userId": "usr_1794162816419_6j0p7c"
+    },
+    {
+      "id": "cat_ssc_cgl",
+      "name": "SSC CGL",
+      "icon": "🎯",
+      "color": "#f59e0b",
+      "isDefault": true,
+      "userId": "usr_1795709480490_4a6acz"
+    },
+    {
+      "id": "cat_technical",
+      "name": "Technical",
+      "icon": "💻",
+      "color": "#3b82f6",
+      "isDefault": true,
+      "userId": "usr_1795709480490_4a6acz"
+    },
+    {
+      "id": "cat_english",
+      "name": "English",
+      "icon": "🗣️",
+      "color": "#8b5cf6",
+      "isDefault": true,
+      "userId": "usr_1795709480490_4a6acz"
+    },
+    {
+      "id": "cat_health_fitness",
+      "name": "Health/Fitness",
+      "icon": "💪",
+      "color": "#10b981",
+      "isDefault": true,
+      "userId": "usr_1795709480490_4a6acz"
+    },
+    {
+      "id": "cat_personal_learning",
+      "name": "Personal Learning",
+      "icon": "📖",
+      "color": "#7c3aed",
+      "isDefault": true,
+      "userId": "usr_1795709480490_4a6acz"
+    },
+    {
+      "id": "cat_other",
+      "name": "Other",
+      "icon": "📌",
+      "color": "#78716c",
+      "isDefault": true,
+      "userId": "usr_1795709480490_4a6acz"
+    },
+    {
+      "id": "cat_ssc_cgl",
+      "name": "SSC CGL",
+      "icon": "🎯",
+      "color": "#f59e0b",
+      "isDefault": true,
+      "userId": "usr_1795715587558_ctjm32"
+    },
+    {
+      "id": "cat_technical",
+      "name": "Technical",
+      "icon": "💻",
+      "color": "#3b82f6",
+      "isDefault": true,
+      "userId": "usr_1795715587558_ctjm32"
+    },
+    {
+      "id": "cat_english",
+      "name": "English",
+      "icon": "🗣️",
+      "color": "#8b5cf6",
+      "isDefault": true,
+      "userId": "usr_1795715587558_ctjm32"
+    },
+    {
+      "id": "cat_health_fitness",
+      "name": "Health/Fitness",
+      "icon": "💪",
+      "color": "#10b981",
+      "isDefault": true,
+      "userId": "usr_1795715587558_ctjm32"
+    },
+    {
+      "id": "cat_personal_learning",
+      "name": "Personal Learning",
+      "icon": "📖",
+      "color": "#7c3aed",
+      "isDefault": true,
+      "userId": "usr_1795715587558_ctjm32"
+    },
+    {
+      "id": "cat_other",
+      "name": "Other",
+      "icon": "📌",
+      "color": "#78716c",
+      "isDefault": true,
+      "userId": "usr_1795715587558_ctjm32"
+    },
+    {
+      "id": "cat_ssc_cgl",
+      "name": "SSC CGL",
+      "icon": "🎯",
+      "color": "#f59e0b",
+      "isDefault": true,
+      "userId": "usr_1795718098202_xchxl3"
+    },
+    {
+      "id": "cat_technical",
+      "name": "Technical",
+      "icon": "💻",
+      "color": "#3b82f6",
+      "isDefault": true,
+      "userId": "usr_1795718098202_xchxl3"
+    },
+    {
+      "id": "cat_english",
+      "name": "English",
+      "icon": "🗣️",
+      "color": "#8b5cf6",
+      "isDefault": true,
+      "userId": "usr_1795718098202_xchxl3"
+    },
+    {
+      "id": "cat_health_fitness",
+      "name": "Health/Fitness",
+      "icon": "💪",
+      "color": "#10b981",
+      "isDefault": true,
+      "userId": "usr_1795718098202_xchxl3"
+    },
+    {
+      "id": "cat_personal_learning",
+      "name": "Personal Learning",
+      "icon": "📖",
+      "color": "#7c3aed",
+      "isDefault": true,
+      "userId": "usr_1795718098202_xchxl3"
+    },
+    {
+      "id": "cat_other",
+      "name": "Other",
+      "icon": "📌",
+      "color": "#78716c",
+      "isDefault": true,
+      "userId": "usr_1795718098202_xchxl3"
     }
   ],
   "dailyPrioritiesByUser": {
@@ -12696,7 +12832,8 @@
       "2026-11-03": "",
       "2026-11-08": "",
       "2026-11-19": "",
-      "2026-11-25": ""
+      "2026-11-25": "",
+      "2026-11-26": ""
     },
     "student_survivor_02": {
       "2026-11-03": "Study notes for survivor"

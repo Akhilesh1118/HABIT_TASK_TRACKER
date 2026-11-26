@@ -250,8 +250,9 @@ describe('Task #5 — Peak-Hour Analytics & Cleaner Navigation', () => {
       assert.ok(!html.includes('hidden md:block lg:hidden'), 'Tools dropdown should be unified across tablet and desktop');
       assert.ok(html.includes('· 4'), 'Tools trigger should display clean inline due revisions count');
 
-      // Duplicate desktop Today button hidden at md+ when primary tabs are present
-      assert.ok(html.includes('hidden sm:flex md:hidden'), 'Duplicate jump-today button must be hidden on md+ when primary Today tab exists');
+      // Duplicate Today button is omitted completely when primary navigation tabs are present
+      assert.ok(!html.includes('id="jump-today-btn"'), 'Duplicate jump-today button must not render when primary Today tab exists');
+      assert.ok(html.includes('id="mobile-menu-toggle-btn"') && html.includes('sm:hidden'), 'Hamburger toggle must stay hidden on wide screens (>=640px)');
 
       // Cluttered desktop-only inline button group removed (dropdown closed by default)
       assert.ok(!html.includes('id="header-suggest-feature-btn"'), 'Secondary tool buttons should live inside the Tools menu, not crowd the top bar');

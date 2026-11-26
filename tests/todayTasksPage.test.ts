@@ -129,12 +129,10 @@ describe('Today Tasks Page & Header Today Navigation', () => {
       })
     );
 
-    // Segmented switcher
+    // Segmented switcher & horizontal strip use single-source Today navigation without duplicate top-bar Today button
     assert.ok(html.includes('id="nav-tab-today"'), 'Must have nav-tab-today button');
     assert.ok(html.includes('id="nav-tab-schedule"'), 'Must have nav-tab-schedule button');
     assert.ok(html.includes('id="nav-tab-analytics"'), 'Must have nav-tab-analytics button');
-
-    // Jump today button
-    assert.ok(html.includes('id="jump-today-btn"'), 'Must have jump-today-btn in right controls');
+    assert.ok(!html.includes('id="jump-today-btn"'), 'Must not duplicate Today button when nav-tab-today is active');
   });
 });

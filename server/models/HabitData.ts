@@ -25,6 +25,7 @@ const HabitSchema: Schema = new Schema(
 );
 
 HabitSchema.index({ id: 1, userId: 1 }, { unique: true });
+HabitSchema.index({ userId: 1, createdAt: 1 });
 
 export const HabitModel: mongoose.Model<IHabitDocument> =
   (mongoose.models.Habit as mongoose.Model<IHabitDocument>) || mongoose.model<IHabitDocument>('Habit', HabitSchema);
@@ -73,6 +74,7 @@ const TaskSchema: Schema = new Schema(
 );
 
 TaskSchema.index({ id: 1, userId: 1 }, { unique: true });
+TaskSchema.index({ userId: 1, createdAt: -1 });
 
 export const TaskModel: mongoose.Model<ITaskDocument> =
   (mongoose.models.Task as mongoose.Model<ITaskDocument>) || mongoose.model<ITaskDocument>('Task', TaskSchema);
@@ -93,8 +95,9 @@ const HabitCompletionSchema: Schema = new Schema(
   { timestamps: true, strict: false }
 );
 
-// Compound index for idempotency
+// Compound index for idempotency & fast user+date queries
 HabitCompletionSchema.index({ habitId: 1, date: 1 }, { unique: true });
+HabitCompletionSchema.index({ userId: 1, date: 1 });
 
 export const HabitCompletionModel: mongoose.Model<IHabitCompletionDocument> =
   (mongoose.models.HabitCompletion as mongoose.Model<IHabitCompletionDocument>) ||
@@ -127,6 +130,7 @@ const FocusSessionSchema: Schema = new Schema(
 );
 
 FocusSessionSchema.index({ id: 1, userId: 1 }, { unique: true });
+FocusSessionSchema.index({ userId: 1, startedAt: -1 });
 
 export const FocusSessionModel: mongoose.Model<IFocusSessionDocument> =
   (mongoose.models.FocusSession as mongoose.Model<IFocusSessionDocument>) ||
@@ -149,8 +153,9 @@ const TaskCompletionSchema: Schema = new Schema(
   { timestamps: true, strict: false }
 );
 
-// Compound index for idempotency per task per date per user
+// Compound index for idempotency per task per date per user & fast user+date queries
 TaskCompletionSchema.index({ taskId: 1, date: 1, userId: 1 }, { unique: true });
+TaskCompletionSchema.index({ userId: 1, date: 1 });
 
 export const TaskCompletionModel: mongoose.Model<ITaskCompletionDocument> =
   (mongoose.models.TaskCompletion as mongoose.Model<ITaskCompletionDocument>) ||
@@ -225,6 +230,7 @@ const MockTestSchema: Schema = new Schema(
 );
 
 MockTestSchema.index({ id: 1, userId: 1 }, { unique: true });
+MockTestSchema.index({ userId: 1, date: -1, createdAt: -1 });
 
 export const MockTestModel: mongoose.Model<IMockTestDocument> =
   (mongoose.models.MockTest as mongoose.Model<IMockTestDocument>) ||
@@ -298,6 +304,7 @@ const RevisionScheduleSchema: Schema = new Schema(
 );
 
 RevisionScheduleSchema.index({ id: 1, userId: 1 }, { unique: true });
+RevisionScheduleSchema.index({ userId: 1, updatedAt: -1 });
 
 export const RevisionScheduleModel: mongoose.Model<IRevisionScheduleDocument> =
   (mongoose.models.RevisionSchedule as mongoose.Model<IRevisionScheduleDocument>) ||

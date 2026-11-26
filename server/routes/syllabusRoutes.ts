@@ -3,10 +3,7 @@ import { requireAuth } from '../middleware/authMiddleware.ts';
 import { SyllabusPlanModel } from '../models/Syllabus.ts';
 import { dbService } from '../services/dbService.ts';
 import { isMongoConnected } from '../services/mongoService.ts';
-import {
-  createDefaultSyllabusPlan,
-  generateSyllabusId,
-} from '../../src/utils/syllabusUtils.ts';
+import { generateSyllabusId } from '../../src/utils/syllabusUtils.ts';
 import {
   SYLLABUS_TEMPLATES,
   cloneTemplateForUser,
@@ -17,6 +14,18 @@ import type {
   SyllabusChapter,
   SyllabusTopic,
 } from '../../src/types.ts';
+
+function sanitizeUpdateBody(input: unknown): Record<string, any> {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return {};
+  const clean: Record<string, any> = {};
+  for (const [key, value] of Object.entries(input as Record<string, any>)) {
+    if (key.startsWith('$') || key === '_id' || key === '__v' || key === '__proto__' || key === 'constructor' || key === 'prototype') {
+      continue;
+    }
+    clean[key] = value;
+  }
+  return clean;
+}
 
 export const syllabusRouter = express.Router();
 
@@ -125,7 +134,7 @@ syllabusRouter.post('/', requireAuth, async (req: Request, res: Response) => {
     const userId = (req as any).user.userId;
     const { title, description, targetExam, examDate, isDefault, subjects } = req.body || {};
 
-    if (!title || !title.trim()) {
+    if (typeof title !== 'string' || !title.trim()) {
       return res.status(400).json({
         success: false,
         error: 'Syllabus plan title is required',
@@ -203,7 +212,7 @@ syllabusRouter.put('/:id', requireAuth, async (req: Request, res: Response) => {
 
     const updatedPlan: SyllabusPlan = {
       ...existingPlan,
-      ...updateData,
+      ...sanitizeUpdateBody(updateData),
       id: planId,
       userId,
       ownerUserId: userId,
@@ -275,7 +284,7 @@ syllabusRouter.post('/:planId/subjects', requireAuth, async (req: Request, res: 
     const planId = req.params.planId;
     const { name, description, icon, color } = req.body || {};
 
-    if (!name || !name.trim()) {
+    if (typeof name !== 'string' || !name.trim()) {
       return res.status(400).json({
         success: false,
         error: 'Subject name is required',
@@ -442,7 +451,7 @@ syllabusRouter.post('/:planId/subjects/:subjectId/chapters', requireAuth, async 
     const { planId, subjectId } = req.params;
     const { name, description } = req.body || {};
 
-    if (!name || !name.trim()) {
+    if (typeof name !== 'string' || !name.trim()) {
       return res.status(400).json({ success: false, error: 'Chapter name is required' });
     }
 
@@ -617,7 +626,7 @@ syllabusRouter.post('/:planId/subjects/:subjectId/chapters/:chapterId/topics', r
     const { planId, subjectId, chapterId } = req.params;
     const { name, difficulty, notes, targetDate, subtopics } = req.body || {};
 
-    if (!name || !name.trim()) {
+    if (typeof name !== 'string' || !name.trim()) {
       return res.status(400).json({ success: false, error: 'Topic name is required' });
     }
 
@@ -735,7 +744,7 @@ syllabusRouter.put('/:planId/subjects/:subjectId/chapters/:chapterId/topics/:top
 
     const updatedTopic: SyllabusTopic = {
       ...currentTopic,
-      ...updateData,
+      ...sanitizeUpdateBody(updateData),
       id: topicId,
       completedAt,
       updatedAt: now,

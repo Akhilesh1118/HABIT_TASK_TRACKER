@@ -127,20 +127,24 @@ export default async function handler(req: Request, res: Response) {
       let dailyStudyTargets: Record<string, number> = {};
       let studyModulesPersisted = false;
 
+      let priorityOwner: any = null;
+
       if (isMongoConnected()) {
         try {
           // If admin, also query any legacy data without userId or with default/admin markers
+          const legacyIds = [null, '', 'default_user', 'usr_admin', '6aaa82ad324e4764b161c6dd'];
           const userFilter = isAdmin
             ? {
                 $or: [
                   { userId },
-                  { userId: { $in: [null, '', 'default_user', 'usr_admin', '6aaa82ad324e4764b161c6dd'] } },
+                  { userId: { $in: legacyIds } },
                   { userId: { $exists: false } },
                 ],
               }
             : { userId };
+          const userDocFilter = mongoose.Types.ObjectId.isValid(userId) ? { _id: userId } : { id: userId };
 
-          const [mTasks, mHabits, mCompletions, mTaskCompletions, mFocus, mCategories, mMocks, mRevs] = await Promise.all([
+          const [mTasks, mHabits, mCompletions, mTaskCompletions, mFocus, mCategories, mMocks, mRevs, mUserDoc] = await Promise.all([
             TaskModel.find(userFilter).sort({ createdAt: -1 }).lean(),
             HabitModel.find(userFilter).sort({ createdAt: 1 }).lean(),
             HabitCompletionModel.find(userFilter).lean(),
@@ -149,7 +153,12 @@ export default async function handler(req: Request, res: Response) {
             UserCategoryModel.find({ userId }).sort({ createdAt: 1 }).lean(),
             MockTestModel.find({ userId }).sort({ date: -1, createdAt: -1 }).lean(),
             RevisionScheduleModel.find({ userId }).sort({ updatedAt: -1 }).lean(),
+            UserModel.findOne(userDocFilter)
+              .select('dailyPriorities dailyNotes revisionSubjects streakProtection dailyStudyTargets studyModulesPersisted')
+              .lean()
+              .catch(() => null),
           ]);
+          priorityOwner = mUserDoc;
 
           tasks = (mTasks as any[]).map((t) => ({
             ...t,
@@ -164,6 +173,7 @@ export default async function handler(req: Request, res: Response) {
           focusSessions = mFocus as any[];
           mockTests = (mMocks as any[]).map(({ _id, __v, ...rest }) => rest);
           revisionSchedules = (mRevs as any[]).map(({ _id, __v, ...rest }) => rest);
+          let categoriesWereGenerated = false;
           if (mCategories.length > 0) {
             categories = mCategories.map((category) => ({
               id: category.id,
@@ -173,6 +183,7 @@ export default async function handler(req: Request, res: Response) {
               isDefault: Boolean(category.isDefault),
             }));
           } else {
+            categoriesWereGenerated = true;
             const entityCategories = new Set<string>();
             tasks.forEach((task) => {
               if (task.category?.trim()) entityCategories.add(task.category.trim());
@@ -204,18 +215,32 @@ export default async function handler(req: Request, res: Response) {
             categories = Array.from(categoryMap.values());
           }
 
-          // If legacy records found for admin, migrate them to the current admin userId
+          // Only run legacy migration writes if legacy records actually exist (avoids 5 redundant DB writes per admin GET)
           if (isAdmin) {
-            await Promise.all([
-              TaskModel.updateMany({ userId: { $in: [null, '', 'default_user', 'usr_admin', '6aaa82ad324e4764b161c6dd'] } }, { $set: { userId } }),
-              HabitModel.updateMany({ userId: { $in: [null, '', 'default_user', 'usr_admin', '6aaa82ad324e4764b161c6dd'] } }, { $set: { userId } }),
-              HabitCompletionModel.updateMany({ userId: { $in: [null, '', 'default_user', 'usr_admin', '6aaa82ad324e4764b161c6dd'] } }, { $set: { userId } }),
-              TaskCompletionModel.updateMany({ userId: { $in: [null, '', 'default_user', 'usr_admin', '6aaa82ad324e4764b161c6dd'] } }, { $set: { userId } }),
-              FocusSessionModel.updateMany({ userId: { $in: [null, '', 'default_user', 'usr_admin', '6aaa82ad324e4764b161c6dd'] } }, { $set: { userId } }),
-            ]);
+            const hasLegacy = (docs: any[]) => docs.some((d) => !d.userId || d.userId !== userId);
+            const migrationOps: Promise<unknown>[] = [];
+            if (hasLegacy(mTasks as any[])) {
+              migrationOps.push(TaskModel.updateMany({ userId: { $in: legacyIds } }, { $set: { userId } }));
+            }
+            if (hasLegacy(mHabits as any[])) {
+              migrationOps.push(HabitModel.updateMany({ userId: { $in: legacyIds } }, { $set: { userId } }));
+            }
+            if (hasLegacy(mCompletions as any[])) {
+              migrationOps.push(HabitCompletionModel.updateMany({ userId: { $in: legacyIds } }, { $set: { userId } }));
+            }
+            if (hasLegacy(mTaskCompletions as any[])) {
+              migrationOps.push(TaskCompletionModel.updateMany({ userId: { $in: legacyIds } }, { $set: { userId } }));
+            }
+            if (hasLegacy(mFocus as any[])) {
+              migrationOps.push(FocusSessionModel.updateMany({ userId: { $in: legacyIds } }, { $set: { userId } }));
+            }
+            if (migrationOps.length > 0) {
+              await Promise.all(migrationOps);
+            }
           }
 
-          if (categories.length > 0) {
+          // Only upsert categories when freshly initialized (avoids redundant bulkWrite on every GET)
+          if (categoriesWereGenerated && categories.length > 0) {
             const categoryOps = categories.map((category) => ({
               updateOne: {
                 filter: { userId, name: category.name },
@@ -266,42 +291,33 @@ export default async function handler(req: Request, res: Response) {
         mockTests.length > 0 ||
         revisionSchedules.length > 0;
 
-      if (isMongoConnected()) {
-        try {
-          const filter = mongoose.Types.ObjectId.isValid(userId) ? { _id: userId } : { id: userId };
-          const priorityOwner = await UserModel.findOne(filter)
-            .select('dailyPriorities dailyNotes revisionSubjects streakProtection dailyStudyTargets studyModulesPersisted')
-            .lean() as any;
-          if (priorityOwner?.dailyPriorities && typeof priorityOwner.dailyPriorities === 'object') {
-            dailyPriorities = { ...dbService.getUserDailyPriorities(userId), ...priorityOwner.dailyPriorities };
-          } else {
-            dailyPriorities = dbService.getUserDailyPriorities(userId);
-          }
-          if (priorityOwner?.dailyNotes && typeof priorityOwner.dailyNotes === 'object') {
-            for (const [date, text] of Object.entries(priorityOwner.dailyNotes)) {
-              if (typeof text === 'string' && text.trim().length > 0) {
-                userDailyNotes[date] = text;
-              } else if (!userDailyNotes[date]) {
-                userDailyNotes[date] = text as string;
-              }
-            }
-            dbService.syncUserDailyNotes(userId, userDailyNotes);
-          }
-          if (Array.isArray(priorityOwner?.revisionSubjects)) {
-            revisionSubjects = priorityOwner.revisionSubjects;
-          }
-          if (priorityOwner?.streakProtection && typeof priorityOwner.streakProtection === 'object') {
-            streakProtection = priorityOwner.streakProtection as StreakProtectionState;
-          }
-          if (priorityOwner?.dailyStudyTargets && typeof priorityOwner.dailyStudyTargets === 'object') {
-            dailyStudyTargets = { ...dailyStudyTargets, ...priorityOwner.dailyStudyTargets };
-          }
-          if (priorityOwner?.studyModulesPersisted) {
-            studyModulesPersisted = true;
-          }
-        } catch (err: any) {
-          console.warn('[Vercel Sync GET] Non-fatal: error loading notes/study state from MongoDB:', err?.message);
+      if (priorityOwner) {
+        if (priorityOwner.dailyPriorities && typeof priorityOwner.dailyPriorities === 'object') {
+          dailyPriorities = { ...dbService.getUserDailyPriorities(userId), ...priorityOwner.dailyPriorities };
+        } else {
           dailyPriorities = dbService.getUserDailyPriorities(userId);
+        }
+        if (priorityOwner.dailyNotes && typeof priorityOwner.dailyNotes === 'object') {
+          for (const [date, text] of Object.entries(priorityOwner.dailyNotes)) {
+            if (typeof text === 'string' && text.trim().length > 0) {
+              userDailyNotes[date] = text;
+            } else if (!userDailyNotes[date]) {
+              userDailyNotes[date] = text as string;
+            }
+          }
+          dbService.syncUserDailyNotes(userId, userDailyNotes);
+        }
+        if (Array.isArray(priorityOwner.revisionSubjects)) {
+          revisionSubjects = priorityOwner.revisionSubjects;
+        }
+        if (priorityOwner.streakProtection && typeof priorityOwner.streakProtection === 'object') {
+          streakProtection = priorityOwner.streakProtection as StreakProtectionState;
+        }
+        if (priorityOwner.dailyStudyTargets && typeof priorityOwner.dailyStudyTargets === 'object') {
+          dailyStudyTargets = { ...dailyStudyTargets, ...priorityOwner.dailyStudyTargets };
+        }
+        if (priorityOwner.studyModulesPersisted) {
+          studyModulesPersisted = true;
         }
       } else {
         dailyPriorities = dbService.getUserDailyPriorities(userId);
@@ -461,26 +477,55 @@ export default async function handler(req: Request, res: Response) {
     }
 
     const todayIST = getTodayISTStr();
-    const existingTasksForValidation = isMongoConnected()
-      ? await TaskModel.find({ userId }).select('id date scheduledDate completed status completedAt').lean() as any[]
-      : dbService.getTasks(userId);
-    const existingHabitCompletions = isMongoConnected()
-      ? await HabitCompletionModel.find({ userId }).select('habitId date completed').lean() as any[]
-      : dbService.getHabitCompletions(userId);
-    const existingTaskCompletions = isMongoConnected()
-      ? await TaskCompletionModel.find({ userId }).select('taskId date completed completedAt').lean() as any[]
-      : dbService.getTaskCompletions(userId);
+    const mongoReady = isMongoConnected();
+    const [existingTasksForValidation, existingHabitCompletions, existingTaskCompletions] = await Promise.all([
+      hasTasks
+        ? (mongoReady
+            ? (TaskModel.find({ userId }).select('id date scheduledDate completed status completedAt').lean() as Promise<any[]>)
+            : Promise.resolve(dbService.getTasks(userId)))
+        : Promise.resolve([] as any[]),
+      hasCompletions
+        ? (mongoReady
+            ? (HabitCompletionModel.find({ userId }).select('habitId date completed').lean() as Promise<any[]>)
+            : Promise.resolve(dbService.getHabitCompletions(userId)))
+        : Promise.resolve([] as any[]),
+      hasTaskCompletions
+        ? (mongoReady
+            ? (TaskCompletionModel.find({ userId }).select('taskId date completed completedAt').lean() as Promise<any[]>)
+            : Promise.resolve(dbService.getTaskCompletions(userId)))
+        : Promise.resolve([] as any[]),
+    ]);
     if (!validateTaskCompletionSync(hasTasks ? tasks : undefined, existingTasksForValidation, todayIST) ||
         !validateSyncCompletionDates(hasCompletions ? habitCompletions : undefined, existingHabitCompletions, (c: HabitCompletion) => `${c.habitId}_${c.date}`, todayIST) ||
         !validateSyncCompletionDates(hasTaskCompletions ? taskCompletions : undefined, existingTaskCompletions, (c: TaskCompletion) => `${c.taskId}_${c.date}`, todayIST)) {
       return res.status(400).json({ success: false, error: 'Sync cannot add or change completion records outside today.' });
     }
 
-    if (isMongoConnected()) {
-      try {
-        const todayIST = getTodayISTStr();
+    const dailyPrioritiesPersisted = hasPriorities;
+    const dailyNotesPersisted = hasNotes;
+    const hasAnyStudyModuleUpdate =
+      hasMockTests ||
+      hasRevisionSchedules ||
+      hasRevisionSubjects ||
+      hasStreakProtection ||
+      hasDailyStudyTargets;
 
-        // Tasks - Non-destructive upsert of incoming tasks
+    if (hasPriorities) dbService.syncUserDailyPriorities(userId, dailyPriorities);
+    if (hasNotes) dbService.syncUserDailyNotes(userId, dailyNotes);
+    if (hasMockTests) dbService.syncUserMockTests(userId, sanitizedMockTests);
+    if (hasRevisionSchedules) dbService.syncUserRevisionSchedules(userId, sanitizedRevisionSchedules);
+    if (hasRevisionSubjects) dbService.syncUserRevisionSubjects(userId, sanitizedRevisionSubjects);
+    if (hasStreakProtection && sanitizedStreakProtection) {
+      dbService.syncUserStreakProtection(userId, sanitizedStreakProtection);
+    }
+    if (hasDailyStudyTargets && sanitizedDailyStudyTargets) {
+      dbService.syncUserDailyStudyTargets(userId, sanitizedDailyStudyTargets);
+    }
+
+    if (mongoReady) {
+      try {
+        const writePromises: Promise<unknown>[] = [];
+
         if (hasTasks && tasks.length > 0) {
           const taskOps = tasks.map((task: Task) => {
             const { _id, __v, ...cleanTask } = task as Task & { _id?: unknown; __v?: unknown };
@@ -506,10 +551,9 @@ export default async function handler(req: Request, res: Response) {
               },
             };
           });
-          await (TaskModel as any).bulkWrite(taskOps);
+          writePromises.push((TaskModel as any).bulkWrite(taskOps, { ordered: false }));
         }
 
-        // Habits - Non-destructive upsert of incoming habits
         if (hasHabits && habits.length > 0) {
           const habitOps = habits.map((habit: Habit) => {
             const { _id, __v, ...cleanHabit } = habit as Habit & { _id?: unknown; __v?: unknown };
@@ -521,10 +565,9 @@ export default async function handler(req: Request, res: Response) {
               },
             };
           });
-          await (HabitModel as any).bulkWrite(habitOps);
+          writePromises.push((HabitModel as any).bulkWrite(habitOps, { ordered: false }));
         }
 
-        // Habit Completions - Non-destructive upsert of incoming habit completions
         if (hasCompletions && habitCompletions.length > 0) {
           const validCompletions = habitCompletions.filter((comp: HabitCompletion) => !comp.completed || comp.date <= todayIST);
           if (validCompletions.length > 0) {
@@ -538,7 +581,7 @@ export default async function handler(req: Request, res: Response) {
                 },
               };
             });
-            await (HabitCompletionModel as any).bulkWrite(compOps);
+            writePromises.push((HabitCompletionModel as any).bulkWrite(compOps, { ordered: false }));
           }
         }
 
@@ -555,11 +598,10 @@ export default async function handler(req: Request, res: Response) {
                 },
               };
             });
-            await (TaskCompletionModel as any).bulkWrite(compOps);
+            writePromises.push((TaskCompletionModel as any).bulkWrite(compOps, { ordered: false }));
           }
         }
 
-        // Focus Sessions - Non-destructive upsert of incoming focus sessions
         if (hasFocus && focusSessions.length > 0) {
           const validSessions = focusSessions.filter((session: FocusSession) => !session.date || session.date <= todayIST);
           if (validSessions.length > 0) {
@@ -573,85 +615,111 @@ export default async function handler(req: Request, res: Response) {
                 },
               };
             });
-            await (FocusSessionModel as any).bulkWrite(focusOps);
+            writePromises.push((FocusSessionModel as any).bulkWrite(focusOps, { ordered: false }));
           }
         }
 
         if (hasCategories) {
-          await UserCategoryModel.deleteMany({ userId });
-          if (categories.length > 0) {
-            await UserCategoryModel.insertMany(
-              categories.map((category: CategoryItem) => ({
-                id: category.id,
-                userId,
-                name: category.name,
-                icon: category.icon || '🏷️',
-                color: category.color || '#7c3aed',
-                isDefault: Boolean(category.isDefault),
-              }))
-            );
-          }
+          writePromises.push(
+            (async () => {
+              await UserCategoryModel.deleteMany({ userId });
+              if (categories.length > 0) {
+                await UserCategoryModel.insertMany(
+                  categories.map((category: CategoryItem) => ({
+                    id: category.id,
+                    userId,
+                    name: category.name,
+                    icon: category.icon || '🏷️',
+                    color: category.color || '#7c3aed',
+                    isDefault: Boolean(category.isDefault),
+                  }))
+                );
+              }
+            })()
+          );
         }
 
         if (hasMockTests) {
-          const incomingIds = sanitizedMockTests.map((m) => m.id);
-          if (sanitizedMockTests.length > 0) {
-            const mockOps = sanitizedMockTests.map((mock) => ({
-              updateOne: {
-                filter: { id: mock.id, userId },
-                update: { $set: { ...mock, userId } },
-                upsert: true,
-              },
-            }));
-            await (MockTestModel as any).bulkWrite(mockOps, { ordered: false });
-          }
-          await MockTestModel.deleteMany({ userId, id: { $nin: incomingIds } });
+          writePromises.push(
+            (async () => {
+              const incomingIds = sanitizedMockTests.map((m) => m.id);
+              if (sanitizedMockTests.length > 0) {
+                const mockOps = sanitizedMockTests.map((mock) => ({
+                  updateOne: {
+                    filter: { id: mock.id, userId },
+                    update: { $set: { ...mock, userId } },
+                    upsert: true,
+                  },
+                }));
+                await (MockTestModel as any).bulkWrite(mockOps, { ordered: false });
+              }
+              await MockTestModel.deleteMany({ userId, id: { $nin: incomingIds } });
+            })()
+          );
         }
 
         if (hasRevisionSchedules) {
-          const incomingIds = sanitizedRevisionSchedules.map((r) => r.id);
-          if (sanitizedRevisionSchedules.length > 0) {
-            const revOps = sanitizedRevisionSchedules.map((sched) => ({
-              updateOne: {
-                filter: { id: sched.id, userId },
-                update: { $set: { ...sched, userId } },
-                upsert: true,
-              },
-            }));
-            await (RevisionScheduleModel as any).bulkWrite(revOps, { ordered: false });
-          }
-          await RevisionScheduleModel.deleteMany({ userId, id: { $nin: incomingIds } });
+          writePromises.push(
+            (async () => {
+              const incomingIds = sanitizedRevisionSchedules.map((r) => r.id);
+              if (sanitizedRevisionSchedules.length > 0) {
+                const revOps = sanitizedRevisionSchedules.map((sched) => ({
+                  updateOne: {
+                    filter: { id: sched.id, userId },
+                    update: { $set: { ...sched, userId } },
+                    upsert: true,
+                  },
+                }));
+                await (RevisionScheduleModel as any).bulkWrite(revOps, { ordered: false });
+              }
+              await RevisionScheduleModel.deleteMany({ userId, id: { $nin: incomingIds } });
+            })()
+          );
         }
 
-      } catch (mongoErr: any) {
-        console.warn('[Vercel Sync POST Warning] MongoDB sync:', mongoErr?.message);
-      }
-    }
-
-    let dailyPrioritiesPersisted = false;
-    if (hasPriorities) {
-      // 1. Always persist to dbService first for guaranteed persistence
-      dbService.syncUserDailyPriorities(userId, dailyPriorities);
-      dailyPrioritiesPersisted = true;
-
-      // 2. If MongoDB is connected, also mirror into UserModel
-      if (isMongoConnected()) {
-        try {
-          const filter = mongoose.Types.ObjectId.isValid(userId)
-            ? { _id: new mongoose.Types.ObjectId(userId) }
-            : { id: userId };
-          const updateFields: Record<string, any> = {};
+        const userSetFields: Record<string, unknown> = {};
+        if (hasPriorities) {
           for (const [date, priorityIds] of Object.entries(dailyPriorities)) {
             if (Array.isArray(priorityIds)) {
-              updateFields[`dailyPriorities.${date}`] = priorityIds;
+              userSetFields[`dailyPriorities.${date}`] = priorityIds;
             }
           }
-          if (Object.keys(updateFields).length > 0) {
-            await UserModel.updateOne(filter, { $set: updateFields });
-          }
-        } catch (priorityErr: any) {
-          console.warn('[Vercel Sync API] Notice: Failed to mirror Today’s Top 3 to MongoDB:', priorityErr?.message);
         }
+        if (hasNotes) {
+          for (const [date, noteText] of Object.entries(dailyNotes)) {
+            if (typeof noteText === 'string') {
+              userSetFields[`dailyNotes.${date}`] = noteText;
+            }
+          }
+        }
+        if (hasAnyStudyModuleUpdate) {
+          userSetFields.studyModulesPersisted = true;
+          if (hasRevisionSubjects) userSetFields.revisionSubjects = sanitizedRevisionSubjects;
+          if (hasStreakProtection && sanitizedStreakProtection) {
+            userSetFields.streakProtection = sanitizedStreakProtection;
+          }
+          if (hasDailyStudyTargets && sanitizedDailyStudyTargets) {
+            for (const [k, v] of Object.entries(sanitizedDailyStudyTargets)) {
+              userSetFields[`dailyStudyTargets.${k}`] = v;
+            }
+          }
+        }
+        if (Object.keys(userSetFields).length > 0) {
+          const userDocFilter = mongoose.Types.ObjectId.isValid(userId)
+            ? { _id: new mongoose.Types.ObjectId(userId) }
+            : { id: userId };
+          writePromises.push(
+            UserModel.updateOne(userDocFilter, { $set: userSetFields }).catch((userErr: any) => {
+              console.warn('[Vercel Sync API] Notice: Failed to mirror user sync fields to MongoDB:', userErr?.message);
+            })
+          );
+        }
+
+        if (writePromises.length > 0) {
+          await Promise.all(writePromises);
+        }
+      } catch (mongoErr: any) {
+        console.warn('[Vercel Sync POST Warning] MongoDB sync:', mongoErr?.message);
       }
     }
 
@@ -661,73 +729,6 @@ export default async function handler(req: Request, res: Response) {
     if (hasCompletions) syncPayload.habitCompletions = habitCompletions;
     if (hasTaskCompletions) syncPayload.taskCompletions = taskCompletions;
     if (hasFocus) syncPayload.focusSessions = focusSessions;
-    let dailyNotesPersisted = false;
-    if (hasNotes) {
-      // 1. Always persist to dbService first for guaranteed persistence
-      dbService.syncUserDailyNotes(userId, dailyNotes);
-      dailyNotesPersisted = true;
-
-      // 2. If MongoDB is connected, also mirror into UserModel
-      if (isMongoConnected()) {
-        try {
-          const filter = mongoose.Types.ObjectId.isValid(userId)
-            ? { _id: new mongoose.Types.ObjectId(userId) }
-            : { id: userId };
-          const updateFields: Record<string, string> = {};
-          for (const [date, noteText] of Object.entries(dailyNotes)) {
-            if (typeof noteText === 'string') {
-              updateFields[`dailyNotes.${date}`] = noteText;
-            }
-          }
-          if (Object.keys(updateFields).length > 0) {
-            await UserModel.updateOne(filter, { $set: updateFields });
-          }
-        } catch (notesErr: any) {
-          console.warn('[Vercel Sync API] Notice: Failed to mirror Quick Notes to MongoDB:', notesErr?.message);
-        }
-      }
-    }
-
-    const hasAnyStudyModuleUpdate =
-      hasMockTests ||
-      hasRevisionSchedules ||
-      hasRevisionSubjects ||
-      hasStreakProtection ||
-      hasDailyStudyTargets;
-
-    if (hasMockTests) dbService.syncUserMockTests(userId, sanitizedMockTests);
-    if (hasRevisionSchedules) dbService.syncUserRevisionSchedules(userId, sanitizedRevisionSchedules);
-    if (hasRevisionSubjects) dbService.syncUserRevisionSubjects(userId, sanitizedRevisionSubjects);
-    if (hasStreakProtection && sanitizedStreakProtection) {
-      dbService.syncUserStreakProtection(userId, sanitizedStreakProtection);
-    }
-    if (hasDailyStudyTargets && sanitizedDailyStudyTargets) {
-      dbService.syncUserDailyStudyTargets(userId, sanitizedDailyStudyTargets);
-    }
-
-    if (hasAnyStudyModuleUpdate && isMongoConnected()) {
-      try {
-        const filter = mongoose.Types.ObjectId.isValid(userId)
-          ? { _id: new mongoose.Types.ObjectId(userId) }
-          : { id: userId };
-        const userSetFields: Record<string, unknown> = {
-          studyModulesPersisted: true,
-        };
-        if (hasRevisionSubjects) userSetFields.revisionSubjects = sanitizedRevisionSubjects;
-        if (hasStreakProtection && sanitizedStreakProtection) {
-          userSetFields.streakProtection = sanitizedStreakProtection;
-        }
-        if (hasDailyStudyTargets && sanitizedDailyStudyTargets) {
-          for (const [k, v] of Object.entries(sanitizedDailyStudyTargets)) {
-            userSetFields[`dailyStudyTargets.${k}`] = v;
-          }
-        }
-        await UserModel.updateOne(filter, { $set: userSetFields });
-      } catch (studyErr: any) {
-        console.warn('[Vercel Sync API] Notice: Failed to mirror study module state to MongoDB:', studyErr?.message);
-      }
-    }
-
     if (hasPriorities && dailyPrioritiesPersisted) syncPayload.dailyPriorities = dailyPriorities;
 
     if (hasFocus) dbService.syncFocusSessions(focusSessions, userId);

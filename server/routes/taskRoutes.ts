@@ -1,11 +1,22 @@
 import express, { type Request, type Response } from 'express';
-import mongoose from 'mongoose';
 import { requireAuth } from '../middleware/authMiddleware.ts';
 import { isTodayDateKey, isValidDateKey } from '../utils/dateValidation.ts';
 import { TaskModel, TaskCompletionModel } from '../models/HabitData.ts';
 import { dbService, getTodayISTStr } from '../services/dbService.ts';
 import { isMongoConnected } from '../services/mongoService.ts';
 import type { Task, TaskCompletion } from '../../src/types.ts';
+
+function sanitizeUpdateBody(input: unknown): Record<string, any> {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return {};
+  const clean: Record<string, any> = {};
+  for (const [key, value] of Object.entries(input as Record<string, any>)) {
+    if (key.startsWith('$') || key === '_id' || key === '__v' || key === '__proto__' || key === 'constructor' || key === 'prototype') {
+      continue;
+    }
+    clean[key] = value;
+  }
+  return clean;
+}
 
 export const taskRouter = express.Router();
 
@@ -53,14 +64,14 @@ taskRouter.post('/', requireAuth, async (req: Request, res: Response) => {
     const userId = (req as any).user.userId;
     const body = req.body || {};
 
-    if (!body.title || !body.title.trim()) {
+    if (typeof body.title !== 'string' || !body.title.trim()) {
       return res.status(400).json({
         success: false,
         error: 'Task title is required',
       });
     }
 
-    if (!body.category) {
+    if (typeof body.category !== 'string' || !body.category.trim()) {
       return res.status(400).json({
         success: false,
         error: 'Task category is required',
@@ -169,7 +180,7 @@ taskRouter.put('/:id', requireAuth, async (req: Request, res: Response) => {
       }
     }
     const updateData: any = {
-      ...body,
+      ...sanitizeUpdateBody(body),
       id: taskId,
       userId,
       updatedAt: now,

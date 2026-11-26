@@ -66,7 +66,7 @@ export const MiniFocusBar: React.FC<MiniFocusBarProps> = ({
         {isRunning ? (
           <button
             onClick={onPause}
-            className="min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 flex items-center justify-center p-2 rounded-xl bg-stone-900 hover:bg-stone-850 text-stone-300 hover:text-white transition-colors cursor-pointer border border-stone-800"
+            className="min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 flex items-center justify-center p-2 rounded-xl bg-stone-900 hover:bg-stone-850 text-stone-300 hover:text-white transition-all duration-150 ease-out active:scale-95 cursor-pointer border border-stone-800"
             title="Pause Focus Session"
             aria-label="Pause Focus Session"
           >
@@ -75,7 +75,7 @@ export const MiniFocusBar: React.FC<MiniFocusBarProps> = ({
         ) : (
           <button
             onClick={onResume}
-            className="min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 flex items-center justify-center p-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-bold transition-colors cursor-pointer"
+            className="min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 flex items-center justify-center p-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-bold transition-all duration-150 ease-out active:scale-95 cursor-pointer"
             title="Resume Focus Session"
             aria-label="Resume Focus Session"
           >
@@ -85,7 +85,7 @@ export const MiniFocusBar: React.FC<MiniFocusBarProps> = ({
 
         <button
           onClick={() => onComplete()}
-          className="min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 items-center justify-center p-2 rounded-xl bg-stone-900 hover:bg-emerald-950/80 text-stone-400 hover:text-emerald-400 transition-colors hidden sm:inline-flex border border-stone-800 cursor-pointer"
+          className="min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 items-center justify-center p-2 rounded-xl bg-stone-900 hover:bg-emerald-950/80 text-stone-400 hover:text-emerald-400 transition-all duration-150 ease-out active:scale-95 hidden sm:inline-flex border border-stone-800 cursor-pointer"
           title="Complete Session & Log Time"
           aria-label="Complete Session and Log Time"
         >
@@ -94,7 +94,7 @@ export const MiniFocusBar: React.FC<MiniFocusBarProps> = ({
 
         <button
           onClick={handleOpen}
-          className="min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 px-2.5 py-2 sm:py-1.5 rounded-xl bg-stone-800 hover:bg-stone-750 text-stone-200 hover:text-white transition-colors flex items-center justify-center space-x-1 text-xs font-semibold cursor-pointer border border-stone-700"
+          className="min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 px-2.5 py-2 sm:py-1.5 rounded-xl bg-stone-800 hover:bg-stone-750 text-stone-200 hover:text-white transition-all duration-150 ease-out active:scale-95 flex items-center justify-center space-x-1 text-xs font-semibold cursor-pointer border border-stone-700"
           title="Expand Unified Zen Focus Mode"
           aria-label="Expand Unified Zen Focus Mode"
         >

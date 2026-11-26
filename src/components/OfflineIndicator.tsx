@@ -1,22 +1,12 @@
 import React, { useState } from 'react';
-import { WifiOff, RefreshCw, CheckCircle2, Download, CloudOff, AlertCircle } from 'lucide-react';
+import { WifiOff, RefreshCw, CheckCircle2, Download } from 'lucide-react';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 
 export const OfflineIndicator: React.FC = () => {
-  const { state, isOnline, hasPendingChanges, pendingCount, triggerSync } = useOnlineStatus();
+  const { state, isOnline, hasPendingChanges, pendingCount } = useOnlineStatus();
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showIOSGuide, setShowIOSGuide] = useState(false);
-  const [isManualSyncing, setIsManualSyncing] = useState(false);
-
-  const handleManualSync = async () => {
-    setIsManualSyncing(true);
-    try {
-      await triggerSync();
-    } finally {
-      setIsManualSyncing(false);
-    }
-  };
 
   return (
     <>

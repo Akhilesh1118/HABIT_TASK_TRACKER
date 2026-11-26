@@ -61,7 +61,10 @@ export default async function handler(req: Request, res: Response) {
   const pathParts = urlPath.split('/').filter(Boolean);
   const lastPart = pathParts[pathParts.length - 1];
   const isCompleteAction = urlPath.endsWith('/complete') || req.query?.action === 'complete';
-  const urlId = (req.query?.id as string) || (lastPart && lastPart !== 'tasks' && lastPart !== 'complete' ? lastPart : '');
+  const pathIdCandidate = isCompleteAction ? pathParts[pathParts.length - 2] : lastPart;
+  const urlId =
+    (req.query?.id as string) ||
+    (pathIdCandidate && pathIdCandidate !== 'tasks' && pathIdCandidate !== 'complete' ? pathIdCandidate : '');
 
   // 1. GET - Retrieve all tasks for the user
   if (req.method === 'GET') {

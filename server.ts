@@ -3,7 +3,6 @@ import express, { type Request, type Response } from 'express';
 import http from 'http';
 import path from 'path';
 import cookieParser from 'cookie-parser';
-import jwt from 'jsonwebtoken';
 import { createServer as createViteServer } from 'vite';
 import { dbService } from './server/services/dbService.ts';
 import { aiCoachService } from './server/services/aiCoachService.ts';
@@ -16,7 +15,7 @@ import { syncRouter } from './server/routes/syncRoutes.ts';
 import { focusRouter } from './server/routes/focusRoutes.ts';
 import { adminRouter } from './server/routes/adminRoutes.ts';
 import { syllabusRouter } from './server/routes/syllabusRoutes.ts';
-import { requireAdmin, requireAuth, getAuthCookieOptions, verifyRequestAuth, isAdminUser } from './server/middleware/authMiddleware.ts';
+import { requireAdmin, requireAuth, getAuthCookieOptions } from './server/middleware/authMiddleware.ts';
 import { getCurrentIST } from './src/utils/timeUtils.ts';
 import diagnosticsHandler from './api/diagnostics.ts';
 import dbDiagnosticsHandler from './api/diagnostics/db.ts';
@@ -70,7 +69,7 @@ async function startServer() {
     next();
   });
 
-  app.use(express.json());
+  app.use(express.json({ limit: '2mb' }));
   app.use(cookieParser());
 
   // Mount Routers
@@ -150,15 +149,23 @@ async function startServer() {
   app.post('/api/suggestions', (req: Request, res: Response) => {
     try {
       const { title, description, category = 'feature_request', userName, userEmail } = req.body || {};
-      if (!title || !description) {
+      if (
+        typeof title !== 'string' ||
+        !title.trim() ||
+        typeof description !== 'string' ||
+        !description.trim()
+      ) {
         return res.status(400).json({ success: false, error: 'Title and description are required' });
       }
+      const allowedCategories = new Set(['feature_request', 'bug_report', 'improvement', 'other']);
+      const safeCategory =
+        typeof category === 'string' && allowedCategories.has(category) ? category : 'feature_request';
       const created = dbService.addStudentSuggestion({
-        title: title.trim(),
-        description: description.trim(),
-        category,
-        userName: userName?.trim() || 'Student',
-        userEmail: userEmail?.trim(),
+        title: title.trim().slice(0, 160),
+        description: description.trim().slice(0, 2000),
+        category: safeCategory as any,
+        userName: typeof userName === 'string' && userName.trim() ? userName.trim().slice(0, 80) : 'Student',
+        userEmail: typeof userEmail === 'string' && userEmail.trim() ? userEmail.trim().slice(0, 160) : undefined,
       });
       res.status(201).json({ success: true, suggestion: created });
     } catch (err: any) {
@@ -183,6 +190,14 @@ async function startServer() {
   const aiCoachRateLimitMap = new Map<string, number[]>();
   function checkAICoachRateLimit(ip: string, maxRequests = 12, windowMs = 60000): boolean {
     const now = Date.now();
+    // Periodically prune stale IP entries so map size stays bounded
+    if (aiCoachRateLimitMap.size > 500) {
+      for (const [key, times] of aiCoachRateLimitMap.entries()) {
+        if (!times.some((t) => now - t < windowMs)) {
+          aiCoachRateLimitMap.delete(key);
+        }
+      }
+    }
     const timestamps = aiCoachRateLimitMap.get(ip) || [];
     const valid = timestamps.filter((t) => now - t < windowMs);
     if (valid.length >= maxRequests) {

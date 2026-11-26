@@ -72,20 +72,20 @@ describe('Mobile Focus Mode UI/UX Optimization Suite', () => {
       })
     );
 
-    // Mobile header container
-    assert.match(html, /md:hidden flex flex-col/);
-    assert.match(html, /Zen Focus/);
+    // Unified single responsive header (no duplicate mobile/desktop headers)
+    assert.strictEqual((html.match(/<header\b/g) || []).length, 1, 'Must render exactly ONE header element');
+    assert.match(html, /Zen Deep Work/);
 
-    // Compact audio, bell and close icon buttons with accessible labels
-    assert.match(html, /aria-label="Ambient soundscapes"/);
-    assert.match(html, /aria-label="Bell chime enabled"/);
-    assert.match(html, /aria-label="Close Focus Mode"/);
+    // Compact audio, bell and close icon buttons with accessible labels (exactly 1 each)
+    assert.strictEqual((html.match(/aria-label="Ambient soundscapes"/g) || []).length, 1);
+    assert.strictEqual((html.match(/aria-label="Bell chime enabled"/g) || []).length, 1);
+    assert.strictEqual((html.match(/aria-label="Close Focus Mode"/g) || []).length, 1);
 
-    // Horizontally scrollable utility toolbar
+    // Horizontally scrollable utility toolbar with single subject selector
     assert.match(html, /overflow-x-auto whitespace-nowrap/);
     assert.match(html, /Select Zen Theme/);
     assert.match(html, /50\/10/);
-    assert.match(html, /🎯 Goal/);
+    assert.strictEqual((html.match(/id="zen-subject-selector-btn"/g) || []).length, 1, 'Must render exactly ONE subject/goal selector');
     assert.match(html, /Breathe/);
     assert.match(html, /Tasks/);
     assert.match(html, /Log/);
@@ -94,7 +94,7 @@ describe('Mobile Focus Mode UI/UX Optimization Suite', () => {
     assert.doesNotMatch(html, /title="Custom Pomodoro Interval"/);
   });
 
-  it('2. centers the countdown timer with responsive clamp typography and displays goal label above it', () => {
+  it('2. centers the countdown timer with responsive clamp typography and renders subject once in toolbar', () => {
     const html = renderToStaticMarkup(
       React.createElement(ZenFocusMode, {
         isOpen: true,
@@ -122,9 +122,9 @@ describe('Mobile Focus Mode UI/UX Optimization Suite', () => {
     // Timer display (50:00)
     assert.match(html, /50:00/);
 
-    // Goal label centered above timer
-    assert.match(html, /🎯/);
-    assert.match(html, /SSC CGL General Awareness &amp; Current Affairs/);
+    // Subject/goal title appears ONCE (not duplicated above timer + toolbar)
+    const subjectMatches = html.match(/SSC CGL General Awareness &amp; Current Affairs/g) || [];
+    assert.strictEqual(subjectMatches.length, 1, 'Active subject/goal must appear only ONCE in the UI');
 
     // Progress bar and metrics
     assert.match(html, /0% Complete/);
@@ -197,17 +197,16 @@ describe('Mobile Focus Mode UI/UX Optimization Suite', () => {
       })
     );
 
-    // Desktop header is preserved with hidden md:flex
-    assert.match(html, /hidden md:flex items-center justify-between/);
-
-    // Desktop footer is preserved with hidden md:flex and keyboard shortcuts
-    assert.match(html, /hidden md:flex flex-col items-center/);
+    // Unified single header and single footer with desktop keyboard shortcuts
+    assert.strictEqual((html.match(/<header\b/g) || []).length, 1);
+    assert.strictEqual((html.match(/<footer\b/g) || []).length, 1);
+    assert.match(html, /zen-keyboard-hints/);
     assert.match(html, /Play\/Pause/);
     assert.match(html, /Breathe/);
     assert.match(html, /Music/);
   });
 
-  it('5. provides dedicated Fullscreen Timer button with tooltip and accessible label across mobile and desktop headers', () => {
+  it('5. provides dedicated single Fullscreen Timer button with tooltip and accessible label', () => {
     const html = renderToStaticMarkup(
       React.createElement(ZenFocusMode, {
         isOpen: true,
@@ -230,12 +229,12 @@ describe('Mobile Focus Mode UI/UX Optimization Suite', () => {
       })
     );
 
-    // Fullscreen Timer button is present with title/aria-label
-    assert.match(html, /title="Fullscreen Timer"/);
-    assert.match(html, /aria-label="Fullscreen Timer"/);
+    // Single Fullscreen Timer button present with title/aria-label
+    assert.strictEqual((html.match(/title="Fullscreen Timer"/g) || []).length, 1);
+    assert.strictEqual((html.match(/aria-label="Fullscreen Timer"/g) || []).length, 1);
   });
 
-  it('6. equips mobile landscape orientation with dedicated split-grid layout, side-by-side action panel, and hides bottom portrait footer', () => {
+  it('6. equips mobile landscape orientation with split-grid layout and strictly single-instance timer controls (no duplicate Begin Work/Deep Work)', () => {
     const html = renderToStaticMarkup(
       React.createElement(ZenFocusMode, {
         isOpen: true,
@@ -269,12 +268,14 @@ describe('Mobile Focus Mode UI/UX Optimization Suite', () => {
     assert.match(html, /landscape-metrics-text/);
     assert.match(html, /landscape-extenders-row/);
 
-    // Dedicated landscape actions panel beside timer
-    assert.match(html, /landscape-actions-panel/);
-    assert.match(html, /landscape-actions-dock/);
-
-    // Mobile portrait bottom footer hidden in landscape to prevent overlap
-    assert.match(html, /landscape:hidden/);
+    // Single unified action panel repositioned via CSS grid in landscape (ZERO duplicates)
+    assert.strictEqual((html.match(/landscape-actions-panel/g) || []).length, 1);
+    assert.strictEqual((html.match(/landscape-actions-dock/g) || []).length, 1);
+    assert.strictEqual((html.match(/Begin Deep Work/g) || []).length, 1, 'Must render exactly ONE Begin Deep Work button');
+    assert.doesNotMatch(html, /Begin Work/, 'Duplicate secondary Begin Work button must not exist');
+    assert.strictEqual((html.match(/aria-label="Reset timer"/g) || []).length, 1, 'Must render exactly ONE Reset button');
+    assert.strictEqual((html.match(/aria-label="Complete Session"/g) || []).length, 1, 'Must render exactly ONE Complete Session button');
+    assert.strictEqual((html.match(/aria-label="Switch to Restorative Break"/g) || []).length, 1, 'Must render exactly ONE Break button');
   });
 
   it('7. Phase 1 & 2: Houses single Custom Interval entry point in Presets dropdown and single Fullscreen button', () => {
