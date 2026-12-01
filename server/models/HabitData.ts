@@ -75,6 +75,7 @@ const TaskSchema: Schema = new Schema(
 
 TaskSchema.index({ id: 1, userId: 1 }, { unique: true });
 TaskSchema.index({ userId: 1, createdAt: -1 });
+TaskSchema.index({ userId: 1, date: 1 });
 
 export const TaskModel: mongoose.Model<ITaskDocument> =
   (mongoose.models.Task as mongoose.Model<ITaskDocument>) || mongoose.model<ITaskDocument>('Task', TaskSchema);
@@ -86,7 +87,7 @@ export interface IHabitCompletionDocument extends HabitCompletion, Document {
 
 const HabitCompletionSchema: Schema = new Schema(
   {
-    id: { type: String, required: true, unique: true, index: true },
+    id: { type: String, required: true, unique: true },
     habitId: { type: String, required: true, index: true },
     userId: { type: String, required: true, index: true },
     date: { type: String, required: true, index: true },
@@ -95,9 +96,10 @@ const HabitCompletionSchema: Schema = new Schema(
   { timestamps: true, strict: false }
 );
 
-// Compound index for idempotency & fast user+date queries
+// Compound index for idempotency & fast user+date and admin daily active queries
 HabitCompletionSchema.index({ habitId: 1, date: 1 }, { unique: true });
 HabitCompletionSchema.index({ userId: 1, date: 1 });
+HabitCompletionSchema.index({ date: 1, completed: 1 });
 
 export const HabitCompletionModel: mongoose.Model<IHabitCompletionDocument> =
   (mongoose.models.HabitCompletion as mongoose.Model<IHabitCompletionDocument>) ||
@@ -131,6 +133,7 @@ const FocusSessionSchema: Schema = new Schema(
 
 FocusSessionSchema.index({ id: 1, userId: 1 }, { unique: true });
 FocusSessionSchema.index({ userId: 1, startedAt: -1 });
+FocusSessionSchema.index({ userId: 1, date: 1 });
 
 export const FocusSessionModel: mongoose.Model<IFocusSessionDocument> =
   (mongoose.models.FocusSession as mongoose.Model<IFocusSessionDocument>) ||
@@ -143,7 +146,7 @@ export interface ITaskCompletionDocument extends TaskCompletion, Document {
 
 const TaskCompletionSchema: Schema = new Schema(
   {
-    id: { type: String, required: true, unique: true, index: true },
+    id: { type: String, required: true, unique: true },
     taskId: { type: String, required: true, index: true },
     userId: { type: String, required: true, index: true },
     date: { type: String, required: true, index: true },
@@ -153,9 +156,10 @@ const TaskCompletionSchema: Schema = new Schema(
   { timestamps: true, strict: false }
 );
 
-// Compound index for idempotency per task per date per user & fast user+date queries
+// Compound index for idempotency per task per date per user & fast user+date / admin active queries
 TaskCompletionSchema.index({ taskId: 1, date: 1, userId: 1 }, { unique: true });
 TaskCompletionSchema.index({ userId: 1, date: 1 });
+TaskCompletionSchema.index({ date: 1, completed: 1 });
 
 export const TaskCompletionModel: mongoose.Model<ITaskCompletionDocument> =
   (mongoose.models.TaskCompletion as mongoose.Model<ITaskCompletionDocument>) ||

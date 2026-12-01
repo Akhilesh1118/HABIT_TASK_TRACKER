@@ -3,7 +3,12 @@ import { requireAuth } from '../middleware/authMiddleware.ts';
 import { isTodayDateKey, isValidDateKey } from '../utils/dateValidation.ts';
 import { TaskModel, TaskCompletionModel } from '../models/HabitData.ts';
 import { dbService, getTodayISTStr } from '../services/dbService.ts';
-import { isMongoConnected } from '../services/mongoService.ts';
+import {
+  DatabasePersistenceError,
+  classifyMongoPersistenceError,
+  ensureAuthoritativeMongoReady,
+  sendMongoPersistenceError,
+} from '../utils/mongoPersistence.ts';
 import type { Task, TaskCompletion } from '../../src/types.ts';
 
 function sanitizeUpdateBody(input: unknown): Record<string, any> {
@@ -26,17 +31,22 @@ taskRouter.get('/', requireAuth, async (req: Request, res: Response) => {
     const userId = (req as any).user.userId;
     let tasks: Task[] = [];
 
-    try {
-      const mongoTasks = await TaskModel.find({ userId }).sort({ createdAt: -1 }).lean();
-      tasks = (mongoTasks as any[]).map((t) => ({
-        ...t,
-        scheduledDate: t.scheduledDate || t.date || t.dueDate || (t.createdAt ? t.createdAt.split('T')[0] : ''),
-        status: t.status || (t.completed ? 'completed' : 'pending'),
-        completed: Boolean(t.completed || t.status === 'completed'),
-        completedAt: t.completedAt || (t.completed ? t.updatedAt || t.createdAt : null),
-      }));
-    } catch {
-      // Fallback to dbService
+    const useMongo = await ensureAuthoritativeMongoReady('GET /api/tasks');
+
+    if (useMongo) {
+      try {
+        const mongoTasks = await TaskModel.find({ userId }).sort({ createdAt: -1 }).lean();
+        tasks = (mongoTasks as any[]).map((t) => ({
+          ...t,
+          scheduledDate: t.scheduledDate || t.date || t.dueDate || (t.createdAt ? t.createdAt.split('T')[0] : ''),
+          status: t.status || (t.completed ? 'completed' : 'pending'),
+          completed: Boolean(t.completed || t.status === 'completed'),
+          completedAt: t.completedAt || (t.completed ? t.updatedAt || t.createdAt : null),
+        }));
+      } catch (dbErr: any) {
+        throw classifyMongoPersistenceError(dbErr, 'GET /api/tasks');
+      }
+    } else {
       tasks = dbService.getTasks(userId).map((t) => ({
         ...t,
         scheduledDate: t.scheduledDate || t.date || t.dueDate || (t.createdAt ? t.createdAt.split('T')[0] : ''),
@@ -51,6 +61,9 @@ taskRouter.get('/', requireAuth, async (req: Request, res: Response) => {
       tasks,
     });
   } catch (err: any) {
+    if (err instanceof DatabasePersistenceError) {
+      return sendMongoPersistenceError(res, err);
+    }
     return res.status(500).json({
       success: false,
       error: err?.message || 'Failed to retrieve tasks',
@@ -79,7 +92,10 @@ taskRouter.post('/', requireAuth, async (req: Request, res: Response) => {
     }
 
     const now = new Date().toISOString();
-    const taskId = body.id || `task_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`;
+    const taskId =
+      typeof body.id === 'string' && body.id.trim()
+        ? body.id.trim()
+        : `task_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`;
     const scheduledDate = body.scheduledDate || body.date || body.dueDate || now.split('T')[0];
     const isCompleted = Boolean(body.completed || body.status === 'completed');
     if (isCompleted && !isTodayDateKey(scheduledDate)) {
@@ -119,17 +135,21 @@ taskRouter.post('/', requireAuth, async (req: Request, res: Response) => {
       updatedAt: now,
     };
 
-    try {
-      await TaskModel.findOneAndUpdate(
-        { id: taskId, userId },
-        { $set: newTask },
-        { upsert: true, new: true }
-      );
-    } catch (dbErr: any) {
-      console.warn('[TaskRoutes] MongoDB save warning:', dbErr?.message);
+    const useMongo = await ensureAuthoritativeMongoReady('POST /api/tasks');
+
+    if (useMongo) {
+      try {
+        await TaskModel.findOneAndUpdate(
+          { id: taskId, userId },
+          { $set: newTask },
+          { upsert: true, returnDocument: 'after' }
+        );
+      } catch (dbErr: any) {
+        throw classifyMongoPersistenceError(dbErr, 'POST /api/tasks');
+      }
     }
 
-    // Keep dbService in sync
+    // Keep dbService mirror in sync only after authoritative write succeeds
     const currentTasks = dbService.getTasks(userId).filter((t) => t.id !== taskId);
     currentTasks.unshift(newTask);
     dbService.syncTasks(currentTasks, userId);
@@ -139,6 +159,9 @@ taskRouter.post('/', requireAuth, async (req: Request, res: Response) => {
       task: newTask,
     });
   } catch (err: any) {
+    if (err instanceof DatabasePersistenceError) {
+      return sendMongoPersistenceError(res, err);
+    }
     return res.status(500).json({
       success: false,
       error: err?.message || 'Failed to create task',
@@ -146,8 +169,8 @@ taskRouter.post('/', requireAuth, async (req: Request, res: Response) => {
   }
 });
 
-// PUT /api/tasks/:id - Update an existing task
-taskRouter.put('/:id', requireAuth, async (req: Request, res: Response) => {
+// PUT / PATCH /api/tasks/:id - Update an existing task
+async function handleUpdateTask(req: Request, res: Response) {
   try {
     const userId = (req as any).user.userId;
     const taskId = req.params.id;
@@ -161,14 +184,17 @@ taskRouter.put('/:id', requireAuth, async (req: Request, res: Response) => {
     }
 
     const now = new Date().toISOString();
+    const useMongo = await ensureAuthoritativeMongoReady('PUT/PATCH /api/tasks/:id');
     if (body.completed !== undefined || body.status !== undefined) {
       let existingTask: any = null;
-      try {
-        existingTask = await TaskModel.findOne({ id: taskId, userId }).lean();
-      } catch {
-        // Local fallback below remains authoritative when MongoDB is unavailable.
+      if (useMongo) {
+        try {
+          existingTask = await TaskModel.findOne({ id: taskId, userId }).lean();
+        } catch (dbErr: any) {
+          throw classifyMongoPersistenceError(dbErr, 'PUT/PATCH /api/tasks/:id:read');
+        }
       }
-      const fallbackTask = existingTask || dbService.getTasks(userId).find((task) => task.id === taskId);
+      const fallbackTask = existingTask || (!useMongo ? dbService.getTasks(userId).find((task) => task.id === taskId) : null);
       const requestedCompleted = body.completed !== undefined ? Boolean(body.completed) : body.status === 'completed';
       const currentlyCompleted = Boolean(fallbackTask?.completed || fallbackTask?.status === 'completed');
       const completionTimeChanged = body.completedAt !== undefined && body.completedAt !== fallbackTask?.completedAt;
@@ -202,26 +228,32 @@ taskRouter.put('/:id', requireAuth, async (req: Request, res: Response) => {
 
     let updatedTask: Task | null = null;
 
-    try {
-      const doc = await TaskModel.findOneAndUpdate(
-        { id: taskId, userId },
-        { $set: updateData },
-        { new: true }
-      ).lean();
+    if (useMongo) {
+      try {
+        const doc = await TaskModel.findOneAndUpdate(
+          { id: taskId, userId },
+          { $set: updateData },
+          { returnDocument: 'after' }
+        ).lean();
 
-      if (doc) {
+        if (!doc) {
+          return res.status(404).json({
+            success: false,
+            error: 'Task not found',
+          });
+        }
         updatedTask = doc as any;
+      } catch (dbErr: any) {
+        throw classifyMongoPersistenceError(dbErr, 'PUT/PATCH /api/tasks/:id');
       }
-    } catch (dbErr: any) {
-      console.warn('[TaskRoutes] MongoDB update warning:', dbErr?.message);
     }
 
-    // Also update dbService
+    // Keep dbService mirror in sync (or authoritative in local dev without MongoDB)
     const currentTasks = dbService.getTasks(userId);
     const idx = currentTasks.findIndex((t) => t.id === taskId);
     if (idx !== -1) {
       currentTasks[idx] = { ...currentTasks[idx], ...updateData, userId };
-      updatedTask = currentTasks[idx];
+      if (!updatedTask) updatedTask = currentTasks[idx];
       dbService.syncTasks(currentTasks, userId);
     } else if (!updatedTask) {
       return res.status(404).json({
@@ -235,15 +267,21 @@ taskRouter.put('/:id', requireAuth, async (req: Request, res: Response) => {
       task: updatedTask,
     });
   } catch (err: any) {
+    if (err instanceof DatabasePersistenceError) {
+      return sendMongoPersistenceError(res, err);
+    }
     return res.status(500).json({
       success: false,
       error: err?.message || 'Failed to update task',
     });
   }
-});
+}
 
-// PATCH /api/tasks/:id/complete - Mark task complete or uncomplete for a specific date occurrence
-taskRouter.patch('/:id/complete', requireAuth, async (req: Request, res: Response) => {
+taskRouter.put('/:id', requireAuth, handleUpdateTask);
+taskRouter.patch('/:id', requireAuth, handleUpdateTask);
+
+// PATCH / PUT /api/tasks/:id/complete - Mark task complete or uncomplete for a specific date occurrence
+async function handleCompleteTask(req: Request, res: Response) {
   try {
     const userId = (req as any).user.userId;
     const taskId = req.params.id;
@@ -274,11 +312,17 @@ taskRouter.patch('/:id/complete', requireAuth, async (req: Request, res: Respons
       });
     }
 
+    const useMongo = await ensureAuthoritativeMongoReady('PATCH /api/tasks/:id/complete');
+
     // Find the task definition
-    let task = isMongoConnected()
-      ? await TaskModel.findOne({ id: taskId, userId }).lean() as any
-      : undefined;
-    if (!task) {
+    let task: any = undefined;
+    if (useMongo) {
+      try {
+        task = (await TaskModel.findOne({ id: taskId, userId }).lean()) as any;
+      } catch (dbErr: any) {
+        throw classifyMongoPersistenceError(dbErr, 'PATCH /api/tasks/:id/complete:read');
+      }
+    } else {
       const currentTasks = dbService.getTasks(userId);
       task = currentTasks.find((t) => t.id === taskId);
     }
@@ -302,17 +346,48 @@ taskRouter.patch('/:id/complete', requireAuth, async (req: Request, res: Respons
       completedAt: isCompleted ? (completedAt || now) : null,
     };
 
-    if (isMongoConnected() && isCompleted) {
-      await TaskCompletionModel.findOneAndUpdate(
-        { taskId, date: targetDate, userId },
-        { $set: compRecord },
-        { upsert: true, new: true }
-      ).catch(() => {});
-    } else if (isMongoConnected()) {
-      await TaskCompletionModel.deleteOne({ taskId, date: targetDate, userId }).catch(() => {});
+    let updatedTaskDoc = task;
+
+    if (useMongo) {
+      try {
+        if (isCompleted) {
+          await TaskCompletionModel.findOneAndUpdate(
+            { taskId, date: targetDate, userId },
+            { $set: compRecord },
+            { upsert: true, returnDocument: 'after' }
+          );
+        } else {
+          await TaskCompletionModel.deleteOne({ taskId, date: targetDate, userId });
+        }
+
+        // 2. For non-recurring tasks, also update the main task document
+        if (!isRecurring) {
+          const updateData: {
+            completed: boolean;
+            status: 'pending' | 'completed' | 'in_progress';
+            completedAt: string | null;
+            updatedAt: string;
+            userId: string;
+          } = {
+            completed: isCompleted,
+            status: isCompleted ? 'completed' : 'pending',
+            completedAt: isCompleted ? (completedAt || now) : null,
+            updatedAt: now,
+            userId,
+          };
+
+          updatedTaskDoc = await TaskModel.findOneAndUpdate(
+            { id: taskId, userId },
+            { $set: updateData },
+            { returnDocument: 'after' }
+          ).lean();
+        }
+      } catch (dbErr: any) {
+        throw classifyMongoPersistenceError(dbErr, 'PATCH /api/tasks/:id/complete');
+      }
     }
 
-    // Sync task completions in dbService
+    // Sync task completions in local dbService mirror ONLY after authoritative persistence succeeds
     const currentComps = dbService.getTaskCompletions(userId);
     const filteredComps = currentComps.filter((c) => !(c.taskId === taskId && c.date === targetDate));
     if (isCompleted) {
@@ -320,8 +395,6 @@ taskRouter.patch('/:id/complete', requireAuth, async (req: Request, res: Respons
     }
     dbService.syncTaskCompletions(filteredComps, userId);
 
-    // 2. For non-recurring tasks, also update the main task document for backward compatibility
-    let updatedTaskDoc = task;
     if (!isRecurring) {
       const updateData: {
         completed: boolean;
@@ -336,19 +409,11 @@ taskRouter.patch('/:id/complete', requireAuth, async (req: Request, res: Respons
         updatedAt: now,
         userId,
       };
-
-      if (isMongoConnected()) {
-        updatedTaskDoc = await TaskModel.findOneAndUpdate(
-          { id: taskId, userId },
-          { $set: updateData },
-          { new: true }
-        ).lean();
-      }
-
       const currentTasks = dbService.getTasks(userId);
       const idx = currentTasks.findIndex((t) => t.id === taskId);
       if (idx !== -1) {
         currentTasks[idx] = { ...currentTasks[idx], ...updateData, userId };
+        if (!useMongo) updatedTaskDoc = currentTasks[idx];
         dbService.syncTasks(currentTasks, userId);
       }
     }
@@ -363,12 +428,18 @@ taskRouter.patch('/:id/complete', requireAuth, async (req: Request, res: Respons
       },
     });
   } catch (err: any) {
+    if (err instanceof DatabasePersistenceError) {
+      return sendMongoPersistenceError(res, err);
+    }
     return res.status(500).json({
       success: false,
       error: err?.message || 'Failed to complete task',
     });
   }
-});
+}
+
+taskRouter.patch('/:id/complete', requireAuth, handleCompleteTask);
+taskRouter.put('/:id/complete', requireAuth, handleCompleteTask);
 
 // DELETE /api/tasks/:id - Delete a task and its completion records
 taskRouter.delete('/:id', requireAuth, async (req: Request, res: Response) => {
@@ -383,25 +454,27 @@ taskRouter.delete('/:id', requireAuth, async (req: Request, res: Response) => {
       });
     }
 
+    const useMongo = await ensureAuthoritativeMongoReady('DELETE /api/tasks/:id');
     let deleted = false;
-    try {
-      const result = await TaskModel.deleteOne({
-        id: taskId,
-        userId,
-      });
-      if (result.deletedCount && result.deletedCount > 0) {
-        deleted = true;
+    if (useMongo) {
+      try {
+        const result = await TaskModel.deleteOne({
+          id: taskId,
+          userId,
+        });
+        if (result.deletedCount && result.deletedCount > 0) {
+          deleted = true;
+          await TaskCompletionModel.deleteMany({ taskId, userId });
+        }
+      } catch (dbErr: any) {
+        throw classifyMongoPersistenceError(dbErr, 'DELETE /api/tasks/:id');
       }
-      // Also delete any task completions
-      await TaskCompletionModel.deleteMany({ taskId, userId }).catch(() => {});
-    } catch (dbErr: any) {
-      console.warn('[TaskRoutes] MongoDB delete warning:', dbErr?.message);
     }
 
-    // Delete from dbService
+    // Delete from dbService mirror (or authoritative local dev store)
     const currentTasks = dbService.getTasks(userId);
     const existsInDbService = currentTasks.some((t) => t.id === taskId);
-    if (existsInDbService) {
+    if (!useMongo && existsInDbService) {
       deleted = true;
     }
     const remainingTasks = currentTasks.filter((t) => t.id !== taskId);
@@ -423,6 +496,9 @@ taskRouter.delete('/:id', requireAuth, async (req: Request, res: Response) => {
       message: 'Task deleted successfully',
     });
   } catch (err: any) {
+    if (err instanceof DatabasePersistenceError) {
+      return sendMongoPersistenceError(res, err);
+    }
     return res.status(500).json({
       success: false,
       error: err?.message || 'Failed to delete task',

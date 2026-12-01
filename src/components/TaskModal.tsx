@@ -37,15 +37,6 @@ interface TaskModalProps {
   targetOccurrenceDate?: string;
 }
 
-const CATEGORIES: TaskCategory[] = [
-  'SSC CGL',
-  'Technical',
-  'English',
-  'Health/Fitness',
-  'Personal Learning',
-  'Other',
-];
-
 const TIME_PRESETS = [
   { label: '7:00 PM', value: '19:00' },
   { label: '8:00 PM', value: '20:00' },
@@ -145,6 +136,17 @@ export const TaskModal: React.FC<TaskModalProps> = ({
     }
   }, [initialTask, defaultDate, isOpen]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const handleDueTimeChange = (newDueTime: string) => {
@@ -199,15 +201,23 @@ export const TaskModal: React.FC<TaskModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
       <div
         id="task-modal-content"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="task-modal-title"
         className="bg-white dark:bg-stone-900 rounded-2xl max-w-lg w-full p-4 sm:p-6 shadow-2xl border border-stone-200 dark:border-stone-800 text-stone-900 dark:text-stone-100 animate-in fade-in zoom-in-95 duration-150 max-h-[92vh] overflow-y-auto"
       >
         {/* Modal Header */}
         <div className="flex items-center justify-between pb-3 sm:pb-4 border-b border-stone-100 dark:border-stone-800">
           <div>
-            <h3 className="text-base sm:text-lg font-bold text-stone-900 dark:text-stone-100">
+            <h3 id="task-modal-title" className="text-base sm:text-lg font-bold text-stone-900 dark:text-stone-100">
               {initialTask ? 'Edit Task Schedule' : 'New Scheduled Task'}
             </h3>
             <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
@@ -215,9 +225,11 @@ export const TaskModal: React.FC<TaskModalProps> = ({
             </p>
           </div>
           <button
+            type="button"
             id="close-task-modal-btn"
             onClick={onClose}
-            className="p-1.5 text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 rounded-lg transition-colors cursor-pointer"
+            aria-label="Close task modal"
+            className="p-2 text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 rounded-lg transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>

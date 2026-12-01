@@ -13,7 +13,7 @@ interface QuickNotesCardProps {
 // Save 800ms after typing stops so notes sync fast across devices and sessions.
 const DEBOUNCE_DELAY_MS = 800;
 
-export const QuickNotesCard: React.FC<QuickNotesCardProps> = ({
+export const QuickNotesCard: React.FC<QuickNotesCardProps> = React.memo(({
   selectedDate,
   todayDate,
   userId,
@@ -189,39 +189,35 @@ export const QuickNotesCard: React.FC<QuickNotesCardProps> = ({
             <StickyNote className="w-4 h-4 text-amber-700 dark:text-amber-400" />
           </div>
           <div>
-            <h3 className="text-xs sm:text-sm font-extrabold uppercase tracking-wide text-stone-900 dark:text-stone-100 flex items-center gap-2">
+            <h3 className="text-xs sm:text-sm font-bold text-stone-900 dark:text-stone-100 flex items-center gap-1.5 flex-wrap">
               <span>Quick Notes</span>
-              {quickNotes.trim().length > 0 && (
-                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60">
-                  Active
-                </span>
-              )}
               {saveStatus === 'saving' && (
-                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 animate-pulse">
-                  Saving...
+                <span className="text-[11px] font-medium text-amber-600 dark:text-amber-400">
+                  · Saving...
                 </span>
               )}
               {saveStatus === 'saved' && (
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 transition-opacity">
-                  Saved ✓
+                <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                  · Saved
                 </span>
               )}
             </h3>
             <p className="text-[11px] text-stone-500 dark:text-stone-400">
-              Ephemeral thoughts, scratchpad &amp; reminders for {friendlyDate}
+              Scratchpad &amp; reminders for {friendlyDate}
             </p>
           </div>
         </div>
 
         {/* Action Controls */}
-        <div className="flex items-center space-x-1.5">
+        <div className="flex items-center space-x-1">
           {quickNotes.trim().length > 0 && (
             <>
               <button
                 id="copy-quick-notes-btn"
                 type="button"
                 onClick={handleCopyNotes}
-                className="p-1.5 text-stone-400 dark:text-stone-500 hover:text-stone-800 dark:hover:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 rounded-lg transition-colors text-xs inline-flex items-center space-x-1 cursor-pointer"
+                aria-label="Copy notes to clipboard"
+                className="p-2 text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 rounded-lg transition-colors text-xs inline-flex items-center space-x-1 cursor-pointer"
                 title="Copy notes to clipboard"
               >
                 {copiedNotes ? (
@@ -232,19 +228,19 @@ export const QuickNotesCard: React.FC<QuickNotesCardProps> = ({
               </button>
 
               {showClearConfirm ? (
-                <div className="flex items-center space-x-1 bg-rose-50 dark:bg-rose-950/60 px-2 py-0.5 rounded-lg border border-rose-200 dark:border-rose-800 animate-in fade-in duration-100">
-                  <span className="text-[10px] text-rose-700 dark:text-rose-300 font-semibold">Clear?</span>
+                <div className="flex items-center space-x-1 bg-rose-50 dark:bg-rose-950/60 px-2 py-1 rounded-lg border border-rose-200 dark:border-rose-800">
+                  <span className="text-[11px] text-rose-700 dark:text-rose-300 font-semibold">Clear?</span>
                   <button
                     type="button"
                     onClick={handleClearNotes}
-                    className="px-1.5 py-0.5 bg-rose-600 text-white rounded text-[10px] font-bold hover:bg-rose-700 cursor-pointer"
+                    className="px-2 py-0.5 bg-rose-600 text-white rounded text-[11px] font-semibold hover:bg-rose-700 cursor-pointer"
                   >
                     Yes
                   </button>
                   <button
                     type="button"
                     onClick={() => setShowClearConfirm(false)}
-                    className="px-1.5 py-0.5 bg-stone-200 dark:bg-stone-700 text-stone-700 dark:text-stone-300 rounded text-[10px] hover:bg-stone-300 dark:hover:bg-stone-600 cursor-pointer"
+                    className="px-2 py-0.5 bg-stone-200 dark:bg-stone-700 text-stone-700 dark:text-stone-300 rounded text-[11px] hover:bg-stone-300 dark:hover:bg-stone-600 cursor-pointer"
                   >
                     No
                   </button>
@@ -254,7 +250,8 @@ export const QuickNotesCard: React.FC<QuickNotesCardProps> = ({
                   id="clear-quick-notes-btn"
                   type="button"
                   onClick={() => setShowClearConfirm(true)}
-                  className="p-1.5 text-stone-400 dark:text-stone-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors cursor-pointer"
+                  aria-label="Clear notes"
+                  className="p-2 text-stone-500 dark:text-stone-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors cursor-pointer"
                   title="Clear notes"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
@@ -267,7 +264,9 @@ export const QuickNotesCard: React.FC<QuickNotesCardProps> = ({
             id="toggle-quick-notes-btn"
             type="button"
             onClick={() => setIsNotesExpanded(!isNotesExpanded)}
-            className="p-1.5 text-stone-400 dark:text-stone-500 hover:text-stone-700 dark:hover:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 rounded-lg transition-colors cursor-pointer"
+            aria-label={isNotesExpanded ? 'Collapse notes' : 'Expand notes'}
+            aria-expanded={isNotesExpanded}
+            className="p-2 text-stone-500 dark:text-stone-400 hover:text-stone-700 dark:hover:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 rounded-lg transition-colors cursor-pointer"
             title={isNotesExpanded ? 'Collapse notes' : 'Expand notes'}
           >
             {isNotesExpanded ? (
@@ -330,11 +329,11 @@ export const QuickNotesCard: React.FC<QuickNotesCardProps> = ({
               </button>
             </div>
 
-            <div className="flex items-center space-x-2 text-stone-400">
+            <div className="flex items-center space-x-2 text-stone-500 dark:text-stone-400 tabular-nums">
               <span>
                 {quickNotes.trim() ? quickNotes.trim().split(/\s+/).length : 0} words
               </span>
-              <span className="w-1 h-1 rounded-full bg-stone-300" aria-hidden="true" />
+              <span aria-hidden="true">·</span>
               <span>{quickNotes.length} chars</span>
             </div>
           </div>
@@ -342,5 +341,7 @@ export const QuickNotesCard: React.FC<QuickNotesCardProps> = ({
       )}
     </div>
   );
-};
+});
+
+QuickNotesCard.displayName = 'QuickNotesCard';
 

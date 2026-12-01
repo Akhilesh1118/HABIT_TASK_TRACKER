@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import {
   Check,
   Plus,
@@ -16,6 +16,8 @@ import {
   Target,
   History,
   Trophy,
+  Search,
+  X,
 } from 'lucide-react';
 import { DailySummaryItem, Task, TaskCategory, StreakStatusInfo } from '../types';
 import { CATEGORY_DETAILS, formatFriendlyDate } from '../utils/calendarUtils';
@@ -55,7 +57,7 @@ interface DailyTaskPanelProps {
   onDismissCarryForward?: () => void;
 }
 
-export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
+export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = React.memo(({
   selectedDate,
   todayDate,
   items,
@@ -81,10 +83,19 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
   onDismissCarryForward,
 }) => {
   const [categoryFilter, setCategoryFilter] = useState<'all' | TaskCategory>('all');
+  const [searchQuery, setSearchQuery] = useState('');
   const [priorityAlert, setPriorityAlert] = useState<string | null>(null);
+  const priorityAlertTimerRef = useRef<number | null>(null);
 
+  useEffect(() => {
+    return () => {
+      if (priorityAlertTimerRef.current !== null) {
+        window.clearTimeout(priorityAlertTimerRef.current);
+      }
+    };
+  }, []);
 
-  // User-specific categories state
+  // User-specific categories state (attach listener once, never teardown on item toggles)
   const [userCategories, setUserCategories] = useState(() => storageService.getCategories());
 
   useEffect(() => {
@@ -93,11 +104,10 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
       setUserCategories(updated);
     };
     window.addEventListener('habits:categories_updated', handleCategoriesUpdated);
-    handleCategoriesUpdated();
     return () => {
       window.removeEventListener('habits:categories_updated', handleCategoriesUpdated);
     };
-  }, [items]);
+  }, []);
 
   // If active filter no longer exists in current user categories, reset to 'all'
   useEffect(() => {
@@ -170,20 +180,30 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
     return safeItems.filter((item) => !priorityItemIdSet.has(item.id));
   }, [safeItems, priorityItemIdSet]);
 
-  // Filter items by category
+  // Filter items by category and live search query
+  const normalizedSearch = searchQuery.trim().toLowerCase();
+
   const filteredPriorityItems = useMemo(() => {
     return priorityItems.filter((item) => {
-      if (categoryFilter === 'all') return true;
-      return item.category === categoryFilter;
+      if (categoryFilter !== 'all' && item.category !== categoryFilter) return false;
+      if (normalizedSearch) {
+        const hay = `${item.title} ${item.description || ''} ${item.category} ${item.studySubject || ''} ${item.studyTopic || ''}`.toLowerCase();
+        if (!hay.includes(normalizedSearch)) return false;
+      }
+      return true;
     });
-  }, [priorityItems, categoryFilter]);
+  }, [priorityItems, categoryFilter, normalizedSearch]);
 
   const filteredOtherItems = useMemo(() => {
     return otherItems.filter((item) => {
-      if (categoryFilter === 'all') return true;
-      return item.category === categoryFilter;
+      if (categoryFilter !== 'all' && item.category !== categoryFilter) return false;
+      if (normalizedSearch) {
+        const hay = `${item.title} ${item.description || ''} ${item.category} ${item.studySubject || ''} ${item.studyTopic || ''}`.toLowerCase();
+        if (!hay.includes(normalizedSearch)) return false;
+      }
+      return true;
     });
-  }, [otherItems, categoryFilter]);
+  }, [otherItems, categoryFilter, normalizedSearch]);
 
   // Helper to parse item planned duration to minutes
   const parseDurationToMinutes = (item: DailySummaryItem): number => {
@@ -244,61 +264,67 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
     return items.find((t) => !t.completed);
   }, [priorityItems, items]);
 
+  // Compute IST timestamp once per render instead of allocating Intl.DateTimeFormat per task row
+  const currentIST = getCurrentIST();
+
   // Accurate Overdue status check in Asia/Kolkata timezone
   const checkIsOverdue = (item: DailySummaryItem): boolean => {
     if (item.completed) return false;
-    const ist = getCurrentIST();
     const schedule = evaluateTaskScheduleStatus({
       completed: item.completed,
       dueDate: item.dueDate || selectedDate,
       dueTime: item.dueTime,
-      currentTimeIST: ist.timeStr,
-      currentDateIST: ist.dateStr,
+      currentTimeIST: currentIST.timeStr,
+      currentDateIST: currentIST.dateStr,
     });
     return schedule.isOverdue;
   };
 
   // Handle toggling priority
   const handleStarClick = (itemId: string, isCurrentlyPriority: boolean) => {
+    const showTemporaryAlert = (msg: string) => {
+      setPriorityAlert(msg);
+      if (priorityAlertTimerRef.current !== null) {
+        window.clearTimeout(priorityAlertTimerRef.current);
+      }
+      priorityAlertTimerRef.current = window.setTimeout(() => {
+        setPriorityAlert(null);
+        priorityAlertTimerRef.current = null;
+      }, 4000);
+    };
+
     if (!isCurrentlyPriority && priorityItems.length >= 3) {
-      setPriorityAlert('Maximum 3 Top Priorities reached. Unstar an existing priority first to replace it.');
-      setTimeout(() => setPriorityAlert(null), 4000);
+      showTemporaryAlert('Maximum 3 Top Priorities reached. Unstar an existing priority first to replace it.');
       return;
     }
     setPriorityAlert(null);
     if (onTogglePriority) {
       const res = onTogglePriority(itemId);
       if (res && !res.success && res.error) {
-        setPriorityAlert(res.error);
-        setTimeout(() => setPriorityAlert(null), 4000);
+        showTemporaryAlert(res.error);
       }
     }
   };
 
-  // Helper for task schedule & priority status badge:
-  // - Completed (✅)
-  // - Incomplete + deadline passed → overdue (❌)
-  // - Incomplete + before deadline → pending (⏳)
+  // Helper for task schedule & priority status badge
   const renderStatusBadge = (item: DailySummaryItem) => {
-    const ist = getCurrentIST();
     const schedule = evaluateTaskScheduleStatus({
       completed: item.completed,
       dueDate: item.dueDate || selectedDate,
       dueTime: item.dueTime,
-      currentTimeIST: ist.timeStr,
-      currentDateIST: ist.dateStr,
+      currentTimeIST: currentIST.timeStr,
+      currentDateIST: currentIST.dateStr,
     });
 
     if (schedule.status === 'completed') {
       return (
         <span
           id={`status-badge-completed-${item.id}`}
-          className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 shadow-2xs shrink-0"
+          className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100/90 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-300/80 dark:border-emerald-800 shrink-0"
           title="Completed"
         >
-          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
           <span>Completed</span>
-          <span aria-hidden="true">✅</span>
         </span>
       );
     }
@@ -307,16 +333,15 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
       return (
         <span
           id={`status-badge-overdue-${item.id}`}
-          className={`inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-xs font-bold border shadow-2xs shrink-0 ${
+          className={`inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-xs font-semibold border shrink-0 ${
             isPast
               ? 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 border-stone-300 dark:border-stone-700'
-              : 'bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 border-rose-300 dark:border-rose-800 animate-pulse'
+              : 'bg-rose-100/90 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 border-rose-300/80 dark:border-rose-800'
           }`}
           title={isPast ? 'Saved as uncompleted on this date' : `Incomplete + deadline passed (${formatTime12Hour(item.dueTime || '20:00')} IST)`}
         >
-          <AlertCircle className={`w-3.5 h-3.5 ${isPast ? 'text-stone-500 dark:text-stone-400' : 'text-rose-600 dark:text-rose-400'}`} />
+          <AlertCircle className={`w-3.5 h-3.5 ${isPast ? 'text-stone-500 dark:text-stone-400' : 'text-rose-600 dark:text-rose-400'}`} aria-hidden="true" />
           <span>{isPast ? 'Uncompleted' : 'Overdue'}</span>
-          <span aria-hidden="true">{isPast ? '○' : '❌'}</span>
         </span>
       );
     }
@@ -324,12 +349,11 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
     return (
       <span
         id={`status-badge-pending-${item.id}`}
-        className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300 border border-stone-200 dark:border-stone-700 shadow-2xs shrink-0"
+        className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300 border border-stone-200 dark:border-stone-700 shrink-0"
         title={`Due at ${formatTime12Hour(item.dueTime || '20:00')} IST`}
       >
-        <Clock className="w-3.5 h-3.5 text-stone-500 dark:text-stone-400" />
+        <Clock className="w-3.5 h-3.5 text-stone-500 dark:text-stone-400" aria-hidden="true" />
         <span>Pending</span>
-        <span aria-hidden="true">⏳</span>
       </span>
     );
   };
@@ -670,55 +694,55 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
         /* PAST DATE HISTORY VIEW                                                    */
         /* ========================================================================= */
         <div className="mt-4 flex-1 flex flex-col space-y-5 overflow-y-auto pr-1">
-          {/* Summary Cards: Only Total Tasks and Completed Tasks (plus uncompleted) */}
+          {/* Summary Cards: Total, Completed, and Uncompleted (full dual-theme support) */}
           <div className="grid grid-cols-2 min-[500px]:grid-cols-3 gap-2.5 sm:gap-3">
-            <div className="p-3 sm:p-4 rounded-xl bg-stone-50 border border-stone-200/90 shadow-2xs">
-              <span className="text-[10px] min-[500px]:text-[11px] font-bold uppercase tracking-wider text-stone-500 block mb-1">
+            <div className="p-3 sm:p-4 rounded-xl bg-stone-50 dark:bg-stone-850 border border-stone-200/90 dark:border-stone-800 shadow-2xs">
+              <span className="text-[10px] min-[500px]:text-[11px] font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400 block mb-1">
                 Total Tasks
               </span>
               <div className="flex items-baseline space-x-1.5">
-                <span className="text-xl sm:text-2xl lg:text-3xl font-black text-stone-900 tracking-tight">
+                <span className="text-xl sm:text-2xl lg:text-3xl font-bold font-mono text-stone-900 dark:text-stone-100 tracking-tight tabular-nums">
                   {totalItems}
                 </span>
-                <span className="text-[11px] sm:text-xs text-stone-500 font-medium">scheduled</span>
+                <span className="text-[11px] sm:text-xs text-stone-500 dark:text-stone-400 font-medium">scheduled</span>
               </div>
             </div>
 
-            <div className="p-3 sm:p-4 rounded-xl bg-emerald-50/80 border border-emerald-200 shadow-2xs">
-              <span className="text-[10px] min-[500px]:text-[11px] font-bold uppercase tracking-wider text-emerald-800 block mb-1">
+            <div className="p-3 sm:p-4 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/35 border border-emerald-200 dark:border-emerald-800/70 shadow-2xs">
+              <span className="text-[10px] min-[500px]:text-[11px] font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300 block mb-1">
                 Completed
               </span>
               <div className="flex items-baseline space-x-1.5">
-                <span className="text-xl sm:text-2xl lg:text-3xl font-black text-emerald-800 tracking-tight">
+                <span className="text-xl sm:text-2xl lg:text-3xl font-bold font-mono text-emerald-800 dark:text-emerald-300 tracking-tight tabular-nums">
                   {completedItems}
                 </span>
-                <span className="text-[11px] sm:text-xs text-emerald-600 font-medium">tasks</span>
+                <span className="text-[11px] sm:text-xs text-emerald-700 dark:text-emerald-400 font-medium">tasks</span>
               </div>
             </div>
 
-            <div className="col-span-2 min-[500px]:col-span-1 p-3 sm:p-4 rounded-xl bg-stone-50 border border-stone-200/90 shadow-2xs">
-              <span className="text-[10px] min-[500px]:text-[11px] font-bold uppercase tracking-wider text-stone-500 block mb-1">
+            <div className="col-span-2 min-[500px]:col-span-1 p-3 sm:p-4 rounded-xl bg-stone-50 dark:bg-stone-850 border border-stone-200/90 dark:border-stone-800 shadow-2xs">
+              <span className="text-[10px] min-[500px]:text-[11px] font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400 block mb-1">
                 Uncompleted
               </span>
               <div className="flex items-baseline space-x-1.5">
-                <span className="text-xl sm:text-2xl lg:text-3xl font-black text-stone-700 tracking-tight">
+                <span className="text-xl sm:text-2xl lg:text-3xl font-bold font-mono text-stone-700 dark:text-stone-300 tracking-tight tabular-nums">
                   {Math.max(0, totalItems - completedItems)}
                 </span>
-                <span className="text-[11px] sm:text-xs text-stone-500 font-medium">uncompleted</span>
+                <span className="text-[11px] sm:text-xs text-stone-500 dark:text-stone-400 font-medium">uncompleted</span>
               </div>
             </div>
           </div>
 
           {/* Progress Bar */}
-          <div className="p-3.5 rounded-xl bg-stone-50 border border-stone-100 space-y-1.5">
-            <div className="flex items-center justify-between text-xs font-semibold text-stone-700">
+          <div className="p-3.5 rounded-xl bg-stone-50 dark:bg-stone-850 border border-stone-200/70 dark:border-stone-800 space-y-1.5">
+            <div className="flex items-center justify-between text-xs font-semibold text-stone-700 dark:text-stone-300 tabular-nums">
               <span>{completedItems} of {totalItems} tasks completed</span>
-              <span className="font-bold text-stone-900">{percentage}% Completion Rate</span>
+              <span className="font-bold text-stone-900 dark:text-stone-100">{percentage}% Completion Rate</span>
             </div>
-            <div className="w-full h-2 bg-stone-200 rounded-full overflow-hidden">
+            <div className="w-full h-2 bg-stone-200 dark:bg-stone-800 rounded-full overflow-hidden">
               <div
                 className={`h-full rounded-full transition-all duration-300 ${
-                  percentage === 100 ? 'bg-emerald-600' : 'bg-emerald-500'
+                  percentage === 100 ? 'bg-emerald-600 dark:bg-emerald-500' : 'bg-emerald-500'
                 }`}
                 style={{ width: `${percentage}%` }}
               />
@@ -727,26 +751,25 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
 
           {/* Past Day Tasks History List */}
           <div className="space-y-3 flex-1">
-            <div className="flex items-center justify-between pb-2 border-b border-stone-200">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-stone-600 flex items-center space-x-2">
-                <span>TASKS RECORDED FOR THIS DAY</span>
-                <span className="px-2 py-0.5 rounded-full bg-stone-100 text-stone-700 text-[11px] font-bold border border-stone-200">
+            <div className="flex items-center justify-between pb-2 border-b border-stone-200 dark:border-stone-800">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-stone-600 dark:text-stone-400 flex items-center space-x-2">
+                <span>Tasks Recorded For This Day</span>
+                <span className="px-2 py-0.5 rounded-md bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300 text-[11px] font-bold border border-stone-200 dark:border-stone-700 tabular-nums">
                   {items.length}
                 </span>
               </h3>
-              <span className="text-[11px] text-stone-400 font-semibold flex items-center space-x-1">
-                <span>🔒</span>
-                <span>Historical Archive</span>
+              <span className="text-[11px] text-stone-500 dark:text-stone-400 font-medium">
+                Historical Archive · Read-Only
               </span>
             </div>
 
             {items.length === 0 ? (
-              <div className="text-center py-10 px-4 border border-dashed border-stone-200 rounded-xl bg-stone-50/50">
-                <div className="w-10 h-10 rounded-full bg-stone-100 flex items-center justify-center text-stone-400 mb-2 mx-auto text-lg">
-                  📜
+              <div className="text-center py-10 px-4 border border-dashed border-stone-200 dark:border-stone-800 rounded-xl bg-stone-50/50 dark:bg-stone-900/50">
+                <div className="w-10 h-10 rounded-full bg-stone-100 dark:bg-stone-800 flex items-center justify-center text-stone-400 mb-2 mx-auto">
+                  <History className="w-5 h-5" aria-hidden="true" />
                 </div>
-                <p className="text-sm font-bold text-stone-700">No tasks were recorded on this day</p>
-                <p className="text-xs text-stone-500 mt-1 max-w-sm mx-auto">
+                <p className="text-sm font-bold text-stone-700 dark:text-stone-200">No tasks were recorded on this day</p>
+                <p className="text-xs text-stone-500 dark:text-stone-400 mt-1 max-w-sm mx-auto">
                   There were no tasks or habit entries scheduled or saved for this date.
                 </p>
               </div>
@@ -757,10 +780,10 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
                   return (
                     <div
                       key={item.id}
-                      className={`p-3.5 sm:p-4 rounded-xl border transition-all ${
+                      className={`p-3.5 sm:p-4 rounded-xl border transition-colors ${
                         item.completed
-                          ? 'bg-emerald-50/30 border-emerald-200/90 shadow-2xs'
-                          : 'bg-white border-stone-200/90 shadow-2xs'
+                          ? 'bg-emerald-50/35 dark:bg-emerald-950/20 border-emerald-200/90 dark:border-emerald-900/50 shadow-2xs'
+                          : 'bg-white dark:bg-stone-900 border-stone-200/90 dark:border-stone-800 shadow-2xs'
                       }`}
                     >
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
@@ -771,7 +794,7 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
                             className={`w-5 h-5 rounded-md flex items-center justify-center shrink-0 mt-0.5 sm:mt-0 ${
                               item.completed
                                 ? 'bg-emerald-600 text-white'
-                                : 'border-2 border-stone-300 bg-stone-100 text-stone-400'
+                                : 'border-2 border-stone-300 dark:border-stone-600 bg-stone-100 dark:bg-stone-800 text-stone-400'
                             }`}
                             title={item.completed ? 'Completed on this day' : 'Saved as uncompleted on this day'}
                           >
@@ -784,10 +807,10 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center gap-1.5 flex-wrap">
                               <span
-                                className={`text-sm font-bold tracking-tight break-words ${
+                                className={`text-sm font-semibold tracking-tight break-words ${
                                   item.completed
-                                    ? 'line-through text-stone-500 font-normal'
-                                    : 'text-stone-900'
+                                    ? 'line-through text-stone-500 dark:text-stone-500 font-normal'
+                                    : 'text-stone-900 dark:text-stone-100'
                                 }`}
                               >
                                 {item.title}
@@ -795,7 +818,7 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
 
                               {/* Habit Tag */}
                               {item.isHabit && (
-                                <span className="inline-flex items-center space-x-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-stone-100 text-stone-700 border border-stone-200">
+                                <span className="inline-flex items-center space-x-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300 border border-stone-200 dark:border-stone-700">
                                   <Repeat className="w-2.5 h-2.5" />
                                   <span>Habit</span>
                                 </span>
@@ -803,7 +826,7 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
 
                               {/* Category Tag */}
                               <span
-                                className={`inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${catMeta.bg} ${catMeta.text} ${catMeta.border}`}
+                                className={`inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${catMeta.bg} ${catMeta.text} ${catMeta.border} dark:${catMeta.darkBadge}`}
                               >
                                 <span>{catMeta.icon}</span>
                                 <span>{item.category}</span>
@@ -811,7 +834,7 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
 
                               {/* Due Time */}
                               {item.dueTime && (
-                                <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border bg-stone-100 text-stone-600 border-stone-200">
+                                <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 border-stone-200 dark:border-stone-700">
                                   <Clock className="w-2.5 h-2.5" />
                                   <span>Due: {formatTime12Hour(item.dueTime)}</span>
                                 </span>
@@ -819,15 +842,14 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
 
                               {/* Target Duration */}
                               {item.duration && (
-                                <span className="text-[11px] text-stone-500">
+                                <span className="text-[11px] text-stone-500 dark:text-stone-400">
                                   Target: {item.duration}
                                 </span>
                               )}
 
                               {/* Top priority badge if it was starred as priority */}
                               {item.isTopPriority && (
-                                <span className="inline-flex items-center space-x-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300">
-                                  <span>⭐</span>
+                                <span className="inline-flex items-center space-x-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-800">
                                   <span>Priority #{item.priorityRank || 1}</span>
                                 </span>
                               )}
@@ -835,24 +857,24 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
 
                             {/* Description if present */}
                             {item.description && (
-                              <p className="text-xs text-stone-500 mt-1 break-words">
+                              <p className="text-xs text-stone-500 dark:text-stone-400 mt-1 break-words">
                                 {item.description}
                               </p>
                             )}
 
                             {/* Study Session Details if present */}
                             {item.isStudySession && item.studyTopic && (
-                              <div className="mt-2 text-xs flex items-center gap-1.5 text-stone-600 flex-wrap">
-                                <span className="font-semibold text-stone-800">
-                                  📚 {item.studySubject}: {item.studyTopic}
+                              <div className="mt-2 text-xs flex items-center gap-1.5 text-stone-600 dark:text-stone-400 flex-wrap">
+                                <span className="font-semibold text-stone-800 dark:text-stone-200">
+                                  {item.studySubject}: {item.studyTopic}
                                 </span>
                                 {item.accuracy !== undefined && (
-                                  <span className="font-bold text-emerald-700">
-                                    • {item.accuracy}% Accuracy
+                                  <span className="font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
+                                    · {item.accuracy}% Accuracy
                                   </span>
                                 )}
                                 {item.questionsAttempted !== undefined && (
-                                  <span className="text-stone-500">
+                                  <span className="text-stone-500 dark:text-stone-400 tabular-nums">
                                     ({item.questionsAttempted} questions)
                                   </span>
                                 )}
@@ -862,18 +884,16 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
                         </div>
 
                         {/* Right: Explicit Status Badge */}
-                        <div className="shrink-0 flex items-center justify-end w-full sm:w-auto pt-2 border-t border-stone-100 sm:border-0 sm:pt-0">
+                        <div className="shrink-0 flex items-center justify-end w-full sm:w-auto pt-2 border-t border-stone-100 dark:border-stone-800 sm:border-0 sm:pt-0">
                           {item.completed ? (
-                            <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 shadow-2xs">
-                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                            <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100/90 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-300/80 dark:border-emerald-800">
+                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
                               <span>Completed</span>
-                              <span>✅</span>
                             </span>
                           ) : (
-                            <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-xs font-bold bg-stone-100 text-stone-600 border border-stone-300 shadow-2xs">
-                              <AlertCircle className="w-3.5 h-3.5 text-stone-400" />
+                            <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 border border-stone-300 dark:border-stone-700">
+                              <AlertCircle className="w-3.5 h-3.5 text-stone-400 dark:text-stone-500" aria-hidden="true" />
                               <span>Uncompleted</span>
-                              <span>○</span>
                             </span>
                           )}
                         </div>
@@ -891,11 +911,11 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
           <div className="my-5 p-4 rounded-2xl bg-stone-50 dark:bg-stone-850 border border-stone-200/80 dark:border-stone-800 space-y-3 transition-colors">
             <div className="flex items-center justify-between text-sm">
               <div className="flex items-center space-x-2">
-                <span className="font-bold text-stone-800 dark:text-stone-200">
+                <span className="font-bold text-stone-800 dark:text-stone-200 tabular-nums">
                   {completedItems} / {totalItems} daily targets completed
                 </span>
                 {percentage === 100 && totalItems > 0 && (
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 animate-pulse">
+                  <span className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800">
                     100% Conquered
                   </span>
                 )}
@@ -980,30 +1000,61 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
             )}
           </div>
 
-      {/* Category Filter Pills */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-2 mb-3.5 sm:mb-4 scrollbar-none text-xs -mx-0.5 px-0.5 whitespace-nowrap">
-        <div className="flex items-center text-stone-400 dark:text-stone-500 mr-0.5 shrink-0 select-none">
-          <Filter className="w-3.5 h-3.5 mr-1" />
-          <span>Filter:</span>
+      {/* Live Search + Category Filter Strip */}
+      <div className="space-y-2.5 mb-3.5 sm:mb-4">
+        {totalItems > 0 && (
+          <div className="relative">
+            <Search
+              className="w-3.5 h-3.5 text-stone-400 dark:text-stone-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              aria-hidden="true"
+            />
+            <input
+              id="daily-panel-search-input"
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search tasks, habits, or topics for this day..."
+              aria-label="Search tasks for selected date"
+              className="w-full pl-8 pr-8 py-1.5 text-xs bg-stone-50 dark:bg-stone-850 border border-stone-200 dark:border-stone-800 rounded-xl text-stone-800 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:bg-white dark:focus:bg-stone-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500 transition-colors"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="Clear daily search"
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 rounded-md cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        )}
+
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none text-xs -mx-0.5 px-0.5 whitespace-nowrap">
+          <div className="flex items-center text-stone-400 dark:text-stone-500 mr-0.5 shrink-0 select-none">
+            <Filter className="w-3.5 h-3.5 mr-1" aria-hidden="true" />
+            <span>Filter:</span>
+          </div>
+          {categoriesList.map((cat) => {
+            const isSelected = categoryFilter === cat.key;
+            return (
+              <button
+                key={cat.key}
+                type="button"
+                id={`filter-${cat.key.replace(/\s+/g, '-').toLowerCase()}`}
+                onClick={() => setCategoryFilter(cat.key)}
+                className={`shrink-0 inline-flex items-center space-x-1 px-3 py-1.5 min-h-[34px] sm:min-h-0 sm:py-1 rounded-full font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                  isSelected
+                    ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 shadow-xs'
+                    : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700'
+                }`}
+              >
+                <span>{cat.icon}</span>
+                <span>{cat.label}</span>
+              </button>
+            );
+          })}
         </div>
-        {categoriesList.map((cat) => {
-          const isSelected = categoryFilter === cat.key;
-          return (
-            <button
-              key={cat.key}
-              id={`filter-${cat.key.replace(/\s+/g, '-').toLowerCase()}`}
-              onClick={() => setCategoryFilter(cat.key)}
-              className={`shrink-0 inline-flex items-center space-x-1 px-3 py-1.5 min-h-[34px] sm:min-h-0 sm:py-1 rounded-full font-medium transition-all cursor-pointer whitespace-nowrap ${
-                isSelected
-                  ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 shadow-xs'
-                  : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700'
-              }`}
-            >
-              <span>{cat.icon}</span>
-              <span>{cat.label}</span>
-            </button>
-          );
-        })}
       </div>
 
       {/* Priority Limit Alert Banner */}
@@ -1761,4 +1812,6 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = ({
   )}
     </div>
   );
-};
+});
+
+DailyTaskPanel.displayName = 'DailyTaskPanel';

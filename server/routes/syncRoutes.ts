@@ -22,7 +22,12 @@ import {
   validateAndSanitizeDailyStudyTargets,
 } from '../utils/studySyncValidation.ts';
 import { dbService, getTodayISTStr } from '../services/dbService.ts';
-import { isMongoConnected } from '../services/mongoService.ts';
+import {
+  DatabasePersistenceError,
+  classifyMongoPersistenceError,
+  ensureAuthoritativeMongoReady,
+  sendMongoPersistenceError,
+} from '../utils/mongoPersistence.ts';
 import type {
   Task,
   Habit,
@@ -37,10 +42,31 @@ import type {
 
 export const syncRouter = express.Router();
 
+function sanitizeSyncRecord<T extends Record<string, any>>(record: T): Record<string, any> {
+  if (!record || typeof record !== 'object' || Array.isArray(record)) return {};
+  const clean: Record<string, any> = {};
+  for (const [key, value] of Object.entries(record)) {
+    if (
+      key.startsWith('$') ||
+      key === '_id' ||
+      key === '__v' ||
+      key === '__proto__' ||
+      key === 'constructor' ||
+      key === 'prototype'
+    ) {
+      continue;
+    }
+    clean[key] = value;
+  }
+  return clean;
+}
+
 // GET /api/sync - Retrieve authoritative data directly from MongoDB
 syncRouter.get('/', requireAuth, async (req: Request, res: Response) => {
   try {
-    const userId = (req as any).user.userId;
+    const authUser = (req as any).user;
+    const userId = authUser.userId;
+    const isAdmin = authUser.role === 'admin';
     let tasks: Task[] = [];
     let habits: Habit[] = [];
     let habitCompletions: HabitCompletion[] = [];
@@ -58,24 +84,34 @@ syncRouter.get('/', requireAuth, async (req: Request, res: Response) => {
 
     let priorityOwner: any = null;
 
-    if (isMongoConnected()) {
+    const useMongo = await ensureAuthoritativeMongoReady('GET /api/sync');
+
+    if (useMongo) {
       try {
-        const userFilter = { userId };
+        const legacyIds = [null, '', 'default_user', 'usr_admin', '6aaa82ad324e4764b161c6dd'];
+        const userFilter = isAdmin
+          ? {
+              $or: [
+                { userId },
+                { userId: { $in: legacyIds } },
+                { userId: { $exists: false } },
+              ],
+            }
+          : { userId };
         const userDocFilter = mongoose.Types.ObjectId.isValid(userId) ? { _id: userId } : { id: userId };
 
         const [mTasks, mHabits, mCompletions, mTaskCompletions, mFocus, mCategories, mMocks, mRevs, mUserDoc] = await Promise.all([
-          TaskModel.find(userFilter).sort({ createdAt: -1 }).lean(),
-          HabitModel.find(userFilter).sort({ createdAt: 1 }).lean(),
-          HabitCompletionModel.find(userFilter).lean(),
-          TaskCompletionModel.find(userFilter).lean(),
-          FocusSessionModel.find(userFilter).sort({ startedAt: -1 }).lean(),
-          UserCategoryModel.find(userFilter).sort({ createdAt: 1 }).lean(),
-          MockTestModel.find(userFilter).sort({ date: -1, createdAt: -1 }).lean(),
-          RevisionScheduleModel.find(userFilter).sort({ updatedAt: -1 }).lean(),
+          TaskModel.find(userFilter).select('-_id -__v').sort({ createdAt: -1 }).lean(),
+          HabitModel.find(userFilter).select('-_id -__v').sort({ createdAt: 1 }).lean(),
+          HabitCompletionModel.find(userFilter).select('-_id -__v').lean(),
+          TaskCompletionModel.find(userFilter).select('-_id -__v').lean(),
+          FocusSessionModel.find(userFilter).select('-_id -__v').sort({ startedAt: -1 }).lean(),
+          UserCategoryModel.find({ userId }).select('-_id -__v').sort({ createdAt: 1 }).lean(),
+          MockTestModel.find({ userId }).select('-_id -__v').sort({ date: -1, createdAt: -1 }).lean(),
+          RevisionScheduleModel.find({ userId }).select('-_id -__v').sort({ updatedAt: -1 }).lean(),
           UserModel.findOne(userDocFilter)
             .select('dailyPriorities dailyNotes revisionSubjects streakProtection dailyStudyTargets studyModulesPersisted')
-            .lean()
-            .catch(() => null),
+            .lean(),
         ]);
         priorityOwner = mUserDoc;
         tasks = (mTasks as any[]).map((t) => ({
@@ -89,8 +125,8 @@ syncRouter.get('/', requireAuth, async (req: Request, res: Response) => {
         habitCompletions = mCompletions as any[];
         taskCompletions = mTaskCompletions as any[];
         focusSessions = mFocus as any[];
-        mockTests = (mMocks as any[]).map(({ _id, __v, ...rest }) => rest);
-        revisionSchedules = (mRevs as any[]).map(({ _id, __v, ...rest }) => rest);
+        mockTests = mMocks as any[];
+        revisionSchedules = mRevs as any[];
         if (mCategories && mCategories.length > 0) {
           categories = (mCategories as any[]).map((c) => ({
             id: c.id,
@@ -149,16 +185,32 @@ syncRouter.get('/', requireAuth, async (req: Request, res: Response) => {
             dbService.saveCategories(userId, categories);
           }
         }
+
+        // Only run legacy migration writes if unowned legacy records actually exist for admin
+        if (isAdmin) {
+          const hasLegacy = (docs: any[]) => docs.some((d) => !d.userId || d.userId !== userId);
+          const migrationOps: Promise<unknown>[] = [];
+          if (hasLegacy(mTasks as any[])) {
+            migrationOps.push(TaskModel.updateMany({ userId: { $in: legacyIds } }, { $set: { userId } }));
+          }
+          if (hasLegacy(mHabits as any[])) {
+            migrationOps.push(HabitModel.updateMany({ userId: { $in: legacyIds } }, { $set: { userId } }));
+          }
+          if (hasLegacy(mCompletions as any[])) {
+            migrationOps.push(HabitCompletionModel.updateMany({ userId: { $in: legacyIds } }, { $set: { userId } }));
+          }
+          if (hasLegacy(mTaskCompletions as any[])) {
+            migrationOps.push(TaskCompletionModel.updateMany({ userId: { $in: legacyIds } }, { $set: { userId } }));
+          }
+          if (hasLegacy(mFocus as any[])) {
+            migrationOps.push(FocusSessionModel.updateMany({ userId: { $in: legacyIds } }, { $set: { userId } }));
+          }
+          if (migrationOps.length > 0) {
+            await Promise.all(migrationOps);
+          }
+        }
       } catch (err: any) {
-        console.warn('[SyncRoutes] Error reading from MongoDB, falling back to local:', err?.message);
-        tasks = dbService.getTasks(userId);
-        habits = dbService.getHabits(userId);
-        habitCompletions = dbService.getHabitCompletions(userId);
-        taskCompletions = dbService.getTaskCompletions(userId);
-        focusSessions = dbService.getFocusSessions(userId);
-        categories = dbService.getCategories(userId);
-        mockTests = dbService.getMockTests(userId);
-        revisionSchedules = dbService.getRevisionSchedules(userId);
+        throw classifyMongoPersistenceError(err, 'GET /api/sync');
       }
     } else {
       tasks = dbService.getTasks(userId);
@@ -231,9 +283,12 @@ syncRouter.get('/', requireAuth, async (req: Request, res: Response) => {
       streakProtection,
       dailyStudyTargets,
       studyModulesPersisted,
-      source: isMongoConnected() ? 'mongodb' : 'local_fallback',
+      source: useMongo ? 'mongodb' : 'local_fallback',
     });
   } catch (err: any) {
+    if (err instanceof DatabasePersistenceError) {
+      return sendMongoPersistenceError(res, err);
+    }
     return res.status(500).json({
       success: false,
       error: err?.message || 'Failed to fetch sync state',
@@ -366,24 +421,34 @@ syncRouter.post('/', requireAuth, async (req: Request, res: Response) => {
     }
 
     const todayIST = getTodayISTStr();
-    const mongoReady = isMongoConnected();
-    const [existingTasksForValidation, existingHabitCompletions, existingTaskCompletions] = await Promise.all([
-      hasTasks
-        ? (mongoReady
-            ? (TaskModel.find({ userId }).select('id date scheduledDate completed status completedAt').lean() as Promise<any[]>)
-            : Promise.resolve(dbService.getTasks(userId)))
-        : Promise.resolve([] as any[]),
-      hasCompletions
-        ? (mongoReady
-            ? (HabitCompletionModel.find({ userId }).select('habitId date completed').lean() as Promise<any[]>)
-            : Promise.resolve(dbService.getHabitCompletions(userId)))
-        : Promise.resolve([] as any[]),
-      hasTaskCompletions
-        ? (mongoReady
-            ? (TaskCompletionModel.find({ userId }).select('taskId date completed completedAt').lean() as Promise<any[]>)
-            : Promise.resolve(dbService.getTaskCompletions(userId)))
-        : Promise.resolve([] as any[]),
-    ]);
+    const mongoReady = await ensureAuthoritativeMongoReady('POST /api/sync');
+    let existingTasksForValidation: any[] = [];
+    let existingHabitCompletions: any[] = [];
+    let existingTaskCompletions: any[] = [];
+    try {
+      [existingTasksForValidation, existingHabitCompletions, existingTaskCompletions] = await Promise.all([
+        hasTasks
+          ? (mongoReady
+              ? (TaskModel.find({ userId }).select('id date scheduledDate completed status completedAt').lean() as Promise<any[]>)
+              : Promise.resolve(dbService.getTasks(userId)))
+          : Promise.resolve([] as any[]),
+        hasCompletions
+          ? (mongoReady
+              ? (HabitCompletionModel.find({ userId }).select('habitId date completed').lean() as Promise<any[]>)
+              : Promise.resolve(dbService.getHabitCompletions(userId)))
+          : Promise.resolve([] as any[]),
+        hasTaskCompletions
+          ? (mongoReady
+              ? (TaskCompletionModel.find({ userId }).select('taskId date completed completedAt').lean() as Promise<any[]>)
+              : Promise.resolve(dbService.getTaskCompletions(userId)))
+          : Promise.resolve([] as any[]),
+      ]);
+    } catch (readErr: any) {
+      if (mongoReady) {
+        throw classifyMongoPersistenceError(readErr, 'POST /api/sync:validation_read');
+      }
+      throw readErr;
+    }
     if (!validateTaskCompletionSync(hasTasks ? tasks : undefined, existingTasksForValidation, todayIST) ||
         !validateSyncCompletionDates(hasCompletions ? habitCompletions : undefined, existingHabitCompletions, (c: HabitCompletion) => `${c.habitId}_${c.date}`, todayIST) ||
         !validateSyncCompletionDates(hasTaskCompletions ? taskCompletions : undefined, existingTaskCompletions, (c: TaskCompletion) => `${c.taskId}_${c.date}`, todayIST)) {
@@ -400,18 +465,6 @@ syncRouter.post('/', requireAuth, async (req: Request, res: Response) => {
       hasStreakProtection ||
       hasDailyStudyTargets;
 
-    if (hasPriorities) dbService.syncUserDailyPriorities(userId, dailyPriorities);
-    if (hasNotes) dbService.syncUserDailyNotes(userId, dailyNotes);
-    if (hasMockTests) dbService.syncUserMockTests(userId, sanitizedMockTests);
-    if (hasRevisionSchedules) dbService.syncUserRevisionSchedules(userId, sanitizedRevisionSchedules);
-    if (hasRevisionSubjects) dbService.syncUserRevisionSubjects(userId, sanitizedRevisionSubjects);
-    if (hasStreakProtection && sanitizedStreakProtection) {
-      dbService.syncUserStreakProtection(userId, sanitizedStreakProtection);
-    }
-    if (hasDailyStudyTargets && sanitizedDailyStudyTargets) {
-      dbService.syncUserDailyStudyTargets(userId, sanitizedDailyStudyTargets);
-    }
-
     if (mongoReady) {
       try {
         const writePromises: Promise<unknown>[] = [];
@@ -419,8 +472,8 @@ syncRouter.post('/', requireAuth, async (req: Request, res: Response) => {
         // Tasks - Non-destructive upsert of incoming tasks
         if (hasTasks && tasks.length > 0) {
           const taskOps = tasks.map((task: Task) => {
-            const { _id, __v, ...cleanTask } = (task as any);
-            const scheduledDate = cleanTask.scheduledDate || cleanTask.date || cleanTask.dueDate || (cleanTask.createdAt ? cleanTask.createdAt.split('T')[0] : '');
+            const cleanTask = sanitizeSyncRecord(task as any);
+            const scheduledDate = cleanTask.scheduledDate || cleanTask.date || cleanTask.dueDate || (cleanTask.createdAt ? String(cleanTask.createdAt).split('T')[0] : '');
             const isCompleted = Boolean(cleanTask.completed || cleanTask.status === 'completed');
             const status = cleanTask.status || (isCompleted ? 'completed' : 'pending');
             const completedAt = isCompleted ? (cleanTask.completedAt || new Date().toISOString()) : null;
@@ -448,7 +501,7 @@ syncRouter.post('/', requireAuth, async (req: Request, res: Response) => {
         // Habits - Non-destructive upsert of incoming habits
         if (Array.isArray(habits) && habits.length > 0) {
           const habitOps = habits.map((habit: Habit) => {
-            const { _id, __v, ...cleanHabit } = (habit as any);
+            const cleanHabit = sanitizeSyncRecord(habit as any);
             return {
               updateOne: {
                 filter: { id: cleanHabit.id, userId },
@@ -465,7 +518,7 @@ syncRouter.post('/', requireAuth, async (req: Request, res: Response) => {
           const validHabitComps = habitCompletions.filter((comp: HabitCompletion) => !comp.completed || comp.date <= todayIST);
           if (validHabitComps.length > 0) {
             const compOps = validHabitComps.map((comp: HabitCompletion) => {
-              const { _id, __v, ...cleanComp } = (comp as any);
+              const cleanComp = sanitizeSyncRecord(comp as any);
               return {
                 updateOne: {
                   filter: { habitId: cleanComp.habitId, date: cleanComp.date, userId },
@@ -483,7 +536,7 @@ syncRouter.post('/', requireAuth, async (req: Request, res: Response) => {
           const validTaskComps = taskCompletions.filter((comp: TaskCompletion) => !comp.completed || comp.date <= todayIST);
           if (validTaskComps.length > 0) {
             const taskCompOps = validTaskComps.map((comp: TaskCompletion) => {
-              const { _id, __v, ...cleanComp } = (comp as any);
+              const cleanComp = sanitizeSyncRecord(comp as any);
               return {
                 updateOne: {
                   filter: { taskId: cleanComp.taskId, date: cleanComp.date, userId },
@@ -502,7 +555,7 @@ syncRouter.post('/', requireAuth, async (req: Request, res: Response) => {
           if (validSessions.length > 0) {
             const userPrefix = (userId || 'usr').replace(/[^a-zA-Z0-9_-]/g, '_');
             const focusOps = validSessions.map((session: FocusSession) => {
-              const { _id, __v, ...cleanSession } = (session as any);
+              const cleanSession = sanitizeSyncRecord(session as any);
               const sessionId = cleanSession.id && cleanSession.id.startsWith('foc_yest_') && !cleanSession.id.includes(userPrefix)
                 ? `${cleanSession.id}_${userPrefix}`
                 : cleanSession.id;
@@ -619,22 +672,30 @@ syncRouter.post('/', requireAuth, async (req: Request, res: Response) => {
           const userDocFilter = mongoose.Types.ObjectId.isValid(userId)
             ? { _id: new mongoose.Types.ObjectId(userId) }
             : { id: userId };
-          writePromises.push(
-            UserModel.updateOne(userDocFilter, { $set: userSetFields }).catch((userErr: any) => {
-              console.warn('[SyncRoutes] Notice: Failed to mirror user sync fields to MongoDB:', userErr?.message);
-            })
-          );
+          writePromises.push(UserModel.updateOne(userDocFilter, { $set: userSetFields }));
         }
 
         if (writePromises.length > 0) {
           await Promise.all(writePromises);
         }
       } catch (mongoErr: any) {
-        console.warn('[SyncRoutes] Authoritative MongoDB sync warning:', mongoErr?.message);
+        throw classifyMongoPersistenceError(mongoErr, 'POST /api/sync');
       }
     }
 
-    // 2. Also keep dbService in sync
+    // 2. Keep local dbService mirror in sync ONLY after authoritative persistence succeeds
+    if (hasPriorities) dbService.syncUserDailyPriorities(userId, dailyPriorities);
+    if (hasNotes) dbService.syncUserDailyNotes(userId, dailyNotes);
+    if (hasMockTests) dbService.syncUserMockTests(userId, sanitizedMockTests);
+    if (hasRevisionSchedules) dbService.syncUserRevisionSchedules(userId, sanitizedRevisionSchedules);
+    if (hasRevisionSubjects) dbService.syncUserRevisionSubjects(userId, sanitizedRevisionSubjects);
+    if (hasStreakProtection && sanitizedStreakProtection) {
+      dbService.syncUserStreakProtection(userId, sanitizedStreakProtection);
+    }
+    if (hasDailyStudyTargets && sanitizedDailyStudyTargets) {
+      dbService.syncUserDailyStudyTargets(userId, sanitizedDailyStudyTargets);
+    }
+
     const syncPayload: any = {};
     if (hasTasks) syncPayload.tasks = tasks;
     if (hasHabits) syncPayload.habits = habits;
@@ -662,7 +723,7 @@ syncRouter.post('/', requireAuth, async (req: Request, res: Response) => {
         habits: result.habitsCount,
         habitCompletions: result.completionsCount,
         taskCompletions: result.taskCompletionsCount,
-        focusSessions: hasFocus ? focusSessions.length : undefined,
+        focusSessions: hasFocus ? focusSessions.length : 0,
         categories: hasCategories ? categories.length : undefined,
         mockTests: hasMockTests ? sanitizedMockTests.length : undefined,
         revisionSchedules: hasRevisionSchedules ? sanitizedRevisionSchedules.length : undefined,
@@ -670,10 +731,21 @@ syncRouter.post('/', requireAuth, async (req: Request, res: Response) => {
       categories: dbService.getCategories(userId),
     });
   } catch (err: any) {
+    if (err instanceof DatabasePersistenceError) {
+      return sendMongoPersistenceError(res, err);
+    }
     console.error('[Sync API Error]', err);
     return res.status(500).json({
       success: false,
       error: err?.message || 'Failed to sync data',
     });
   }
+});
+
+// Reject unsupported HTTP methods on /api/sync consistently
+syncRouter.all('/', requireAuth, (_req: Request, res: Response) => {
+  return res.status(405).json({
+    success: false,
+    error: 'Method Not Allowed: Use GET or POST.',
+  });
 });

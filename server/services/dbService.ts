@@ -43,6 +43,7 @@ export interface DbUserAuth {
   createdAt: string;
   isDeactivated?: boolean;
   deactivatedAt?: string | null;
+  tokenVersion?: number;
 }
 
 interface DatabaseSchema {
@@ -55,7 +56,6 @@ interface DatabaseSchema {
   dailyPrioritiesByUser?: Record<string, Record<string, string[]>>;
   dailyNotesByUser?: Record<string, Record<string, string>>;
   categories?: (CategoryItem & { userId: string })[];
-  passwordResetCodes?: Record<string, { code: string; expiresAt: number; userId: string }>;
   users?: DbUserAuth[];
   userAuth?: {
     id: string;
@@ -1267,14 +1267,6 @@ export class DbService {
       }
     }
 
-    if (this.data.passwordResetCodes) {
-      for (const [codeKey, record] of Object.entries(this.data.passwordResetCodes)) {
-        if (idSet.has(record.userId)) {
-          delete this.data.passwordResetCodes[codeKey];
-        }
-      }
-    }
-
     this.persistData();
     return result;
   }
@@ -1346,32 +1338,6 @@ export class DbService {
     const updatedUserCats = categories.map((c) => ({ ...c, userId }));
     this.data.categories = [...otherUsersCats, ...updatedUserCats];
     this.persistData();
-  }
-
-  /**
-   * Password Reset Code persistence (survives restarts/reloads)
-   */
-  public savePasswordResetCode(email: string, record: { code: string; expiresAt: number; userId: string }): void {
-    this.reloadIfDiskExists();
-    if (!this.data.passwordResetCodes) {
-      this.data.passwordResetCodes = {};
-    }
-    this.data.passwordResetCodes[email.toLowerCase().trim()] = record;
-    this.persistData();
-  }
-
-  public getPasswordResetCode(email: string): { code: string; expiresAt: number; userId: string } | null {
-    this.reloadIfDiskExists();
-    if (!this.data.passwordResetCodes) return null;
-    return this.data.passwordResetCodes[email.toLowerCase().trim()] || null;
-  }
-
-  public removePasswordResetCode(email: string): void {
-    this.reloadIfDiskExists();
-    if (this.data.passwordResetCodes) {
-      delete this.data.passwordResetCodes[email.toLowerCase().trim()];
-      this.persistData();
-    }
   }
 
   // --- ADMIN COMMAND CENTER & PROJECT FLOW MANAGER METHODS ---
@@ -1614,6 +1580,7 @@ export class DbService {
     if (!user) return false;
 
     user.role = newRole;
+    user.tokenVersion = (typeof user.tokenVersion === 'number' ? user.tokenVersion : 0) + 1;
     this.saveUserAuth(user);
     this.logAudit(
       adminEmail,
@@ -1635,6 +1602,7 @@ export class DbService {
     if (!user) return false;
 
     user.passwordHash = newPasswordHash;
+    user.tokenVersion = (typeof user.tokenVersion === 'number' ? user.tokenVersion : 0) + 1;
     this.saveUserAuth(user);
     this.logAudit(
       adminEmail,
@@ -1658,6 +1626,7 @@ export class DbService {
     user.isDeactivated = isDeactivated;
     if (isDeactivated) {
       user.deactivatedAt = new Date().toISOString();
+      user.tokenVersion = (typeof user.tokenVersion === 'number' ? user.tokenVersion : 0) + 1;
     } else {
       user.deactivatedAt = null;
     }

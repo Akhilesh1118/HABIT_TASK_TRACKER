@@ -11,46 +11,11 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['favicon.svg', 'pwa-192x192.png', 'pwa-512x512.png', 'apple-touch-icon.png'],
-        manifest: {
-          id: '/',
-          name: 'Habit & Task Tracker',
-          short_name: 'TaskTracker',
-          description: 'Personal daily task, study tracker, weekly productivity review, and Focus Mode with Screen Keep-Awake.',
-          start_url: '/',
-          scope: '/',
-          display: 'standalone',
-          orientation: 'portrait-primary',
-          background_color: '#ffffff',
-          theme_color: '#0c0a09',
-          icons: [
-            {
-              src: '/favicon.svg',
-              sizes: 'any',
-              type: 'image/svg+xml',
-              purpose: 'any',
-            },
-            {
-              src: '/pwa-192x192.png',
-              sizes: '192x192',
-              type: 'image/png',
-              purpose: 'any',
-            },
-            {
-              src: '/pwa-512x512.png',
-              sizes: '512x512',
-              type: 'image/png',
-              purpose: 'any',
-            },
-            {
-              src: '/pwa-512x512.png',
-              sizes: '512x512',
-              type: 'image/png',
-              purpose: 'maskable',
-            },
-          ],
-        },
+        // Use canonical public/manifest.json linked in index.html to avoid duplicate manifest tags;
+        // globPatterns below already matches all public PNG/SVG icons without duplicate precache entries.
+        manifest: false,
         workbox: {
+          cleanupOutdatedCaches: true,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
           navigateFallback: '/index.html',
           navigateFallbackDenylist: [/^\/api\//],
@@ -95,15 +60,10 @@ export default defineConfig(() => {
               },
             },
             {
-              urlPattern: /\/api\/sync$/,
-              handler: 'NetworkFirst',
-              options: {
-                cacheName: 'api-sync-cache',
-                networkTimeoutSeconds: 3,
-                cacheableResponse: {
-                  statuses: [0, 200],
-                },
-              },
+              // Never cache /api/sync or any authenticated/private API response in Service Worker CacheStorage.
+              // Offline persistence is handled exclusively via user-scoped client storage and cleared on logout.
+              urlPattern: /^https?:\/\/[^/]+\/api\/(?!announcements(?:\/|$)|system\/public-flow(?:\/|$)|health(?:\/|$)).*/i,
+              handler: 'NetworkOnly',
             },
             {
               urlPattern: /\.(?:png|jpg|jpeg|svg|gif|webp)$/,
@@ -137,9 +97,6 @@ export default defineConfig(() => {
             if (id.includes('/lucide-react/')) {
               return 'vendor-icons';
             }
-            if (id.includes('/workbox-')) {
-              return 'vendor-workbox';
-            }
           },
         },
       },
@@ -160,7 +117,6 @@ export default defineConfig(() => {
         'lucide-react',
         'recharts',
         'canvas-confetti',
-        'workbox-window',
       ],
     },
     server: {

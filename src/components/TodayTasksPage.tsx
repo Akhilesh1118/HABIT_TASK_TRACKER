@@ -16,6 +16,9 @@ import {
   Repeat,
   Flame,
   Award,
+  Search,
+  ArrowUpDown,
+  X,
 } from 'lucide-react';
 import { DailySummaryItem, Task, TaskCategory, StreakStatusInfo } from '../types';
 import { CATEGORY_DETAILS, formatFriendlyDate } from '../utils/calendarUtils';
@@ -44,10 +47,9 @@ export interface TodayTasksPageProps {
   onDismissCarryForward?: () => void;
 }
 
-export const TodayTasksPage: React.FC<TodayTasksPageProps> = ({
+export const TodayTasksPage: React.FC<TodayTasksPageProps> = React.memo(({
   todayDate,
   items,
-  userName,
   streakStatus,
   focusMinutesToday = 0,
   onToggleTask,
@@ -66,16 +68,27 @@ export const TodayTasksPage: React.FC<TodayTasksPageProps> = ({
 }) => {
   const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'completed' | 'top3'>('all');
   const [categoryFilter, setCategoryFilter] = useState<'all' | TaskCategory>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [sortBy, setSortBy] = useState<'default' | 'priority' | 'dueTime' | 'pendingFirst'>('default');
 
   const safeItems = useMemo(() => {
     if (!items || !Array.isArray(items)) return [];
     return items.filter((item): item is DailySummaryItem => Boolean(item && item.id));
   }, [items]);
 
-  const totalItems = safeItems.length;
-  const completedItems = safeItems.filter((i) => i.completed);
-  const pendingItems = safeItems.filter((i) => !i.completed);
-  const completionPercent = totalItems > 0 ? Math.round((completedItems.length / totalItems) * 100) : 0;
+  const { totalItems, completedCount, pendingCount, completionPercent } = useMemo(() => {
+    const total = safeItems.length;
+    let completed = 0;
+    for (const item of safeItems) {
+      if (item.completed) completed++;
+    }
+    return {
+      totalItems: total,
+      completedCount: completed,
+      pendingCount: total - completed,
+      completionPercent: total > 0 ? Math.round((completed / total) * 100) : 0,
+    };
+  }, [safeItems]);
 
   // Top 3 Priorities
   const priorityItems = useMemo(() => {
@@ -90,46 +103,74 @@ export const TodayTasksPage: React.FC<TodayTasksPageProps> = ({
     return storageService.getCategories();
   }, [safeItems]);
 
-  // Filtered items based on status and category
+  // Filtered and sorted items based on status, category, search query, and sort order
   const filteredItems = useMemo(() => {
-    return safeItems.filter((item) => {
-      // Category filter
+    const normalizedQuery = searchQuery.trim().toLowerCase();
+    const list = safeItems.filter((item) => {
       if (categoryFilter !== 'all' && item.category !== categoryFilter) {
         return false;
       }
-      // Status filter
-      if (statusFilter === 'pending') return !item.completed;
-      if (statusFilter === 'completed') return item.completed;
-      if (statusFilter === 'top3') return Boolean(item.isTopPriority);
+      if (statusFilter === 'pending' && item.completed) return false;
+      if (statusFilter === 'completed' && !item.completed) return false;
+      if (statusFilter === 'top3' && !item.isTopPriority) return false;
+      if (normalizedQuery) {
+        const haystack = `${item.title} ${item.description || ''} ${item.category} ${item.studySubject || ''} ${item.studyTopic || ''}`.toLowerCase();
+        if (!haystack.includes(normalizedQuery)) return false;
+      }
       return true;
     });
-  }, [safeItems, statusFilter, categoryFilter]);
+
+    if (sortBy === 'default') return list;
+
+    return [...list].sort((a, b) => {
+      if (sortBy === 'priority') {
+        const aP = a.isTopPriority ? (a.priorityRank || 1) : 99;
+        const bP = b.isTopPriority ? (b.priorityRank || 1) : 99;
+        if (aP !== bP) return aP - bP;
+        return Number(a.completed) - Number(b.completed);
+      }
+      if (sortBy === 'dueTime') {
+        const aT = a.dueTime || '23:59';
+        const bT = b.dueTime || '23:59';
+        if (aT !== bT) return aT.localeCompare(bT);
+        return Number(a.completed) - Number(b.completed);
+      }
+      // pendingFirst
+      if (a.completed !== b.completed) return Number(a.completed) - Number(b.completed);
+      const aP = a.isTopPriority ? (a.priorityRank || 1) : 99;
+      const bP = b.isTopPriority ? (b.priorityRank || 1) : 99;
+      return aP - bP;
+    });
+  }, [safeItems, statusFilter, categoryFilter, searchQuery, sortBy]);
+
+  const hasActiveSearchOrFilter =
+    searchQuery.trim().length > 0 || categoryFilter !== 'all' || statusFilter !== 'all';
 
   const formattedDate = formatFriendlyDate(todayDate, todayDate);
 
   return (
-    <div className="w-full max-w-4xl mx-auto space-y-5 animate-in fade-in duration-200">
+    <div className="w-full max-w-4xl mx-auto space-y-5">
       {/* Danger Grace Period Warning */}
       {streakStatus?.isInGracePeriod && (
         <div
           id="today-streak-danger-warning"
-          className="p-4 rounded-2xl bg-gradient-to-r from-rose-950 via-red-900 to-rose-950 text-white border-2 border-rose-500 shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-pulse"
+          className="p-4 rounded-2xl bg-rose-950 text-white border border-rose-500/80 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3"
         >
           <div className="flex items-center space-x-3">
-            <div className="w-8 h-8 rounded-xl bg-rose-500/30 border border-rose-400/50 flex items-center justify-center shrink-0">
-              <Flame className="w-4 h-4 text-rose-300 fill-rose-300" />
+            <div className="w-8 h-8 rounded-xl bg-rose-500/25 border border-rose-400/40 flex items-center justify-center shrink-0">
+              <Flame className="w-4 h-4 text-rose-300 fill-rose-300" aria-hidden="true" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-black uppercase tracking-wider text-rose-300">
-                  ⚠️ Danger: Streak Ends Tomorrow!
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs font-bold uppercase tracking-wider text-rose-200">
+                  Danger: Streak Ends Tomorrow
                 </span>
-                <span className="text-[10px] bg-rose-500 text-white font-bold px-1.5 py-0.2 rounded">
-                  1-Day Grace Active
+                <span className="text-[11px] text-rose-300 font-medium">
+                  · 1-Day Grace Active
                 </span>
               </div>
-              <p className="text-xs text-rose-100 font-medium mt-0.5">
-                You missed completing tasks yesterday. Complete at least 1 task on this page today to save your {streakStatus.currentStreak}-day streak from resetting to zero!
+              <p className="text-xs text-rose-100/90 font-medium mt-0.5">
+                You missed completing tasks yesterday. Complete at least 1 task on this page today to save your {streakStatus.currentStreak}-day streak from resetting to zero.
               </p>
             </div>
           </div>
@@ -141,24 +182,27 @@ export const TodayTasksPage: React.FC<TodayTasksPageProps> = ({
       {/* ===================================================================== */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 rounded-2xl p-4 sm:p-5 shadow-2xs">
         <div>
-          <div className="flex items-center gap-2 mb-1">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-emerald-100/70 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border border-emerald-300/60 dark:border-emerald-850">
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              Today's Focused Execution
+          <div className="flex items-center gap-2 text-xs font-medium text-stone-500 dark:text-stone-400 mb-1 flex-wrap">
+            <span className="inline-flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400 font-semibold">
+              <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Today&apos;s Focused Execution</span>
             </span>
             {streakStatus?.currentStreak ? (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
-                <Flame className="w-3 h-3 text-orange-500 fill-orange-500" />
-                {streakStatus.currentStreak}d Streak
-              </span>
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-400 font-semibold tabular-nums">
+                  <Flame className="w-3.5 h-3.5 text-orange-500 fill-orange-500" aria-hidden="true" />
+                  <span>{streakStatus.currentStreak}d Streak</span>
+                </span>
+              </>
             ) : null}
           </div>
 
-          <h1 className="text-xl sm:text-2xl font-black tracking-tight text-stone-900 dark:text-stone-100">
-            Today's Tasks
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-stone-900 dark:text-stone-100">
+            Today&apos;s Tasks
           </h1>
-          <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
-            {formattedDate} • {totalItems} total {totalItems === 1 ? 'item' : 'items'} scheduled
+          <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5 tabular-nums">
+            {formattedDate} · {totalItems} total {totalItems === 1 ? 'item' : 'items'} scheduled
           </p>
         </div>
 
@@ -170,9 +214,9 @@ export const TodayTasksPage: React.FC<TodayTasksPageProps> = ({
             className="w-full sm:w-auto min-h-[40px] inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold text-stone-700 dark:text-stone-300 bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-750 border border-stone-200 dark:border-stone-700 transition-colors cursor-pointer shadow-2xs whitespace-nowrap"
             title="Open Full Calendar Schedule"
           >
-            <Calendar className="w-3.5 h-3.5 text-stone-500" />
+            <Calendar className="w-3.5 h-3.5 text-stone-500" aria-hidden="true" />
             <span>Full Calendar</span>
-            <ArrowRight className="w-3.5 h-3.5" />
+            <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -197,22 +241,22 @@ export const TodayTasksPage: React.FC<TodayTasksPageProps> = ({
       <div className="bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 rounded-2xl p-4 sm:p-5 shadow-2xs">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-600 dark:text-emerald-400 font-black text-sm flex items-center justify-center shrink-0">
+            <div className="w-11 h-11 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-400 font-bold font-mono text-sm flex items-center justify-center shrink-0 tabular-nums">
               {completionPercent}%
             </div>
             <div>
-              <div className="text-sm font-bold text-stone-900 dark:text-stone-100 flex items-center gap-2">
-                <span>{completedItems.length} of {totalItems} Completed</span>
-                {totalItems > 0 && completedItems.length === totalItems && (
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500 text-white">
-                    All Done! 🎉
+              <div className="text-sm font-bold text-stone-900 dark:text-stone-100 flex items-center gap-2 tabular-nums">
+                <span>{completedCount} of {totalItems} Completed</span>
+                {totalItems > 0 && completedCount === totalItems && (
+                  <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                    · All Done
                   </span>
                 )}
               </div>
-              <p className="text-xs text-stone-500 dark:text-stone-400">
+              <p className="text-xs text-stone-500 dark:text-stone-400 tabular-nums">
                 {focusMinutesToday > 0
                   ? `${focusMinutesToday} minutes logged in Zen Focus today`
-                  : 'Zero clutter • Laser focus on today’s priorities'}
+                  : 'Zero clutter · Laser focus on today’s priorities'}
               </p>
             </div>
           </div>
@@ -348,74 +392,123 @@ export const TodayTasksPage: React.FC<TodayTasksPageProps> = ({
       )}
 
       {/* ===================================================================== */}
-      {/* 4. Filter Strip (horizontally scrollable on narrow mobile screens)    */}
+      {/* 4. Filter, Search & Sort Toolbar                                      */}
       {/* ===================================================================== */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-1">
-        <div className="flex items-center gap-1 p-1 bg-stone-100 dark:bg-stone-800/80 rounded-xl text-xs font-semibold overflow-x-auto scrollbar-none whitespace-nowrap w-full sm:w-auto">
-          <button
-            type="button"
-            onClick={() => setStatusFilter('all')}
-            className={`min-h-[36px] sm:min-h-0 px-3 py-1.5 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-              statusFilter === 'all'
-                ? 'bg-white dark:bg-stone-900 text-stone-900 dark:text-white shadow-xs font-bold'
-                : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-white'
-            }`}
-          >
-            All ({totalItems})
-          </button>
-          <button
-            type="button"
-            onClick={() => setStatusFilter('pending')}
-            className={`min-h-[36px] sm:min-h-0 px-3 py-1.5 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-              statusFilter === 'pending'
-                ? 'bg-white dark:bg-stone-900 text-stone-900 dark:text-white shadow-xs font-bold'
-                : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-white'
-            }`}
-          >
-            Pending ({pendingItems.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setStatusFilter('completed')}
-            className={`min-h-[36px] sm:min-h-0 px-3 py-1.5 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-              statusFilter === 'completed'
-                ? 'bg-white dark:bg-stone-900 text-stone-900 dark:text-white shadow-xs font-bold'
-                : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-white'
-            }`}
-          >
-            Done ({completedItems.length})
-          </button>
-          {priorityItems.length > 0 && (
+      <div className="space-y-2.5 pt-1">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="flex items-center gap-1 p-1 bg-stone-100 dark:bg-stone-800/80 rounded-xl text-xs font-semibold overflow-x-auto scrollbar-none whitespace-nowrap w-full sm:w-auto tabular-nums">
             <button
               type="button"
-              onClick={() => setStatusFilter('top3')}
+              onClick={() => setStatusFilter('all')}
               className={`min-h-[36px] sm:min-h-0 px-3 py-1.5 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                statusFilter === 'top3'
-                  ? 'bg-white dark:bg-stone-900 text-amber-600 dark:text-amber-400 shadow-xs font-bold'
+                statusFilter === 'all'
+                  ? 'bg-white dark:bg-stone-900 text-stone-900 dark:text-white shadow-xs font-bold'
                   : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-white'
               }`}
             >
-              Top 3 ({priorityItems.length})
+              All ({totalItems})
             </button>
-          )}
+            <button
+              type="button"
+              onClick={() => setStatusFilter('pending')}
+              className={`min-h-[36px] sm:min-h-0 px-3 py-1.5 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                statusFilter === 'pending'
+                  ? 'bg-white dark:bg-stone-900 text-stone-900 dark:text-white shadow-xs font-bold'
+                  : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-white'
+              }`}
+            >
+              Pending ({pendingCount})
+            </button>
+            <button
+              type="button"
+              onClick={() => setStatusFilter('completed')}
+              className={`min-h-[36px] sm:min-h-0 px-3 py-1.5 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                statusFilter === 'completed'
+                  ? 'bg-white dark:bg-stone-900 text-stone-900 dark:text-white shadow-xs font-bold'
+                  : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-white'
+              }`}
+            >
+              Done ({completedCount})
+            </button>
+            {priorityItems.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setStatusFilter('top3')}
+                className={`min-h-[36px] sm:min-h-0 px-3 py-1.5 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  statusFilter === 'top3'
+                    ? 'bg-white dark:bg-stone-900 text-amber-600 dark:text-amber-400 shadow-xs font-bold'
+                    : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-white'
+                }`}
+              >
+                Top 3 ({priorityItems.length})
+              </button>
+            )}
+          </div>
+
+          {/* Category & Sort Controls */}
+          <div className="flex items-center gap-2 w-full sm:w-auto">
+            <div className="flex items-center gap-1.5 flex-1 sm:flex-none">
+              <Filter className="w-3.5 h-3.5 text-stone-400 shrink-0" aria-hidden="true" />
+              <select
+                aria-label="Filter by category"
+                value={categoryFilter}
+                onChange={(e) => setCategoryFilter(e.target.value as any)}
+                className="w-full sm:w-auto min-h-[38px] sm:min-h-0 text-xs bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-xl px-3 py-1.5 text-stone-700 dark:text-stone-300 focus:outline-none focus:ring-1 focus:ring-emerald-500 cursor-pointer shadow-2xs"
+              >
+                <option value="all">All Categories</option>
+                {userCategories.map((c) => (
+                  <option key={c.id} value={c.name}>
+                    {c.icon} {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="flex items-center gap-1.5 flex-1 sm:flex-none">
+              <ArrowUpDown className="w-3.5 h-3.5 text-stone-400 shrink-0" aria-hidden="true" />
+              <select
+                aria-label="Sort tasks"
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as any)}
+                className="w-full sm:w-auto min-h-[38px] sm:min-h-0 text-xs bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-xl px-3 py-1.5 text-stone-700 dark:text-stone-300 focus:outline-none focus:ring-1 focus:ring-emerald-500 cursor-pointer shadow-2xs"
+              >
+                <option value="default">Sort: Default</option>
+                <option value="priority">Priority First</option>
+                <option value="dueTime">Due Time</option>
+                <option value="pendingFirst">Pending First</option>
+              </select>
+            </div>
+          </div>
         </div>
 
-        {/* Category Filter Select */}
-        <div className="flex items-center gap-1.5 w-full sm:w-auto">
-          <Filter className="w-3.5 h-3.5 text-stone-400 shrink-0" />
-          <select
-            value={categoryFilter}
-            onChange={(e) => setCategoryFilter(e.target.value as any)}
-            className="w-full sm:w-auto min-h-[40px] sm:min-h-0 text-xs bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-xl px-3 py-2 sm:py-1.5 text-stone-700 dark:text-stone-300 focus:outline-none focus:ring-1 focus:ring-emerald-500 cursor-pointer shadow-2xs"
-          >
-            <option value="all">All Categories</option>
-            {userCategories.map((c) => (
-              <option key={c.id} value={c.name}>
-                {c.icon} {c.name}
-              </option>
-            ))}
-          </select>
-        </div>
+        {/* Live Search Input */}
+        {totalItems > 0 && (
+          <div className="relative">
+            <Search
+              className="w-3.5 h-3.5 text-stone-400 dark:text-stone-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+              aria-hidden="true"
+            />
+            <input
+              id="today-tasks-search-input"
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search today's tasks, habits, or study topics..."
+              aria-label="Search today's tasks"
+              className="w-full pl-9 pr-9 py-2 text-xs bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-xl text-stone-800 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500 transition-colors shadow-2xs"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="Clear search"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 rounded-md cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* ===================================================================== */}
@@ -425,28 +518,47 @@ export const TodayTasksPage: React.FC<TodayTasksPageProps> = ({
         {filteredItems.length === 0 ? (
           <div className="bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 rounded-2xl p-8 text-center shadow-2xs">
             <div className="w-12 h-12 rounded-2xl bg-stone-100 dark:bg-stone-800 text-stone-400 flex items-center justify-center mx-auto mb-3">
-              <CheckCircle2 className="w-6 h-6" />
+              <CheckCircle2 className="w-6 h-6" aria-hidden="true" />
             </div>
             <h3 className="text-sm font-bold text-stone-900 dark:text-stone-100">
-              {statusFilter === 'completed'
+              {searchQuery.trim()
+                ? `No tasks matching "${searchQuery.trim()}"`
+                : statusFilter === 'completed'
                 ? 'No completed tasks yet for today.'
                 : statusFilter === 'pending'
-                ? 'No pending tasks left for today! 🎉'
+                ? 'No pending tasks left for today.'
                 : 'No tasks scheduled for today.'}
             </h3>
             <p className="text-xs text-stone-500 dark:text-stone-400 mt-1 max-w-sm mx-auto">
-              {statusFilter === 'completed'
+              {searchQuery.trim() || categoryFilter !== 'all'
+                ? 'Try clearing your search or switching back to All Categories.'
+                : statusFilter === 'completed'
                 ? 'Check off tasks above to record completions and preserve your streak.'
                 : 'Plan your day by adding a new focused task or review habits.'}
             </p>
-            <button
-              type="button"
-              onClick={onAddTask}
-              className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs cursor-pointer transition-colors"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Add a Task for Today</span>
-            </button>
+            <div className="mt-4 flex items-center justify-center gap-2 flex-wrap">
+              {hasActiveSearchOrFilter && totalItems > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setCategoryFilter('all');
+                    setStatusFilter('all');
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 cursor-pointer transition-colors"
+                >
+                  <span>Clear Filters</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onAddTask}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs cursor-pointer transition-colors"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add a Task for Today</span>
+              </button>
+            </div>
           </div>
         ) : (
           filteredItems.map((item) => {
@@ -599,17 +711,19 @@ export const TodayTasksPage: React.FC<TodayTasksPageProps> = ({
       </div>
 
       {/* Clean Celebration Card when all tasks are complete */}
-      {totalItems > 0 && completedItems.length === totalItems && (
-        <div className="bg-gradient-to-r from-emerald-500/10 via-teal-500/10 to-emerald-500/10 border border-emerald-500/30 rounded-2xl p-5 text-center">
-          <Award className="w-8 h-8 text-emerald-600 dark:text-emerald-400 mx-auto mb-2" />
+      {totalItems > 0 && completedCount === totalItems && (
+        <div className="bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/70 rounded-2xl p-5 text-center">
+          <Award className="w-8 h-8 text-emerald-600 dark:text-emerald-400 mx-auto mb-2" aria-hidden="true" />
           <h4 className="text-sm font-bold text-stone-900 dark:text-stone-100">
-            All Tasks Complete for Today!
+            All Tasks Complete for Today
           </h4>
           <p className="text-xs text-stone-600 dark:text-stone-400 mt-1 max-w-md mx-auto">
-            You've completed every task and habit on your schedule today. Your streak is protected and your productivity score is maximized.
+            You&apos;ve completed every task and habit on your schedule today. Your streak is protected and your productivity score is maximized.
           </p>
         </div>
       )}
     </div>
   );
-};
+});
+
+TodayTasksPage.displayName = 'TodayTasksPage';

@@ -2,7 +2,12 @@ import express, { type Request, type Response } from 'express';
 import { requireAuth } from '../middleware/authMiddleware.ts';
 import { FocusSessionModel } from '../models/HabitData.ts';
 import { dbService } from '../services/dbService.ts';
-import { isMongoConnected } from '../services/mongoService.ts';
+import {
+  DatabasePersistenceError,
+  classifyMongoPersistenceError,
+  ensureAuthoritativeMongoReady,
+  sendMongoPersistenceError,
+} from '../utils/mongoPersistence.ts';
 import type { FocusSession } from '../../src/types.ts';
 
 export const focusRouter = express.Router();
@@ -14,8 +19,9 @@ focusRouter.get('/', requireAuth, async (req: Request, res: Response) => {
     const { date } = req.query;
 
     let focusSessions: FocusSession[] = [];
+    const useMongo = await ensureAuthoritativeMongoReady('GET /api/focus');
 
-    if (isMongoConnected()) {
+    if (useMongo) {
       try {
         const filter: any = { userId };
         if (date && typeof date === 'string') {
@@ -24,11 +30,7 @@ focusRouter.get('/', requireAuth, async (req: Request, res: Response) => {
         const docs = await FocusSessionModel.find(filter).sort({ startedAt: -1 }).lean();
         focusSessions = docs as any[];
       } catch (err: any) {
-        console.warn('[FocusRoutes] Mongo read fallback:', err?.message);
-        focusSessions = dbService.getFocusSessions(userId);
-        if (date && typeof date === 'string') {
-          focusSessions = focusSessions.filter((s) => s.date === date);
-        }
+        throw classifyMongoPersistenceError(err, 'GET /api/focus');
       }
     } else {
       focusSessions = dbService.getFocusSessions(userId);
@@ -40,9 +42,12 @@ focusRouter.get('/', requireAuth, async (req: Request, res: Response) => {
     return res.json({
       success: true,
       focusSessions,
-      source: isMongoConnected() ? 'mongodb' : 'local_fallback',
+      source: useMongo ? 'mongodb' : 'local_fallback',
     });
   } catch (err: any) {
+    if (err instanceof DatabasePersistenceError) {
+      return sendMongoPersistenceError(res, err);
+    }
     return res.status(500).json({
       success: false,
       error: err?.message || 'Failed to fetch focus sessions',
@@ -56,7 +61,15 @@ focusRouter.post('/', requireAuth, async (req: Request, res: Response) => {
     const userId = (req as any).user.userId;
     const sessionData = req.body;
 
-    if (!sessionData || !sessionData.id || !sessionData.date || typeof sessionData.actualSecondsSpent !== 'number') {
+    if (
+      !sessionData ||
+      typeof sessionData.id !== 'string' ||
+      !sessionData.id.trim() ||
+      typeof sessionData.date !== 'string' ||
+      !sessionData.date.trim() ||
+      typeof sessionData.actualSecondsSpent !== 'number' ||
+      !Number.isFinite(sessionData.actualSecondsSpent)
+    ) {
       return res.status(400).json({
         success: false,
         error: 'Invalid focus session payload. Required: id, date, actualSecondsSpent',
@@ -64,7 +77,7 @@ focusRouter.post('/', requireAuth, async (req: Request, res: Response) => {
     }
 
     const session: FocusSession = {
-      id: sessionData.id,
+      id: sessionData.id.trim(),
       userId,
       taskId: sessionData.taskId,
       taskTitle: sessionData.taskTitle || 'Focus Session',
@@ -80,31 +93,39 @@ focusRouter.post('/', requireAuth, async (req: Request, res: Response) => {
       notes: sessionData.notes,
     };
 
-    if (isMongoConnected()) {
+    const useMongo = await ensureAuthoritativeMongoReady('POST /api/focus');
+    if (useMongo) {
       try {
         await FocusSessionModel.findOneAndUpdate(
           { id: session.id, userId },
           { $set: { ...session, userId } },
-          { upsert: true, new: true }
+          { upsert: true, returnDocument: 'after' }
         );
       } catch (err: any) {
-        console.warn('[FocusRoutes] Mongo save fallback:', err?.message);
-        dbService.saveFocusSession(session, userId);
+        throw classifyMongoPersistenceError(err, 'POST /api/focus');
       }
-    } else {
-      dbService.saveFocusSession(session, userId);
     }
+
+    dbService.saveFocusSession(session, userId);
 
     return res.json({
       success: true,
       focusSession: session,
     });
   } catch (err: any) {
+    if (err instanceof DatabasePersistenceError) {
+      return sendMongoPersistenceError(res, err);
+    }
     return res.status(500).json({
       success: false,
       error: err?.message || 'Failed to save focus session',
     });
   }
+});
+
+// DELETE /api/focus (missing ID) -> 400
+focusRouter.delete('/', requireAuth, (_req: Request, res: Response) => {
+  return res.status(400).json({ success: false, error: 'Session ID required' });
 });
 
 // DELETE /api/focus/:id - Delete a focus session
@@ -117,19 +138,22 @@ focusRouter.delete('/:id', requireAuth, async (req: Request, res: Response) => {
       return res.status(400).json({ success: false, error: 'Session ID required' });
     }
 
-    if (isMongoConnected()) {
+    const useMongo = await ensureAuthoritativeMongoReady('DELETE /api/focus/:id');
+    if (useMongo) {
       try {
         await FocusSessionModel.deleteOne({ id, userId });
       } catch (err: any) {
-        console.warn('[FocusRoutes] Mongo delete fallback:', err?.message);
-        dbService.deleteFocusSession(id, userId);
+        throw classifyMongoPersistenceError(err, 'DELETE /api/focus/:id');
       }
-    } else {
-      dbService.deleteFocusSession(id, userId);
     }
+
+    dbService.deleteFocusSession(id, userId);
 
     return res.json({ success: true });
   } catch (err: any) {
+    if (err instanceof DatabasePersistenceError) {
+      return sendMongoPersistenceError(res, err);
+    }
     return res.status(500).json({
       success: false,
       error: err?.message || 'Failed to delete focus session',

@@ -8,7 +8,7 @@ import { Header } from '../src/components/Header';
 import { authService } from '../server/services/authService';
 import { dbService } from '../server/services/dbService';
 
-describe('Forgot Password, Login Brand Logo & Removal of Reset Demo Data', () => {
+describe('Login Brand Logo, Removal of Forgot Password & Update Password Flow', () => {
   it('Header does not render any "Reset Demo Data" option or button', () => {
     const dummyUser = {
       id: 'usr_test',
@@ -53,7 +53,7 @@ describe('Forgot Password, Login Brand Logo & Removal of Reset Demo Data', () =>
     );
   });
 
-  it('LoginPage renders the brand logo header and does NOT show the "Forgot password?" option', () => {
+  it('LoginPage renders the brand logo header and does NOT render any Forgot Password link', () => {
     const html = renderToStaticMarkup(
       React.createElement(LoginPage, {
         onLoginSuccess: () => {},
@@ -74,74 +74,62 @@ describe('Forgot Password, Login Brand Logo & Removal of Reset Demo Data', () =>
       'Must display app subtitle'
     );
 
-    // Verify "Forgot password?" option is cleanly removed from the login form
+    // Verify Forgot Password has been completely removed from the LoginPage (Phase 4D)
     assert.strictEqual(
-      html.includes('Forgot password?'),
+      /forgot\s+password/i.test(html),
       false,
-      'Must NOT render "Forgot password?" link on the login form'
+      'Must NOT render "Forgot Password?" anywhere on the login form'
     );
     assert.strictEqual(
       html.includes('id="forgot-password-link"'),
       false,
       'Must NOT render id="forgot-password-link" on the login form'
     );
+    assert.ok(html.includes('Remember this session'), 'Must preserve Remember Me checkbox');
+    assert.ok(html.includes('Create Account'), 'Must preserve Create Account tab');
+    assert.ok(html.includes('Login'), 'Must preserve Login button');
   });
 
-  it('authService: full end-to-end forgot password code generation and password reset', async () => {
-    // 1. Register a test user
-    const testEmail = `reset_test_${Date.now()}@example.com`;
+  it('authService: Account & Security Update Password (changePassword) works end-to-end and invalidates old sessions', async () => {
+    const testEmail = `change_pw_test_${Date.now()}@example.com`;
     const initialPassword = 'InitialSecretPass123!';
-    const regResult = await authService.register(testEmail, initialPassword, 'Reset Tester', '127.0.0.1');
-    assert.ok(regResult.success, 'Registration should succeed');
-
-    // 2. Request password reset
-    const requestResult = await authService.requestPasswordReset(testEmail);
-    assert.ok(requestResult.success, 'Password reset request should succeed');
-    assert.ok(requestResult.resetCodePreview, 'Should return reset code preview for client');
-    assert.match(requestResult.resetCodePreview!, /^\d{6}$/, 'Reset code should be 6 digits');
-
-    const validCode = requestResult.resetCodePreview!;
-
-    // 3. Reject reset with invalid code
-    const wrongCodeResult = await authService.resetPasswordWithCode(
-      testEmail,
-      '999999',
-      'BrandNewPassword2026!'
-    );
-    assert.strictEqual(wrongCodeResult.success, false, 'Should fail with incorrect verification code');
-
-    // 4. Reject reset with too short password
-    const shortPassResult = await authService.resetPasswordWithCode(
-      testEmail,
-      validCode,
-      '123'
-    );
-    assert.strictEqual(shortPassResult.success, false, 'Should reject password under 6 chars');
-
-    // 5. Successful reset with valid code and valid new password
     const newPassword = 'BrandNewPassword2026!';
-    const successResetResult = await authService.resetPasswordWithCode(
-      testEmail,
-      validCode,
-      newPassword
-    );
-    assert.ok(successResetResult.success, 'Reset password should succeed with valid code and password');
+    let userId = '';
 
-    // 6. Verify that old password no longer works
-    const oldLoginResult = await authService.login(testEmail, initialPassword, '127.0.0.1');
-    assert.strictEqual(oldLoginResult.success, false, 'Old password should no longer authenticate');
+    try {
+      // 1. Register a test user
+      const regResult = await authService.register(testEmail, initialPassword, 'Password Updater', '127.0.0.1');
+      assert.ok(regResult.success, 'Registration should succeed');
+      userId = regResult.user!.userId;
+      const oldToken = regResult.token!;
 
-    // 7. Verify that new password authenticates successfully
-    const newLoginResult = await authService.login(testEmail, newPassword, '127.0.0.1');
-    assert.ok(newLoginResult.success, 'New password should authenticate successfully');
-    assert.strictEqual(newLoginResult.user?.email, testEmail.toLowerCase());
-  });
+      // 2. Reject change with wrong current password
+      const wrongCurrent = await authService.changePassword(userId, 'WrongCurrent123!', newPassword, testEmail, newPassword);
+      assert.strictEqual(wrongCurrent.success, false, 'Should reject incorrect current password');
 
-  it('authService: requestPasswordReset gracefully rejects non-existent email', async () => {
-    const nonExistentEmail = `ghost_user_${Date.now()}@nonexistent.domain`;
-    const result = await authService.requestPasswordReset(nonExistentEmail);
-    assert.strictEqual(result.success, false, 'Should reject unknown emails');
-    assert.ok(result.error?.includes('No account was found'), 'Should provide helpful error message');
+      // 3. Reject change with too short password
+      const shortPass = await authService.changePassword(userId, initialPassword, '123', testEmail, '123');
+      assert.strictEqual(shortPass.success, false, 'Should reject password under 6 chars');
+
+      // 4. Successful password update
+      const updated = await authService.changePassword(userId, initialPassword, newPassword, testEmail, newPassword);
+      assert.ok(updated.success, 'Update Password should succeed with valid current and new password');
+      assert.ok(updated.token, 'Should issue a fresh session token');
+
+      // 5. Previous JWT must be invalidated by tokenVersion increment
+      assert.strictEqual(authService.verifyToken(oldToken), null, 'Old JWT must be invalidated after password update');
+
+      // 6. Verify old password no longer authenticates
+      const oldLoginResult = await authService.login(testEmail, initialPassword, '127.0.0.1');
+      assert.strictEqual(oldLoginResult.success, false, 'Old password should no longer authenticate');
+
+      // 7. Verify new password authenticates successfully
+      const newLoginResult = await authService.login(testEmail, newPassword, '127.0.0.1');
+      assert.ok(newLoginResult.success, 'New password should authenticate successfully');
+      assert.strictEqual(newLoginResult.user?.email, testEmail.toLowerCase());
+    } finally {
+      if (userId) dbService.cascadePruneUserData([userId, testEmail]);
+    }
   });
 
   after(async () => {

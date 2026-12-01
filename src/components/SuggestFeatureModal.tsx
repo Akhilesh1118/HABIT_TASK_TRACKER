@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Lightbulb, Send, X, CheckCircle2 } from 'lucide-react';
 import { PlatformSuggestionItem } from '../types';
+import { authenticatedFetch } from '../utils/authClient';
 
 interface SuggestFeatureModalProps {
   isOpen: boolean;
@@ -11,7 +12,6 @@ interface SuggestFeatureModalProps {
 export const SuggestFeatureModal: React.FC<SuggestFeatureModalProps> = ({
   isOpen,
   onClose,
-  currentUser,
 }) => {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -29,18 +29,19 @@ export const SuggestFeatureModal: React.FC<SuggestFeatureModalProps> = ({
     setIsSubmitting(true);
     setError(null);
     try {
-      const res = await fetch('/api/suggestions', {
+      const res = await authenticatedFetch('/api/suggestions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           title: title.trim(),
           description: description.trim(),
           category,
-          userName: currentUser?.name || 'Student',
-          userEmail: currentUser?.email,
         }),
       });
-      if (!res.ok) throw new Error('Failed to submit suggestion');
+      const payload = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(payload?.error || 'Failed to submit suggestion');
+      }
       setIsSubmitted(true);
       setTimeout(() => {
         setIsSubmitted(false);

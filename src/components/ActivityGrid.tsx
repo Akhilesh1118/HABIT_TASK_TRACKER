@@ -95,7 +95,7 @@ export const ActivityGridSkeleton: React.FC = () => {
   );
 };
 
-export const ActivityGrid: React.FC<ActivityGridProps> = ({
+export const ActivityGrid: React.FC<ActivityGridProps> = React.memo(({
   monthName,
   year,
   days,
@@ -218,12 +218,17 @@ export const ActivityGrid: React.FC<ActivityGridProps> = ({
               ? `${day.date}: ${day.completedItems}/${day.totalItems} tasks completed (${day.percentage}%)`
               : `${day.date}: No tasks scheduled`;
 
+          const isSel = day.date === selectedDate;
           return (
             <button
               key={day.date}
               id={`cell-${day.date}`}
+              type="button"
               onClick={() => onSelectDate(day.date)}
               title={tooltipText}
+              aria-label={tooltipText}
+              aria-pressed={isSel}
+              aria-current={isTod ? 'date' : undefined}
               className={`${getCellClasses(
                 day
               )} min-h-[46px] sm:h-16 lg:h-18 p-1 min-[380px]:p-1.5 sm:p-2 rounded-lg min-[380px]:rounded-xl`}
@@ -291,4 +296,6 @@ export const ActivityGrid: React.FC<ActivityGridProps> = ({
       </div>
     </div>
   );
-};
+});
+
+ActivityGrid.displayName = 'ActivityGrid';

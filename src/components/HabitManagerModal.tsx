@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { X, Plus, Trash2, Clock, Power } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { X, Plus, Trash2, Clock, Power, Repeat } from 'lucide-react';
 import { Habit, TaskCategory } from '../types';
 import { CATEGORY_DETAILS } from '../utils/calendarUtils';
 import { formatTime12Hour } from '../utils/timeUtils';
@@ -15,15 +15,6 @@ interface HabitManagerModalProps {
   onDeleteHabit: (id: string) => void;
   todayDate: string;
 }
-
-const CATEGORIES: TaskCategory[] = [
-  'SSC CGL',
-  'Technical',
-  'English',
-  'Health/Fitness',
-  'Personal Learning',
-  'Other',
-];
 
 export const HabitManagerModal: React.FC<HabitManagerModalProps> = ({
   isOpen,
@@ -42,8 +33,19 @@ export const HabitManagerModal: React.FC<HabitManagerModalProps> = ({
   );
   const [frequency, setFrequency] = useState<'daily' | 'weekly'>('daily');
   const [target, setTarget] = useState('');
-  const [startDate, setStartDate] = useState(todayDate);
+  const [startDate] = useState(todayDate);
   const [dueTime, setDueTime] = useState('20:00');
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -51,8 +53,9 @@ export const HabitManagerModal: React.FC<HabitManagerModalProps> = ({
     e.preventDefault();
     if (!name.trim()) return;
 
+    const currentUserId = storageService.getUser().id;
     onSaveHabit({
-      userId: 'usr_1',
+      userId: currentUserId,
       name: name.trim(),
       description: description.trim() || undefined,
       category,
@@ -71,15 +74,26 @@ export const HabitManagerModal: React.FC<HabitManagerModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-stone-950/75 backdrop-blur-xs">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-stone-950/75 backdrop-blur-xs"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
       <div
         id="habits-manager-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="habits-manager-modal-title"
         className="bg-white dark:bg-stone-900 rounded-2xl max-w-2xl w-full p-4 sm:p-6 shadow-2xl border border-stone-200 dark:border-stone-800 animate-in fade-in zoom-in-95 duration-150 flex flex-col max-h-[88vh]"
       >
         {/* Header */}
         <div className="flex items-center justify-between pb-3 sm:pb-4 border-b border-stone-100 dark:border-stone-800">
           <div>
-            <h3 className="text-lg sm:text-xl font-bold text-stone-900 dark:text-stone-100 tracking-tight">
+            <h3
+              id="habits-manager-modal-title"
+              className="text-lg sm:text-xl font-bold text-stone-900 dark:text-stone-100 tracking-tight"
+            >
               Habit System
             </h3>
             <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
@@ -87,8 +101,10 @@ export const HabitManagerModal: React.FC<HabitManagerModalProps> = ({
             </p>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="p-1.5 text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 rounded-lg transition-colors cursor-pointer"
+            aria-label="Close Habit System modal"
+            className="p-2 text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 rounded-lg transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -233,104 +249,121 @@ export const HabitManagerModal: React.FC<HabitManagerModalProps> = ({
 
           {/* List of Habits */}
           <div className="space-y-2.5">
-            <span className="text-xs font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400 block">
+            <span className="text-xs font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400 block tabular-nums">
               Configured Habits ({habits.length})
             </span>
 
-            {habits.map((habit) => {
-              const catMeta = CATEGORY_DETAILS[habit.category] || CATEGORY_DETAILS.Other;
+            {habits.length === 0 ? (
+              <div className="text-center py-8 px-4 rounded-xl border border-dashed border-stone-200 dark:border-stone-800 bg-stone-50/50 dark:bg-stone-850/40">
+                <div className="w-10 h-10 rounded-xl bg-stone-100 dark:bg-stone-800 text-stone-400 flex items-center justify-center mx-auto mb-2.5">
+                  <Repeat className="w-5 h-5" aria-hidden="true" />
+                </div>
+                <p className="text-sm font-semibold text-stone-800 dark:text-stone-200">
+                  No recurring habits yet
+                </p>
+                <p className="text-xs text-stone-500 dark:text-stone-400 mt-1 max-w-xs mx-auto">
+                  Create your first daily or weekly habit above to automatically populate your schedule and track consistency.
+                </p>
+              </div>
+            ) : (
+              habits.map((habit) => {
+                const catMeta = CATEGORY_DETAILS[habit.category] || CATEGORY_DETAILS.Other;
 
-              return (
-                <div
-                  key={habit.id}
-                  id={`habit-card-${habit.id}`}
-                  className={`p-3 sm:p-3.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 transition-all ${
-                    habit.active
-                      ? 'bg-white dark:bg-stone-850 border-stone-200 dark:border-stone-800 shadow-xs'
-                      : 'bg-stone-50 dark:bg-stone-900 border-stone-200/60 dark:border-stone-800/60 opacity-60'
-                  }`}
-                >
-                  <div className="flex items-start space-x-3 flex-1 min-w-0">
-                    <div className="pt-0.5">
-                      <span className="text-xl leading-none">{catMeta.icon}</span>
-                    </div>
-
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center space-x-2 flex-wrap gap-y-1">
-                        <h4 className="text-sm font-bold text-stone-900 dark:text-stone-100 tracking-tight">
-                          {habit.name}
-                        </h4>
-                        <span className="px-2 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wider bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 border border-stone-200 dark:border-stone-700">
-                          {habit.frequency}
-                        </span>
-                        <span
-                          className={`px-2 py-0.5 rounded text-[10px] font-semibold border ${catMeta.bg} ${catMeta.text} ${catMeta.border}`}
-                        >
-                          {habit.category}
-                        </span>
-
-                        {/* Due Time Badge */}
-                        {habit.dueTime && (
-                          <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300 border border-stone-200 dark:border-stone-700">
-                            <Clock className="w-2.5 h-2.5 text-stone-500" />
-                            <span>{formatTime12Hour(habit.dueTime)}</span>
-                          </span>
-                        )}
-                        {/* Stopped Status Badge */}
-                        {!habit.active && (
-                          <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
-                            Stopped{habit.endDate ? ` (${habit.endDate})` : ''} • History intact
-                          </span>
-                        )}
+                return (
+                  <div
+                    key={habit.id}
+                    id={`habit-card-${habit.id}`}
+                    className={`p-3.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 transition-colors ${
+                      habit.active
+                        ? 'bg-white dark:bg-stone-850 border-stone-200 dark:border-stone-800 shadow-2xs'
+                        : 'bg-stone-50 dark:bg-stone-900 border-stone-200/60 dark:border-stone-800/60 opacity-65'
+                    }`}
+                  >
+                    <div className="flex items-start space-x-3 flex-1 min-w-0">
+                      <div className="pt-0.5 shrink-0">
+                        <span className="text-xl leading-none">{catMeta.icon}</span>
                       </div>
 
-                      {habit.description && (
-                        <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5 truncate">
-                          {habit.description}
-                        </p>
-                      )}
+                      <div className="flex-1 min-w-0">
+                        <h4 className="text-sm font-semibold text-stone-900 dark:text-stone-100 tracking-tight truncate">
+                          {habit.name}
+                        </h4>
 
-                      {habit.target && (
-                        <div className="flex items-center space-x-1 text-xs text-stone-400 mt-1">
-                          <Clock className="w-3 h-3 text-stone-400" />
-                          <span>Target: {habit.target}</span>
+                        <div className="flex items-center flex-wrap gap-x-1.5 gap-y-0.5 text-[11px] text-stone-500 dark:text-stone-400 mt-0.5">
+                          <span className="capitalize font-medium text-stone-700 dark:text-stone-300">
+                            {habit.frequency}
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span>{habit.category}</span>
+                          {habit.dueTime && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="inline-flex items-center gap-1 tabular-nums">
+                                <Clock className="w-3 h-3 text-stone-400" aria-hidden="true" />
+                                {formatTime12Hour(habit.dueTime)}
+                              </span>
+                            </>
+                          )}
+                          {habit.target && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span>Target: {habit.target}</span>
+                            </>
+                          )}
+                          {!habit.active && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="text-amber-700 dark:text-amber-400 font-medium">
+                                Stopped{habit.endDate ? ` (${habit.endDate})` : ''} · History intact
+                              </span>
+                            </>
+                          )}
                         </div>
-                      )}
+
+                        {habit.description && (
+                          <p className="text-xs text-stone-500 dark:text-stone-400 mt-1 truncate">
+                            {habit.description}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Actions */}
+                    <div className="flex items-center justify-between sm:justify-end space-x-2 w-full sm:w-auto pt-2 border-t border-stone-100 dark:border-stone-800 sm:pt-0 sm:border-0 shrink-0">
+                      <button
+                        type="button"
+                        id={`toggle-habit-active-${habit.id}`}
+                        onClick={() => onToggleActive(habit.id)}
+                        className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition-colors cursor-pointer ${
+                          habit.active
+                            ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/60'
+                            : 'bg-stone-200 dark:bg-stone-800 text-stone-700 dark:text-stone-300 hover:bg-stone-300 dark:hover:bg-stone-700'
+                        }`}
+                        title={
+                          habit.active
+                            ? 'Stop habit: keeps past history and done tasks intact, stops future tasks'
+                            : 'Resume habit: activates habit for today and future days'
+                        }
+                      >
+                        <Power className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>{habit.active ? 'Active' : 'Stopped'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        id={`delete-habit-${habit.id}`}
+                        onClick={() => onDeleteHabit(habit.id)}
+                        aria-label={`Delete habit ${habit.name}`}
+                        className="p-2 text-stone-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-lg transition-colors cursor-pointer"
+                        title="Delete habit"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
                     </div>
                   </div>
-
-                  {/* Actions */}
-                  <div className="flex items-center justify-between sm:justify-end space-x-2 w-full sm:w-auto pt-2 border-t border-stone-100 dark:border-stone-800 sm:pt-0 sm:border-0 shrink-0">
-                    <button
-                      id={`toggle-habit-active-${habit.id}`}
-                      onClick={() => onToggleActive(habit.id)}
-                      className={`p-1.5 sm:p-2 rounded-lg text-xs font-semibold flex items-center space-x-1 transition-colors cursor-pointer ${
-                        habit.active
-                          ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/60'
-                          : 'bg-stone-200 dark:bg-stone-800 text-stone-700 dark:text-stone-300 hover:bg-stone-300 dark:hover:bg-stone-700'
-                      }`}
-                      title={
-                        habit.active
-                          ? 'Stop habit: keeps past history and done tasks intact, stops future tasks'
-                          : 'Resume habit: activates habit for today and future days'
-                      }
-                    >
-                      <Power className="w-3.5 h-3.5" />
-                      <span>{habit.active ? 'Active' : 'Stopped'}</span>
-                    </button>
-
-                    <button
-                      id={`delete-habit-${habit.id}`}
-                      onClick={() => onDeleteHabit(habit.id)}
-                      className="p-1.5 sm:p-2 text-stone-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-lg transition-colors cursor-pointer"
-                      title="Delete habit"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
+                );
+              })
+            )}
           </div>
         </div>
 

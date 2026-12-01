@@ -1,8 +1,18 @@
 /**
  * Celebration FX Utility: canvas-confetti animation & Web Audio Harmonic Fanfare
- * Powered by lightweight canvas-confetti with graceful fallback.
+ * Dynamically loads canvas-confetti on demand so initial page load stays lean.
  */
-import confetti from 'canvas-confetti';
+type ConfettiFn = (options?: Record<string, any>) => Promise<null> | null;
+let confettiLoaderPromise: Promise<ConfettiFn | null> | null = null;
+
+function loadConfetti(): Promise<ConfettiFn | null> {
+  if (!confettiLoaderPromise) {
+    confettiLoaderPromise = import('canvas-confetti')
+      .then((mod) => (mod?.default || mod) as ConfettiFn)
+      .catch(() => null);
+  }
+  return confettiLoaderPromise;
+}
 
 export const CELEBRATION_COLORS = [
   '#10B981', // Emerald
@@ -22,19 +32,25 @@ export const CELEBRATION_COLORS = [
 export function triggerConfetti(particleCount: number = 140, durationMs: number = 3200): void {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
 
-  try {
-    confetti({
-      particleCount,
-      spread: 75,
-      origin: { y: 0.6 },
-      colors: CELEBRATION_COLORS,
-      disableForReducedMotion: true,
-      ticks: Math.max(200, Math.round(durationMs / 16)),
-    });
-  } catch (err) {
-    console.warn('canvas-confetti failed, falling back:', err);
-    fallbackConfetti(particleCount, durationMs);
-  }
+  void loadConfetti().then((confetti) => {
+    if (!confetti) {
+      fallbackConfetti(particleCount, durationMs);
+      return;
+    }
+    try {
+      confetti({
+        particleCount,
+        spread: 75,
+        origin: { y: 0.6 },
+        colors: CELEBRATION_COLORS,
+        disableForReducedMotion: true,
+        ticks: Math.max(200, Math.round(durationMs / 16)),
+      });
+    } catch (err) {
+      console.warn('canvas-confetti failed, falling back:', err);
+      fallbackConfetti(particleCount, durationMs);
+    }
+  });
 }
 
 /**
@@ -44,59 +60,65 @@ export function triggerConfetti(particleCount: number = 140, durationMs: number 
 export function fireHabitTargetConfetti(targetDays: number): void {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
 
-  try {
-    // 1. Initial Center Burst
-    confetti({
-      particleCount: targetDays >= 30 ? 160 : targetDays >= 15 ? 120 : 90,
-      spread: targetDays >= 30 ? 95 : targetDays >= 15 ? 80 : 65,
-      origin: { y: 0.6 },
-      colors: CELEBRATION_COLORS,
-      disableForReducedMotion: true,
-      ticks: 300,
-    });
-
-    // 2. Multi-stage cannon effect for 15 & 30 days
-    if (targetDays >= 15) {
-      setTimeout(() => {
-        try {
-          confetti({
-            particleCount: 50,
-            angle: 60,
-            spread: 55,
-            origin: { x: 0.05, y: 0.65 },
-            colors: ['#F59E0B', '#FBBF24', '#10B981'],
-            disableForReducedMotion: true,
-          });
-          confetti({
-            particleCount: 50,
-            angle: 120,
-            spread: 55,
-            origin: { x: 0.95, y: 0.65 },
-            colors: ['#6366F1', '#EC4899', '#34D399'],
-            disableForReducedMotion: true,
-          });
-        } catch {}
-      }, 200);
+  void loadConfetti().then((confetti) => {
+    if (!confetti) {
+      fallbackConfetti(100);
+      return;
     }
+    try {
+      // 1. Initial Center Burst
+      confetti({
+        particleCount: targetDays >= 30 ? 160 : targetDays >= 15 ? 120 : 90,
+        spread: targetDays >= 30 ? 95 : targetDays >= 15 ? 80 : 65,
+        origin: { y: 0.6 },
+        colors: CELEBRATION_COLORS,
+        disableForReducedMotion: true,
+        ticks: 300,
+      });
 
-    // 3. Golden stardust finale for 30-day ultimate master habit
-    if (targetDays >= 30) {
-      setTimeout(() => {
-        try {
-          confetti({
-            particleCount: 80,
-            spread: 100,
-            origin: { y: 0.4 },
-            shapes: ['circle', 'square'],
-            colors: ['#FFD700', '#FFA500', '#10B981', '#8B5CF6'],
-            disableForReducedMotion: true,
-          });
-        } catch {}
-      }, 450);
+      // 2. Multi-stage cannon effect for 15 & 30 days
+      if (targetDays >= 15) {
+        setTimeout(() => {
+          try {
+            confetti({
+              particleCount: 50,
+              angle: 60,
+              spread: 55,
+              origin: { x: 0.05, y: 0.65 },
+              colors: ['#F59E0B', '#FBBF24', '#10B981'],
+              disableForReducedMotion: true,
+            });
+            confetti({
+              particleCount: 50,
+              angle: 120,
+              spread: 55,
+              origin: { x: 0.95, y: 0.65 },
+              colors: ['#6366F1', '#EC4899', '#34D399'],
+              disableForReducedMotion: true,
+            });
+          } catch {}
+        }, 200);
+      }
+
+      // 3. Golden stardust finale for 30-day ultimate master habit
+      if (targetDays >= 30) {
+        setTimeout(() => {
+          try {
+            confetti({
+              particleCount: 80,
+              spread: 100,
+              origin: { y: 0.4 },
+              shapes: ['circle', 'square'],
+              colors: ['#FFD700', '#FFA500', '#10B981', '#8B5CF6'],
+              disableForReducedMotion: true,
+            });
+          } catch {}
+        }, 450);
+      }
+    } catch {
+      triggerConfetti(100);
     }
-  } catch {
-    triggerConfetti(100);
-  }
+  });
 }
 
 // Fallback HTML5 canvas implementation if canvas-confetti is unavailable

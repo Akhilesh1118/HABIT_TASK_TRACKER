@@ -54,6 +54,36 @@ class OfflineSyncService {
       }
     });
 
+    // Preserve pending state when a save to /api/sync fails (e.g., MongoDB 503)
+    window.addEventListener('tracker:sync_failed', () => {
+      this.markPendingChanges();
+      this.state = this.isOnline ? 'error' : 'offline';
+      this.notify();
+    });
+
+    // Clear pending state once background retry or direct sync succeeds
+    window.addEventListener('tracker:sync_succeeded', () => {
+      this.clearPendingChanges();
+      this.recordSyncTimestamp();
+      this.state = 'synced';
+      this.notify();
+      if (this.syncTimer) clearTimeout(this.syncTimer);
+      this.syncTimer = setTimeout(() => {
+        if (this.isOnline && this.state === 'synced') {
+          this.state = 'online';
+          this.notify();
+        }
+      }, 3500);
+    });
+
+    // Reset pending state on logout / shared-browser user switch
+    window.addEventListener('habits:user_changed', (event: Event) => {
+      const detail = (event as CustomEvent)?.detail;
+      if (!detail?.userId) {
+        this.clearPendingChanges();
+      }
+    });
+
     // Check if there are un-synced changes from a previous offline session
     if (this.hasPendingChanges() && this.isOnline) {
       setTimeout(() => this.triggerSync(), 1200);
@@ -183,15 +213,29 @@ class OfflineSyncService {
 
     try {
       // Notify Service Worker to flush Workbox background sync queue
-      if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+      if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && navigator.serviceWorker.controller) {
         navigator.serviceWorker.controller.postMessage({ type: 'TRIGGER_OFFLINE_SYNC' });
       }
 
-      // Step 1: Send current local state to server
-      storageService.syncWithServer(true);
+      // Step 1: Push current local state to server and verify durable persistence
+      const pushed = await storageService.flushSyncToServer();
+      if (!pushed) {
+        if (!this.hasPendingChanges()) {
+          this.markPendingChanges();
+        }
+        this.state = this.isOnline ? 'error' : 'offline';
+        this.notify();
+        return false;
+      }
 
-      // Step 2: Fetch fresh data from server
-      await storageService.loadFromServer({ timeoutMs: 15000, force: true });
+      // Step 2: Only pull authoritative data from server after local push succeeded
+      // so unsaved offline edits are never overwritten by stale server state.
+      const loaded = await storageService.loadFromServer({ timeoutMs: 15000, force: true });
+      if (!loaded) {
+        this.state = this.isOnline ? 'error' : 'offline';
+        this.notify();
+        return false;
+      }
 
       this.clearPendingChanges();
       this.recordSyncTimestamp();
@@ -199,9 +243,11 @@ class OfflineSyncService {
       this.notify();
 
       // Dispatch custom window event so UI views refresh smoothly
-      window.dispatchEvent(new CustomEvent('tracker:offline_sync_completed', {
-        detail: { timestamp: new Date().toISOString() }
-      }));
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('tracker:offline_sync_completed', {
+          detail: { timestamp: new Date().toISOString() }
+        }));
+      }
 
       // Revert from "synced" toast to standard "online" status after 3.5s
       if (this.syncTimer) clearTimeout(this.syncTimer);
@@ -215,7 +261,10 @@ class OfflineSyncService {
       return true;
     } catch (err: any) {
       console.warn('[OfflineSync] Sync failed with error:', err?.message || err);
-      this.state = 'error';
+      if (!this.hasPendingChanges()) {
+        this.markPendingChanges();
+      }
+      this.state = this.isOnline ? 'error' : 'offline';
       this.notify();
       return false;
     }

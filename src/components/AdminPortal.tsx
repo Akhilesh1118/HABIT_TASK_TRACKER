@@ -221,15 +221,33 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   const [respondingSugId, setRespondingSugId] = useState<string | null>(null);
   const [responseText, setResponseText] = useState('');
 
-  const showNotification = (text: string, type: 'success' | 'error' | 'info' = 'success') => {
+  const notificationTimerRef = useRef<number | null>(null);
+  const showNotification = useCallback((text: string, type: 'success' | 'error' | 'info' = 'success') => {
     setStatusMessage({ text, type });
-    setTimeout(() => setStatusMessage(null), 5000);
-  };
+    if (notificationTimerRef.current !== null) {
+      window.clearTimeout(notificationTimerRef.current);
+    }
+    notificationTimerRef.current = window.setTimeout(() => {
+      setStatusMessage(null);
+      notificationTimerRef.current = null;
+    }, 5000);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (notificationTimerRef.current !== null) {
+        window.clearTimeout(notificationTimerRef.current);
+      }
+    };
+  }, []);
 
   // Guard to prevent overlapping concurrent telemetry syncs
   const isFetchingRef = useRef(false);
+  const analyticsDaysRef = useRef(analyticsDays);
+  analyticsDaysRef.current = analyticsDays;
+  const hasLoadedInitialRef = useRef(false);
 
-  // Fetch all administrative telemetry & records
+  // Fetch all administrative telemetry & records (manual refresh & initial load)
   const fetchAllData = useCallback(async () => {
     if (isFetchingRef.current) return;
     isFetchingRef.current = true;
@@ -252,7 +270,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         authenticatedFetch('/api/admin/announcements'),
         authenticatedFetch('/api/admin/templates'),
         authenticatedFetch('/api/admin/audit-logs'),
-        authenticatedFetch(`/api/admin/analytics?days=${analyticsDays}`),
+        authenticatedFetch(`/api/admin/analytics?days=${analyticsDaysRef.current}`),
         authenticatedFetch('/api/admin/smart-suggestions'),
         authenticatedFetch('/api/admin/student-suggestions'),
       ]);
@@ -293,17 +311,37 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         const d = await studentSugRes.json();
         if (d.success) setStudentSuggestions(d.suggestions);
       }
+      hasLoadedInitialRef.current = true;
     } catch (err: any) {
       showNotification('Failed to sync administration data: ' + err.message, 'error');
     } finally {
       setIsLoading(false);
       isFetchingRef.current = false;
     }
-  }, [analyticsDays]);
+  }, [showNotification]);
 
   useEffect(() => {
     fetchAllData();
   }, [fetchAllData]);
+
+  // Dedicated lightweight fetch when switching analytics timeframe (1 request instead of 9)
+  useEffect(() => {
+    if (!hasLoadedInitialRef.current) return;
+    let cancelled = false;
+    authenticatedFetch(`/api/admin/analytics?days=${analyticsDays}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((d) => {
+        if (!cancelled && d?.success) {
+          setAnalytics(d.analytics);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) showNotification('Failed to refresh analytics range', 'error');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [analyticsDays, showNotification]);
 
   // Load Individual User Details Modal
   const handleOpenUserDetails = async (user: AdminUserListItem) => {
@@ -327,6 +365,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   // Toggle Feature Switch
   const handleToggleFeature = async (featureKey: keyof SystemFlowSettings['featureToggles']) => {
     if (!flowSettings) return;
+    const previousSettings = flowSettings;
     const currentVal = flowSettings.featureToggles[featureKey];
     const newToggles = {
       ...flowSettings.featureToggles,
@@ -345,11 +384,21 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         body: JSON.stringify({ featureToggles: newToggles }),
       });
       if (!res.ok) throw new Error('Save failed');
+      const data = await res.json().catch(() => null);
+      if (data?.success && data.flowSettings) {
+        setFlowSettings(data.flowSettings);
+      }
       showNotification(`Feature "${String(featureKey)}" is now ${!currentVal ? 'ENABLED' : 'DISABLED'}`);
-      fetchAllData();
+      // Refresh only audit logs so the audit trail stays current without triggering 9 requests
+      authenticatedFetch('/api/admin/audit-logs')
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (d?.success) setAuditLogs(d.auditLogs);
+        })
+        .catch(() => {});
     } catch {
+      setFlowSettings(previousSettings);
       showNotification('Could not update feature toggle', 'error');
-      fetchAllData();
     }
   };
 
@@ -676,8 +725,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                 <h1 className="text-lg md:text-xl font-bold tracking-tight text-stone-900 dark:text-white flex items-center gap-2">
                   Platform Admin Command Center
                 </h1>
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/15 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400 animate-pulse" />
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-500/15 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
                   MASTER CONTROL
                 </span>
               </div>

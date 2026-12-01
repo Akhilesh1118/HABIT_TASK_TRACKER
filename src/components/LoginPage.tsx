@@ -18,10 +18,8 @@ interface LoginPageProps {
   onLoginSuccess: (user: { email: string; userId: string; name?: string; role?: string }) => void;
 }
 
-type AuthMode = 'login' | 'register';
-
 export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
-  const [mode, setMode] = useState<AuthMode>('login');
+  const [mode, setMode] = useState<'login' | 'register'>('login');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -45,7 +43,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
       const response = await fetch('/api/auth/google', {
         method: 'POST',
         credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+        },
         body: JSON.stringify({ credential }),
       });
       const data = await response.json().catch(() => null);
@@ -148,6 +149,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
         credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
         },
         body: JSON.stringify(payload),
       });
@@ -233,49 +235,49 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
         <div className="bg-white dark:bg-stone-900 py-6 sm:py-8 px-4 sm:px-10 shadow-sm border border-stone-200 dark:border-stone-800 rounded-2xl transition-colors">
           {/* Mode Switcher Tabs */}
           <div className="flex items-center p-1 bg-stone-100 dark:bg-stone-800 rounded-xl mb-6">
-            <button
-              type="button"
-              onClick={() => {
-                setMode('login');
-                setErrorMessage(null);
-                setSuccessMessage(null);
-              }}
-              className={`flex-1 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
-                mode === 'login'
-                  ? 'bg-white dark:bg-stone-900 text-stone-900 dark:text-stone-100 shadow-xs'
-                  : 'text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200'
-              }`}
-            >
-              Sign In
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMode('register');
-                setErrorMessage(null);
-                setSuccessMessage(null);
-              }}
-              className={`flex-1 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
-                mode === 'register'
-                  ? 'bg-white dark:bg-stone-900 text-stone-900 dark:text-stone-100 shadow-xs'
-                  : 'text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200'
-              }`}
-            >
-              Create Account
-            </button>
-          </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode('login');
+                    setErrorMessage(null);
+                    setSuccessMessage(null);
+                  }}
+                  className={`flex-1 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
+                    mode === 'login'
+                      ? 'bg-white dark:bg-stone-900 text-stone-900 dark:text-stone-100 shadow-xs'
+                      : 'text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200'
+                  }`}
+                >
+                  Sign In
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode('register');
+                    setErrorMessage(null);
+                    setSuccessMessage(null);
+                  }}
+                  className={`flex-1 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
+                    mode === 'register'
+                      ? 'bg-white dark:bg-stone-900 text-stone-900 dark:text-stone-100 shadow-xs'
+                      : 'text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200'
+                  }`}
+                >
+                  Create Account
+                </button>
+              </div>
 
-          {/* Heading Section */}
-          <div className="text-center mb-6">
-            <h2 className="text-2xl font-bold text-stone-900 dark:text-stone-100">
-              {mode === 'login' ? 'Welcome Back 👋' : 'Get Started 🚀'}
-            </h2>
-            <p className="text-sm text-stone-500 dark:text-stone-400 mt-1">
-              {mode === 'login'
-                ? 'Sign in with your email to access your personal dashboard.'
-                : 'Create your private isolated tracker account.'}
-            </p>
-          </div>
+              {/* Heading Section */}
+              <div className="text-center mb-6">
+                <h2 className="text-2xl font-bold text-stone-900 dark:text-stone-100">
+                  {mode === 'login' ? 'Welcome Back 👋' : 'Get Started 🚀'}
+                </h2>
+                <p className="text-sm text-stone-500 dark:text-stone-400 mt-1">
+                  {mode === 'login'
+                    ? 'Sign in with your email to access your personal dashboard.'
+                    : 'Create your private isolated tracker account.'}
+                </p>
+              </div>
 
           {/* Error Message Alert */}
           {errorMessage && (
@@ -444,7 +446,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
               </div>
             )}
 
-            {/* Remember Me Checkbox (Only in login mode) */}
+            {/* Remember Me Row (Only in login mode) */}
             {mode === 'login' && (
               <div className="flex items-center justify-between pt-1">
                 <label className="flex items-center gap-2 cursor-pointer select-none">
@@ -504,7 +506,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
               )}
             </div>
           )}
-
           {/* Footer Security Badge */}
           <div className="mt-6 pt-4 border-t border-stone-100 dark:border-stone-800 text-center">
             <p className="text-xs text-stone-400 dark:text-stone-500 flex items-center justify-center gap-1.5">

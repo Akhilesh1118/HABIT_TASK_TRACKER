@@ -1,18 +1,504 @@
 import { GoogleGenAI, Type, ThinkingLevel } from '@google/genai';
 import type { AICoachAnalysisResult, AICoachInputData } from '../../src/types.ts';
 import { TaskModel, TaskCompletionModel, HabitModel, HabitCompletionModel } from '../models/HabitData.ts';
-import { aggregateCompletedStudyMinutes } from '../../src/utils/weeklyAnalytics.ts';
+import { aggregateCompletedStudyMinutes } from '../../shared/weeklyAnalytics.ts';
+
+/**
+ * Centralized AI Coach security, validation, and cost-control limits.
+ *
+ * Quality / Cost Trade-off Notes:
+ * - `maxOutputTokens: 768`: Structured JSON response (metrics + up to 15 subjects + 3 concise
+ *   recommendations + 1-2 sentence coachNote) typically consumes ~180–350 tokens. Capping at 768
+ *   prevents runaway output spend while preserving headroom for `ThinkingLevel.LOW` on fallback.
+ * - `maxModelFallbackAttempts: 2`: Primary fast/low-cost `gemini-3.1-flash-lite` + single
+ *   fallback `gemini-4-hydrogen` (`ThinkingLevel.LOW`), avoiding 3-model cascading retries and
+ *   removing unversioned/unsupported model aliases.
+ * - `perModelTimeoutMs: 8000` & `totalExecutionTimeoutMs: 12000`: Keeps serverless latency bounded
+ *   within Vercel execution budgets while giving primary + fallback realistic completion room.
+ */
+export const AI_COACH_CONFIG = {
+  maxBodyBytes: 16 * 1024, // 16 KB strict JSON body limit
+  maxPromptChars: 3_200, // Hard cap on final prompt character length
+  maxStudyDistributionItems: 15,
+  maxOutputTokens: 768,
+  maxModelFallbackAttempts: 2,
+  perModelTimeoutMs: 8_000,
+  totalExecutionTimeoutMs: 12_000,
+  perUserPerMinuteLimit: 5,
+  perUserDailyQuota: 30,
+  perIpPerMinuteLimit: 12,
+  minuteWindowMs: 60_000,
+  dailyWindowMs: 24 * 60 * 60 * 1000,
+  billingCooldownMs: 5 * 60 * 1000,
+  candidateModels: ['gemini-3.1-flash-lite', 'gemini-4-hydrogen'] as readonly string[],
+} as const;
+
+export const AI_COACH_FIELD_LIMITS = {
+  weekLabel: 100,
+  dateStr: 32,
+  strongestPeriod: 120,
+  strongestPeriodEvidence: 300,
+  frequentlyPostponedTask: 160,
+  frequentlyPostponedEvidence: 300,
+  focusHoursFormatted: 40,
+  dayName: 40,
+  habitId: 80,
+  habitName: 120,
+  subject: 80,
+  formattedDuration: 40,
+  color: 32,
+} as const;
+
+const ALLOWED_INPUT_KEYS = new Set<string>([
+  'weekLabel',
+  'weekStartDate',
+  'weekEndDate',
+  'tasksPlanned',
+  'tasksCompleted',
+  'completionRate',
+  'dailyAvgPlanned',
+  'dailyAvgCompleted',
+  'strongestPeriod',
+  'strongestPeriodEvidence',
+  'frequentlyPostponedTask',
+  'frequentlyPostponedEvidence',
+  'studyDistribution',
+  'bestDay',
+  'weakestDay',
+  'topHabit',
+  'focusHoursFormatted',
+  'pendingRevisionsCount',
+]);
+
+const FORBIDDEN_OBJECT_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+export interface AICoachValidationResult {
+  ok: boolean;
+  inputData?: AICoachInputData;
+  statusCode?: 400 | 413;
+  error?: string;
+}
+
+function isPlainObject(val: unknown): val is Record<string, unknown> {
+  return Boolean(val) && typeof val === 'object' && !Array.isArray(val);
+}
+
+function hasForbiddenKeys(obj: Record<string, unknown>, depth = 0): boolean {
+  if (depth > 4) return false;
+  for (const key of Object.keys(obj)) {
+    if (FORBIDDEN_OBJECT_KEYS.has(key)) return true;
+    const child = obj[key];
+    if (isPlainObject(child) && hasForbiddenKeys(child, depth + 1)) return true;
+    if (Array.isArray(child)) {
+      for (const item of child) {
+        if (isPlainObject(item) && hasForbiddenKeys(item, depth + 1)) return true;
+      }
+    }
+  }
+  return false;
+}
+
+function sanitizePromptText(value: string): string {
+  return value.replace(/[\u0000-\u001F\u007F]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+interface FieldValidationResult<T> {
+  ok: boolean;
+  value?: T;
+  error?: string;
+}
+
+function validateOptionalString(
+  obj: Record<string, unknown>,
+  field: string,
+  maxLen: number,
+  fallback: string
+): FieldValidationResult<string> {
+  const raw = obj[field];
+  if (raw === undefined || raw === null) {
+    return { ok: true, value: fallback };
+  }
+  if (typeof raw !== 'string') {
+    return { ok: false, error: `Invalid field "${field}": expected a string.` };
+  }
+  if (raw.length > maxLen) {
+    return {
+      ok: false,
+      error: `Field "${field}" exceeds maximum allowed length of ${maxLen} characters.`,
+    };
+  }
+  return { ok: true, value: sanitizePromptText(raw) || fallback };
+}
+
+function validateOptionalNumber(
+  obj: Record<string, unknown>,
+  field: string,
+  min: number,
+  max: number,
+  fallback: number
+): FieldValidationResult<number> {
+  const raw = obj[field];
+  if (raw === undefined || raw === null) {
+    return { ok: true, value: fallback };
+  }
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) {
+    return { ok: false, error: `Invalid field "${field}": expected a finite number.` };
+  }
+  if (raw < min || raw > max) {
+    return {
+      ok: false,
+      error: `Field "${field}" must be between ${min} and ${max}.`,
+    };
+  }
+  return { ok: true, value: raw };
+}
+
+function validateDaySummary(
+  raw: unknown,
+  fieldName: string
+): FieldValidationResult<{ dayName: string; completed: number; total: number; rate: number }> {
+  if (raw === undefined || raw === null) {
+    return { ok: true, value: { dayName: 'None', completed: 0, total: 0, rate: 0 } };
+  }
+  if (!isPlainObject(raw)) {
+    return { ok: false, error: `Invalid field "${fieldName}": expected an object.` };
+  }
+  const dayName = validateOptionalString(raw, 'dayName', AI_COACH_FIELD_LIMITS.dayName, 'None');
+  if (!dayName.ok) return { ok: false, error: dayName.error };
+  const completed = validateOptionalNumber(raw, 'completed', 0, 10_000, 0);
+  if (!completed.ok) return { ok: false, error: completed.error };
+  const total = validateOptionalNumber(raw, 'total', 0, 10_000, 0);
+  if (!total.ok) return { ok: false, error: total.error };
+  const rate = validateOptionalNumber(raw, 'rate', 0, 100, 0);
+  if (!rate.ok) return { ok: false, error: rate.error };
+
+  return {
+    ok: true,
+    value: {
+      dayName: dayName.value!,
+      completed: completed.value!,
+      total: total.value!,
+      rate: rate.value!,
+    },
+  };
+}
+
+/**
+ * Validates and sanitizes untrusted client payloads sent to `POST /api/ai-coach`.
+ * Enforces strict byte size, field allowlists, type checks, prompt field lengths,
+ * and studyDistribution array limits. Unexpected fields inside `inputData` are safely
+ * stripped after validation so untrusted data can never bleed into the model prompt.
+ */
+export function validateAICoachPayload(
+  rawBody: unknown,
+  maxBodyBytes: number = AI_COACH_CONFIG.maxBodyBytes
+): AICoachValidationResult {
+  if (!isPlainObject(rawBody)) {
+    return {
+      ok: false,
+      statusCode: 400,
+      error: 'Malformed request payload: JSON object with inputData is required.',
+    };
+  }
+
+  let serializedBytes = 0;
+  try {
+    serializedBytes = Buffer.byteLength(JSON.stringify(rawBody), 'utf8');
+  } catch {
+    return { ok: false, statusCode: 400, error: 'Malformed JSON request payload.' };
+  }
+
+  if (serializedBytes > maxBodyBytes) {
+    return {
+      ok: false,
+      statusCode: 413,
+      error: `Request payload exceeds the maximum allowed size of ${maxBodyBytes} bytes.`,
+    };
+  }
+
+  if (hasForbiddenKeys(rawBody)) {
+    return { ok: false, statusCode: 400, error: 'Invalid request payload keys.' };
+  }
+
+  const rawInput = rawBody.inputData;
+  if (!isPlainObject(rawInput)) {
+    return {
+      ok: false,
+      statusCode: 400,
+      error: 'Missing or invalid inputData: structured application tracking data is required.',
+    };
+  }
+
+  // Filter strictly to allowlisted fields (safely ignores unknown/unexpected keys)
+  const allowedInput: Record<string, unknown> = {};
+  for (const key of Object.keys(rawInput)) {
+    if (ALLOWED_INPUT_KEYS.has(key)) {
+      allowedInput[key] = rawInput[key];
+    }
+  }
+
+  const weekLabel = validateOptionalString(
+    allowedInput,
+    'weekLabel',
+    AI_COACH_FIELD_LIMITS.weekLabel,
+    'Current Week'
+  );
+  if (!weekLabel.ok) return { ok: false, statusCode: 400, error: weekLabel.error! };
+
+  const weekStartDate = validateOptionalString(
+    allowedInput,
+    'weekStartDate',
+    AI_COACH_FIELD_LIMITS.dateStr,
+    ''
+  );
+  if (!weekStartDate.ok) return { ok: false, statusCode: 400, error: weekStartDate.error! };
+
+  const weekEndDate = validateOptionalString(
+    allowedInput,
+    'weekEndDate',
+    AI_COACH_FIELD_LIMITS.dateStr,
+    ''
+  );
+  if (!weekEndDate.ok) return { ok: false, statusCode: 400, error: weekEndDate.error! };
+
+  const datePattern = /^\d{4}-\d{2}-\d{2}$/;
+  if (weekStartDate.value && !datePattern.test(weekStartDate.value)) {
+    return { ok: false, statusCode: 400, error: 'Invalid weekStartDate format (expected YYYY-MM-DD).' };
+  }
+  if (weekEndDate.value && !datePattern.test(weekEndDate.value)) {
+    return { ok: false, statusCode: 400, error: 'Invalid weekEndDate format (expected YYYY-MM-DD).' };
+  }
+
+  const tasksPlanned = validateOptionalNumber(allowedInput, 'tasksPlanned', 0, 10_000, 0);
+  if (!tasksPlanned.ok) return { ok: false, statusCode: 400, error: tasksPlanned.error! };
+
+  const tasksCompleted = validateOptionalNumber(allowedInput, 'tasksCompleted', 0, 10_000, 0);
+  if (!tasksCompleted.ok) return { ok: false, statusCode: 400, error: tasksCompleted.error! };
+
+  const completionRate = validateOptionalNumber(allowedInput, 'completionRate', 0, 100, 0);
+  if (!completionRate.ok) return { ok: false, statusCode: 400, error: completionRate.error! };
+
+  const dailyAvgPlanned = validateOptionalNumber(allowedInput, 'dailyAvgPlanned', 0, 1_000, 0);
+  if (!dailyAvgPlanned.ok) return { ok: false, statusCode: 400, error: dailyAvgPlanned.error! };
+
+  const dailyAvgCompleted = validateOptionalNumber(allowedInput, 'dailyAvgCompleted', 0, 1_000, 0);
+  if (!dailyAvgCompleted.ok) return { ok: false, statusCode: 400, error: dailyAvgCompleted.error! };
+
+  const strongestPeriod = validateOptionalString(
+    allowedInput,
+    'strongestPeriod',
+    AI_COACH_FIELD_LIMITS.strongestPeriod,
+    ''
+  );
+  if (!strongestPeriod.ok) return { ok: false, statusCode: 400, error: strongestPeriod.error! };
+
+  const strongestPeriodEvidence = validateOptionalString(
+    allowedInput,
+    'strongestPeriodEvidence',
+    AI_COACH_FIELD_LIMITS.strongestPeriodEvidence,
+    ''
+  );
+  if (!strongestPeriodEvidence.ok) {
+    return { ok: false, statusCode: 400, error: strongestPeriodEvidence.error! };
+  }
+
+  const frequentlyPostponedTask = validateOptionalString(
+    allowedInput,
+    'frequentlyPostponedTask',
+    AI_COACH_FIELD_LIMITS.frequentlyPostponedTask,
+    'None'
+  );
+  if (!frequentlyPostponedTask.ok) {
+    return { ok: false, statusCode: 400, error: frequentlyPostponedTask.error! };
+  }
+
+  const frequentlyPostponedEvidence = validateOptionalString(
+    allowedInput,
+    'frequentlyPostponedEvidence',
+    AI_COACH_FIELD_LIMITS.frequentlyPostponedEvidence,
+    ''
+  );
+  if (!frequentlyPostponedEvidence.ok) {
+    return { ok: false, statusCode: 400, error: frequentlyPostponedEvidence.error! };
+  }
+
+  const focusHoursFormatted = validateOptionalString(
+    allowedInput,
+    'focusHoursFormatted',
+    AI_COACH_FIELD_LIMITS.focusHoursFormatted,
+    '0m'
+  );
+  if (!focusHoursFormatted.ok) {
+    return { ok: false, statusCode: 400, error: focusHoursFormatted.error! };
+  }
+
+  const pendingRevisionsCount = validateOptionalNumber(
+    allowedInput,
+    'pendingRevisionsCount',
+    0,
+    10_000,
+    0
+  );
+  if (!pendingRevisionsCount.ok) {
+    return { ok: false, statusCode: 400, error: pendingRevisionsCount.error! };
+  }
+
+  const bestDay = validateDaySummary(allowedInput.bestDay, 'bestDay');
+  if (!bestDay.ok) return { ok: false, statusCode: 400, error: bestDay.error! };
+
+  const weakestDay = validateDaySummary(allowedInput.weakestDay, 'weakestDay');
+  if (!weakestDay.ok) return { ok: false, statusCode: 400, error: weakestDay.error! };
+
+  let topHabit = { name: 'No habits tracked', completedCount: 0, totalDays: 7, rate: 0 };
+  if (allowedInput.topHabit !== undefined && allowedInput.topHabit !== null) {
+    if (!isPlainObject(allowedInput.topHabit)) {
+      return { ok: false, statusCode: 400, error: 'Invalid field "topHabit": expected an object.' };
+    }
+    const habitName = validateOptionalString(
+      allowedInput.topHabit,
+      'name',
+      AI_COACH_FIELD_LIMITS.habitName,
+      'No habits tracked'
+    );
+    if (!habitName.ok) return { ok: false, statusCode: 400, error: habitName.error! };
+    const completedCount = validateOptionalNumber(
+      allowedInput.topHabit,
+      'completedCount',
+      0,
+      366,
+      0
+    );
+    if (!completedCount.ok) return { ok: false, statusCode: 400, error: completedCount.error! };
+    const totalDays = validateOptionalNumber(allowedInput.topHabit, 'totalDays', 0, 366, 7);
+    if (!totalDays.ok) return { ok: false, statusCode: 400, error: totalDays.error! };
+    const habitRate = validateOptionalNumber(allowedInput.topHabit, 'rate', 0, 100, 0);
+    if (!habitRate.ok) return { ok: false, statusCode: 400, error: habitRate.error! };
+    topHabit = {
+      name: habitName.value!,
+      completedCount: completedCount.value!,
+      totalDays: totalDays.value!,
+      rate: habitRate.value!,
+    };
+  }
+
+  const studyDistribution: AICoachInputData['studyDistribution'] = [];
+  if (allowedInput.studyDistribution !== undefined && allowedInput.studyDistribution !== null) {
+    if (!Array.isArray(allowedInput.studyDistribution)) {
+      return {
+        ok: false,
+        statusCode: 400,
+        error: 'Invalid field "studyDistribution": expected an array.',
+      };
+    }
+    if (allowedInput.studyDistribution.length > AI_COACH_CONFIG.maxStudyDistributionItems) {
+      return {
+        ok: false,
+        statusCode: 400,
+        error: `Field "studyDistribution" exceeds maximum of ${AI_COACH_CONFIG.maxStudyDistributionItems} items.`,
+      };
+    }
+
+    for (let i = 0; i < allowedInput.studyDistribution.length; i++) {
+      const item = allowedInput.studyDistribution[i];
+      if (!isPlainObject(item)) {
+        return {
+          ok: false,
+          statusCode: 400,
+          error: `Invalid studyDistribution[${i}]: expected an object.`,
+        };
+      }
+      const subject = validateOptionalString(item, 'subject', AI_COACH_FIELD_LIMITS.subject, '');
+      if (!subject.ok || !subject.value) {
+        return {
+          ok: false,
+          statusCode: 400,
+          error: subject.ok
+            ? `Invalid studyDistribution[${i}].subject: non-empty string required.`
+            : subject.error!,
+        };
+      }
+      const percentage = validateOptionalNumber(item, 'percentage', 0, 100, 0);
+      if (!percentage.ok) return { ok: false, statusCode: 400, error: percentage.error! };
+      const studyMinutes = validateOptionalNumber(item, 'studyMinutes', 0, 10_080, 0);
+      if (!studyMinutes.ok) return { ok: false, statusCode: 400, error: studyMinutes.error! };
+      const formattedDuration = validateOptionalString(
+        item,
+        'formattedDuration',
+        AI_COACH_FIELD_LIMITS.formattedDuration,
+        ''
+      );
+      if (!formattedDuration.ok) {
+        return { ok: false, statusCode: 400, error: formattedDuration.error! };
+      }
+      const color = validateOptionalString(item, 'color', AI_COACH_FIELD_LIMITS.color, '');
+      if (!color.ok) return { ok: false, statusCode: 400, error: color.error! };
+
+      studyDistribution.push({
+        subject: subject.value,
+        percentage: percentage.value!,
+        studyMinutes: studyMinutes.value!,
+        formattedDuration: formattedDuration.value!,
+        ...(color.value ? { color: color.value } : {}),
+      });
+    }
+  }
+
+  return {
+    ok: true,
+    inputData: {
+      weekLabel: weekLabel.value!,
+      weekStartDate: weekStartDate.value!,
+      weekEndDate: weekEndDate.value!,
+      tasksPlanned: tasksPlanned.value!,
+      tasksCompleted: tasksCompleted.value!,
+      completionRate: completionRate.value!,
+      dailyAvgPlanned: dailyAvgPlanned.value!,
+      dailyAvgCompleted: dailyAvgCompleted.value!,
+      strongestPeriod: strongestPeriod.value!,
+      strongestPeriodEvidence: strongestPeriodEvidence.value!,
+      frequentlyPostponedTask: frequentlyPostponedTask.value!,
+      frequentlyPostponedEvidence: frequentlyPostponedEvidence.value!,
+      studyDistribution,
+      bestDay: bestDay.value!,
+      weakestDay: weakestDay.value!,
+      topHabit,
+      focusHoursFormatted: focusHoursFormatted.value!,
+      pendingRevisionsCount: pendingRevisionsCount.value!,
+    },
+  };
+}
+
+function withCleanedTimeout<T>(promise: Promise<T>, timeoutMs: number, message: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(message)), Math.max(1, timeoutMs));
+    promise.then(
+      (val) => {
+        clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
 
 let aiClient: GoogleGenAI | null = null;
+let cachedApiKey: string | null = null;
 
-function getAiClient(): GoogleGenAI | null {
+function getDefaultAiClient(): GoogleGenAI | null {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey || !apiKey.trim() || apiKey === 'MY_GEMINI_API_KEY') {
+    aiClient = null;
+    cachedApiKey = null;
     return null;
   }
-  if (!aiClient) {
+  const trimmedKey = apiKey.trim();
+  if (!aiClient || cachedApiKey !== trimmedKey) {
+    cachedApiKey = trimmedKey;
     aiClient = new GoogleGenAI({
-      apiKey,
+      apiKey: trimmedKey,
       httpOptions: {
         headers: {
           'User-Agent': 'aistudio-build',
@@ -109,14 +595,57 @@ export function generateDeterministicCoachAnalysis(
   };
 }
 
-const CANDIDATE_MODELS = [
-  'gemini-3.1-flash-lite',
-  'gemini-3.8-flash',
-  'gemini-flash-latest',
-];
+export interface AICoachClientLike {
+  models: {
+    generateContent: (params: any) => Promise<{ text?: string }>;
+  };
+}
+
+export interface AICoachServiceOptions {
+  clientFactory?: () => AICoachClientLike | null;
+  candidateModels?: readonly string[];
+  maxOutputTokens?: number;
+  maxPromptChars?: number;
+  maxModelFallbackAttempts?: number;
+  perModelTimeoutMs?: number;
+  totalExecutionTimeoutMs?: number;
+  skipAuthoritativeDbLookup?: boolean;
+}
 
 export class AICoachService {
-  private isProjectBillingUnavailable = false;
+  private billingCooldownUntil = 0;
+  private readonly clientFactory: () => AICoachClientLike | null;
+  private readonly candidateModels: readonly string[];
+  private readonly maxOutputTokens: number;
+  private readonly maxPromptChars: number;
+  private readonly maxModelFallbackAttempts: number;
+  private readonly perModelTimeoutMs: number;
+  private readonly totalExecutionTimeoutMs: number;
+  private readonly skipAuthoritativeDbLookup: boolean;
+
+  constructor(options: AICoachServiceOptions = {}) {
+    this.clientFactory = options.clientFactory || getDefaultAiClient;
+    this.candidateModels = options.candidateModels || AI_COACH_CONFIG.candidateModels;
+    this.maxOutputTokens = options.maxOutputTokens ?? AI_COACH_CONFIG.maxOutputTokens;
+    this.maxPromptChars = options.maxPromptChars ?? AI_COACH_CONFIG.maxPromptChars;
+    this.maxModelFallbackAttempts =
+      options.maxModelFallbackAttempts ?? AI_COACH_CONFIG.maxModelFallbackAttempts;
+    this.perModelTimeoutMs = options.perModelTimeoutMs ?? AI_COACH_CONFIG.perModelTimeoutMs;
+    this.totalExecutionTimeoutMs =
+      options.totalExecutionTimeoutMs ?? AI_COACH_CONFIG.totalExecutionTimeoutMs;
+    this.skipAuthoritativeDbLookup = Boolean(options.skipAuthoritativeDbLookup);
+  }
+
+  public getRuntimeLimits() {
+    return {
+      candidateModels: this.candidateModels.slice(0, this.maxModelFallbackAttempts),
+      maxOutputTokens: this.maxOutputTokens,
+      maxPromptChars: this.maxPromptChars,
+      maxModelFallbackAttempts: this.maxModelFallbackAttempts,
+      perModelTimeoutMs: this.perModelTimeoutMs,
+      totalExecutionTimeoutMs: this.totalExecutionTimeoutMs,
+    };
+  }
 
   /**
    * Resolves authoritative ground truth from MongoDB for the authenticated user
@@ -363,23 +892,22 @@ export class AICoachService {
     userId?: string
   ): Promise<AICoachAnalysisResult> {
     // 1. Resolve authoritative database figures if userId is available
-    const inputData = userId
-      ? await this.resolveAuthoritativeInputData(userId, rawInput)
-      : rawInput;
+    const inputData =
+      userId && !this.skipAuthoritativeDbLookup
+        ? await this.resolveAuthoritativeInputData(userId, rawInput)
+        : rawInput;
 
-    if (this.isProjectBillingUnavailable) {
-      console.log('[AICoachService] Project billing not enabled. Utilizing built-in coach engine.');
+    if (Date.now() < this.billingCooldownUntil) {
       return generateDeterministicCoachAnalysis(
         inputData,
-        'Running on Built-in Coach Engine.'
+        'AI provider temporarily unavailable; served with Built-in Coach Engine.'
       );
     }
 
-    const client = getAiClient();
+    const client = this.clientFactory();
 
-    // If Gemini client is unavailable (no API key configured), return high-fidelity deterministic analysis
+    // If Gemini client is unavailable (no API key configured), return deterministic analysis safely
     if (!client) {
-      console.log('[AICoachService] GEMINI_API_KEY not configured. Using deterministic coach engine.');
       return generateDeterministicCoachAnalysis(
         inputData,
         'GEMINI_API_KEY not configured. Running on deterministic coach engine.'
@@ -390,13 +918,24 @@ export class AICoachService {
     const completedTasks = inputData.tasksCompleted ?? 0;
     const isCleanWeek = plannedTasks === 0 && completedTasks === 0;
 
-    const strongestPeriod = inputData.strongestPeriod || (isCleanWeek ? 'No activity recorded yet' : 'Morning (9 AM – 12 PM)');
-    const frequentlyPostponed = inputData.frequentlyPostponedTask || 'None';
+    const strongestPeriod = sanitizePromptText(
+      inputData.strongestPeriod || (isCleanWeek ? 'No activity recorded yet' : 'Morning (9 AM – 12 PM)')
+    ).slice(0, AI_COACH_FIELD_LIMITS.strongestPeriod);
+    const frequentlyPostponed = sanitizePromptText(
+      inputData.frequentlyPostponedTask || 'None'
+    ).slice(0, AI_COACH_FIELD_LIMITS.frequentlyPostponedTask);
     const dailyAvgPlanned = inputData.dailyAvgPlanned ?? (plannedTasks > 0 ? Math.round(plannedTasks / 7) : 0);
     const dailyAvgCompleted = inputData.dailyAvgCompleted ?? (completedTasks > 0 ? Math.round(completedTasks / 7) : 0);
 
-    const distributionString = (inputData.studyDistribution || [])
-      .map((s) => `${s.subject}: ${s.percentage}% (${s.formattedDuration || ''})`)
+    const boundedDistribution = (inputData.studyDistribution || []).slice(
+      0,
+      AI_COACH_CONFIG.maxStudyDistributionItems
+    );
+    const distributionString = boundedDistribution
+      .map(
+        (s) =>
+          `${sanitizePromptText(s.subject).slice(0, AI_COACH_FIELD_LIMITS.subject)}: ${s.percentage}% (${sanitizePromptText(s.formattedDuration || '').slice(0, AI_COACH_FIELD_LIMITS.formattedDuration)})`
+      )
       .join(', ');
 
     const cleanPromptInstructions = `The user has 0 scheduled tasks and 0 completed tasks for this review period (a completely clean state).
@@ -418,31 +957,46 @@ MANDATORY GROUND TRUTH INSTRUCTIONS:
    - Recommendation 3: Schedule revision before your evening workload.
 4. Provide a supportive 1-2 sentence coachNote.`;
 
-    const prompt = `You are analyzing actual weekly productivity tracking data for the week: ${inputData.weekLabel || 'Current Week'}.
+    let prompt = `You are analyzing actual weekly productivity tracking data for the week: ${sanitizePromptText(inputData.weekLabel || 'Current Week').slice(0, AI_COACH_FIELD_LIMITS.weekLabel)}.
 
 REAL APPLICATION DATA (DO NOT MODIFY THESE FIGURES):
 - Total planned tasks: ${plannedTasks}
 - Total completed tasks: ${completedTasks}
 - Completion rate: ${inputData.completionRate ?? 0}%
-- Strongest performance period: ${strongestPeriod} (${inputData.strongestPeriodEvidence || 'N/A'})
-- Most frequently postponed task: ${frequentlyPostponed} (${inputData.frequentlyPostponedEvidence || 'N/A'})
+- Strongest performance period: ${strongestPeriod} (${sanitizePromptText(inputData.strongestPeriodEvidence || 'N/A').slice(0, AI_COACH_FIELD_LIMITS.strongestPeriodEvidence)})
+- Most frequently postponed task: ${frequentlyPostponed} (${sanitizePromptText(inputData.frequentlyPostponedEvidence || 'N/A').slice(0, AI_COACH_FIELD_LIMITS.frequentlyPostponedEvidence)})
 - Study distribution: ${distributionString || 'None (no study sessions logged)'}
 - Daily average planned tasks: ${dailyAvgPlanned}
 - Daily average completed tasks: ${dailyAvgCompleted}
-- Best day: ${inputData.bestDay?.dayName || 'None'} (${inputData.bestDay?.rate ?? 0}% completed)
-- Weakest day: ${inputData.weakestDay?.dayName || 'None'} (${inputData.weakestDay?.rate ?? 0}% completed)
-- Top habit: ${inputData.topHabit?.name || 'No habits tracked'} (${inputData.topHabit?.completedCount ?? 0}/${inputData.topHabit?.totalDays ?? 7} days)
+- Best day: ${sanitizePromptText(inputData.bestDay?.dayName || 'None').slice(0, AI_COACH_FIELD_LIMITS.dayName)} (${inputData.bestDay?.rate ?? 0}% completed)
+- Weakest day: ${sanitizePromptText(inputData.weakestDay?.dayName || 'None').slice(0, AI_COACH_FIELD_LIMITS.dayName)} (${inputData.weakestDay?.rate ?? 0}% completed)
+- Top habit: ${sanitizePromptText(inputData.topHabit?.name || 'No habits tracked').slice(0, AI_COACH_FIELD_LIMITS.habitName)} (${inputData.topHabit?.completedCount ?? 0}/${inputData.topHabit?.totalDays ?? 7} days)
 
 ${isCleanWeek ? cleanPromptInstructions : activePromptInstructions}`;
 
-    let lastError: any = null;
+    // Hard prompt-size ceiling as defense-in-depth against token abuse
+    if (prompt.length > this.maxPromptChars) {
+      prompt = prompt.slice(0, this.maxPromptChars);
+    }
 
-    // Try candidate models in order: gemini-3.1-flash-lite (fastest, high resilience), gemini-3.8-flash, gemini-flash-latest
-    for (const model of CANDIDATE_MODELS) {
+    const modelsToTry = this.candidateModels.slice(0, Math.max(1, this.maxModelFallbackAttempts));
+    const deadlineMs = Date.now() + this.totalExecutionTimeoutMs;
+    let timedOut = false;
+
+    for (const model of modelsToTry) {
+      const remainingBudgetMs = deadlineMs - Date.now();
+      if (remainingBudgetMs <= 25) {
+        timedOut = true;
+        break;
+      }
+
+      const attemptTimeoutMs = Math.min(this.perModelTimeoutMs, remainingBudgetMs);
+
       try {
-        const modelConfig: any = {
+        const modelConfig: Record<string, any> = {
           systemInstruction:
-            'You are an expert AI Productivity Coach for a student preparing for competitive exams. You synthesize real tracking data into clear weekly performance summaries and actionable guidance.',
+            'You are an expert AI Productivity Coach for a student preparing for competitive exams. You synthesize real tracking data into clear, concise weekly performance summaries and actionable guidance.',
+          maxOutputTokens: this.maxOutputTokens,
           responseMimeType: 'application/json',
           responseSchema: {
             type: Type.OBJECT,
@@ -479,23 +1033,21 @@ ${isCleanWeek ? cleanPromptInstructions : activePromptInstructions}`;
           },
         };
 
-        if (model === 'gemini-3.8-flash') {
+        if (model === 'gemini-4-hydrogen') {
           modelConfig.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
         }
 
-        const generateCall = client.models.generateContent({
-          model,
-          contents: prompt,
-          config: modelConfig,
-        });
-
-        // 15-second timeout protection per candidate call to give ample time for network & generation
-        const timeoutCall = new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error(`Latency exceeded 15000ms on model ${model}`)), 15000)
+        const response = await withCleanedTimeout(
+          client.models.generateContent({
+            model,
+            contents: prompt,
+            config: modelConfig,
+          }),
+          attemptTimeoutMs,
+          `AI generation timeout after ${attemptTimeoutMs}ms on model ${model}`
         );
 
-        const response = (await Promise.race([generateCall, timeoutCall])) as any;
-        const responseText = response.text;
+        const responseText = response?.text;
         if (!responseText) {
           throw new Error(`Empty response received from ${model}`);
         }
@@ -511,8 +1063,8 @@ ${isCleanWeek ? cleanPromptInstructions : activePromptInstructions}`;
           isCleanWeek
             ? []
             : Array.isArray(parsed.studyDistribution) && parsed.studyDistribution.length > 0
-            ? parsed.studyDistribution
-            : (inputData.studyDistribution || []).map((s) => ({ subject: s.subject, percentage: s.percentage }));
+            ? parsed.studyDistribution.slice(0, AI_COACH_CONFIG.maxStudyDistributionItems)
+            : boundedDistribution.map((s) => ({ subject: s.subject, percentage: s.percentage }));
 
         const defaultRecs = isCleanWeek
           ? [
@@ -571,8 +1123,7 @@ ${isCleanWeek ? cleanPromptInstructions : activePromptInstructions}`;
           formattedText,
         };
       } catch (err: any) {
-        lastError = err;
-        const errStr = typeof err?.message === 'string' ? err.message : JSON.stringify(err || '');
+        const errStr = typeof err?.message === 'string' ? err.message : '';
         const isBillingOrPermission =
           err?.status === 403 ||
           err?.code === 403 ||
@@ -583,35 +1134,22 @@ ${isCleanWeek ? cleanPromptInstructions : activePromptInstructions}`;
           errStr.includes('API_KEY_INVALID');
 
         if (isBillingOrPermission) {
-          this.isProjectBillingUnavailable = true;
-          console.log('[AICoachService] Gemini API free tier unavailable or billing required for this project. Seamlessly using built-in coach engine.');
+          this.billingCooldownUntil = Date.now() + AI_COACH_CONFIG.billingCooldownMs;
           break;
         }
 
-        const isHighDemandOrTimeout =
-          err?.status === 503 ||
-          err?.code === 503 ||
-          errStr.includes('503') ||
-          errStr.includes('high demand') ||
-          errStr.includes('UNAVAILABLE') ||
-          errStr.includes('Latency exceeded') ||
-          errStr.includes('Timeout') ||
-          errStr.includes('ResourceExhausted') ||
-          errStr.includes('429');
-
-        if (isHighDemandOrTimeout) {
-          console.log(`[AICoachService] Model "${model}" temporarily experiencing high demand or latency. Trying next candidate...`);
-        } else {
-          console.log(`[AICoachService] Model "${model}" unavailable. Trying next candidate...`);
+        if (errStr.includes('AI generation timeout') || errStr.includes('Timeout')) {
+          timedOut = true;
         }
       }
     }
 
-    // Graceful fallback if all models experienced temporary demand spikes or errors
-    console.log('[AICoachService] Seamlessly serving high-fidelity deterministic coach analysis.');
+    // Safe fallback if all bounded model attempts failed or timed out
     return generateDeterministicCoachAnalysis(
       inputData,
-      'Generated with Built-in Coach Engine.'
+      timedOut
+        ? 'AI Coach generation timed out; served with Built-in Coach Engine.'
+        : 'AI provider unavailable; served with Built-in Coach Engine.'
     );
   }
 }

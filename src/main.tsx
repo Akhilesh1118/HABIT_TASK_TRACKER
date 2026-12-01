@@ -3,6 +3,10 @@ import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
 import { registerSW } from 'virtual:pwa-register';
+import { clearPrivateApiCaches } from './utils/cacheCleanup.ts';
+
+// Immediately purge any legacy private API caches (e.g. api-sync-cache) on startup
+void clearPrivateApiCaches();
 
 // Register Workbox service worker in production builds for offline functionality and auto-updates
 if (import.meta.env.PROD && typeof window !== 'undefined' && 'serviceWorker' in navigator) {

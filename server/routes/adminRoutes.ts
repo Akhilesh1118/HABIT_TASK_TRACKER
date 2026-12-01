@@ -2,8 +2,10 @@ import express, { type Request, type Response } from 'express';
 import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
 import { dbService, getTodayISTStr } from '../services/dbService.ts';
+import { authService } from '../services/authService.ts';
 import { requireAdmin, verifyRequestAuth } from '../middleware/authMiddleware.ts';
 import { userDeletionService } from '../services/userDeletionService.ts';
+import { platformConfigService } from '../services/platformConfigService.ts';
 import { UserModel } from '../models/User.ts';
 import {
   TaskModel,
@@ -11,13 +13,25 @@ import {
   HabitCompletionModel,
   TaskCompletionModel,
   FocusSessionModel,
-  UserCategoryModel,
 } from '../models/HabitData.ts';
 import { AuditLogModel } from '../models/AuditLog.ts';
 import { isMongoConnected } from '../services/mongoService.ts';
+import {
+  classifyMongoPersistenceError,
+  DatabasePersistenceError,
+  ensureAuthoritativeMongoReady,
+  sendMongoPersistenceError,
+} from '../utils/mongoPersistence.ts';
 import type { AdminUserListItem, SystemMetrics, SystemAuditLog } from '../../src/types.ts';
 
 export const adminRouter = express.Router();
+
+// Prevent caching of sensitive administrator API responses across browsers/CDNs
+adminRouter.use((_req: Request, res: Response, next) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  res.setHeader('Pragma', 'no-cache');
+  next();
+});
 
 // Helper to extract admin user context (user ID, email & client IP)
 function getAdminContext(req: Request) {
@@ -35,8 +49,9 @@ adminRouter.use(requireAdmin);
 adminRouter.get('/metrics', async (_req: Request, res: Response) => {
   try {
     const todayIST = getTodayISTStr();
+    const useMongo = await ensureAuthoritativeMongoReady('GET /api/admin/metrics');
 
-    if (isMongoConnected()) {
+    if (useMongo) {
       try {
         const [
           totalUsers,
@@ -98,11 +113,11 @@ adminRouter.get('/metrics', async (_req: Request, res: Response) => {
 
         return res.json({ success: true, metrics });
       } catch (mongoErr: any) {
-        console.warn('[AdminRoutes] MongoDB metrics query fallback to dbService:', mongoErr?.message);
+        throw classifyMongoPersistenceError(mongoErr, 'GET /api/admin/metrics');
       }
     }
 
-    // Local / In-Memory Fallback
+    // Local non-Vercel development fallback (when MONGODB_URI is not configured)
     const metrics = dbService.getSystemMetrics();
     return res.json({
       success: true,
@@ -115,7 +130,11 @@ adminRouter.get('/metrics', async (_req: Request, res: Response) => {
       },
     });
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: err?.message || 'Failed to fetch system metrics' });
+    if (err instanceof DatabasePersistenceError) {
+      return sendMongoPersistenceError(res, err);
+    }
+    console.error('[AdminRoutes] GET /metrics error:', err?.message || err);
+    return res.status(500).json({ success: false, error: 'Failed to fetch system metrics' });
   }
 });
 
@@ -123,57 +142,115 @@ adminRouter.get('/metrics', async (_req: Request, res: Response) => {
 adminRouter.get('/users', async (req: Request, res: Response) => {
   try {
     const { search, role, status, page, limit, sortBy, sortOrder } = req.query;
+    const useMongo = await ensureAuthoritativeMongoReady('GET /api/admin/users');
 
     let userList: AdminUserListItem[] = [];
 
-    if (isMongoConnected()) {
+    if (useMongo) {
       try {
-        const mongoUsers = await UserModel.find().sort({ createdAt: -1 }).lean();
+        const mongoUsers = await UserModel.find()
+          .select('-passwordHash -dailyNotes -dailyPriorities -streakProtection -dailyStudyTargets')
+          .sort({ createdAt: -1 })
+          .lean();
         const userIds = mongoUsers.map((u) => u._id.toString());
         const userEmails = mongoUsers.map((u) => u.email.toLowerCase());
 
-        // Batch aggregate tasks, habits, and focus sessions per user
-        const [allTasks, allHabits, allFocus] = await Promise.all([
-          TaskModel.find({
-            $or: [{ userId: { $in: userIds } }, { userId: { $in: userEmails } }],
-          })
-            .select('userId updatedAt createdAt isStudySession questionsAttempted')
-            .lean(),
-          HabitModel.find({
-            $or: [{ userId: { $in: userIds } }, { userId: { $in: userEmails } }],
-          })
-            .select('userId active')
-            .lean(),
-          FocusSessionModel.find({
-            $or: [{ userId: { $in: userIds } }, { userId: { $in: userEmails } }],
-          })
-            .select('userId actualSecondsSpent startedAt date')
-            .lean(),
-        ]);
+        const userMatchValues = Array.from(new Set([...userIds, ...userEmails]));
+
+        // Aggregate per-user KPIs directly inside MongoDB instead of streaming full collections into Node RAM
+        const [taskStatsAgg, habitStatsAgg, focusStatsAgg] =
+          userMatchValues.length > 0
+            ? await Promise.all([
+                TaskModel.aggregate([
+                  { $match: { userId: { $in: userMatchValues } } },
+                  {
+                    $group: {
+                      _id: '$userId',
+                      tasksCount: { $sum: 1 },
+                      mockTestsCount: {
+                        $sum: {
+                          $cond: [
+                            {
+                              $and: [
+                                { $eq: ['$isStudySession', true] },
+                                { $gt: [{ $ifNull: ['$questionsAttempted', 0] }, 0] },
+                              ],
+                            },
+                            1,
+                            0,
+                          ],
+                        },
+                      },
+                      maxUpdatedAt: { $max: '$updatedAt' },
+                      maxCreatedAt: { $max: '$createdAt' },
+                    },
+                  },
+                ]),
+                HabitModel.aggregate([
+                  { $match: { userId: { $in: userMatchValues } } },
+                  {
+                    $group: {
+                      _id: '$userId',
+                      habitsCount: { $sum: 1 },
+                    },
+                  },
+                ]),
+                FocusSessionModel.aggregate([
+                  { $match: { userId: { $in: userMatchValues } } },
+                  {
+                    $group: {
+                      _id: '$userId',
+                      totalFocusSecs: {
+                        $sum: { $ifNull: ['$actualSecondsSpent', { $ifNull: ['$durationSeconds', 0] }] },
+                      },
+                      maxStartedAt: { $max: '$startedAt' },
+                      maxDate: { $max: '$date' },
+                    },
+                  },
+                ]),
+              ])
+            : [[], [], []];
+
+        const taskStatsByKey = new Map<string, any>(taskStatsAgg.map((row: any) => [String(row._id), row]));
+        const habitStatsByKey = new Map<string, any>(habitStatsAgg.map((row: any) => [String(row._id), row]));
+        const focusStatsByKey = new Map<string, any>(focusStatsAgg.map((row: any) => [String(row._id), row]));
 
         userList = mongoUsers.map((u: any) => {
           const uId = u._id.toString();
           const uEmail = (u.email || '').toLowerCase();
 
-          const tasks = allTasks.filter((t) => t.userId === uId || t.userId === uEmail);
-          const habits = allHabits.filter((h) => h.userId === uId || h.userId === uEmail);
-          const focus = allFocus.filter((f) => f.userId === uId || f.userId === uEmail);
+          const tById = taskStatsByKey.get(uId);
+          const tByEmail = uEmail !== uId ? taskStatsByKey.get(uEmail) : undefined;
+          const hById = habitStatsByKey.get(uId);
+          const hByEmail = uEmail !== uId ? habitStatsByKey.get(uEmail) : undefined;
+          const fById = focusStatsByKey.get(uId);
+          const fByEmail = uEmail !== uId ? focusStatsByKey.get(uEmail) : undefined;
 
-          const totalFocusSecs = focus.reduce(
-            (acc, f: any) => acc + (f.actualSecondsSpent || f.durationSeconds || 0),
-            0
-          );
-          const mockTestsCount = tasks.filter((t: any) => t.isStudySession && t.questionsAttempted).length;
+          const tasksCount = (tById?.tasksCount || 0) + (tByEmail?.tasksCount || 0);
+          const habitsCount = (hById?.habitsCount || 0) + (hByEmail?.habitsCount || 0);
+          const totalFocusSecs = (fById?.totalFocusSecs || 0) + (fByEmail?.totalFocusSecs || 0);
+          const mockTestsCount = (tById?.mockTestsCount || 0) + (tByEmail?.mockTestsCount || 0);
 
-          let lastActive = u.lastLoginAt ? new Date(u.lastLoginAt).toISOString() : (u.createdAt ? new Date(u.createdAt).toISOString() : new Date().toISOString());
-          tasks.forEach((t: any) => {
-            const tDate = t.updatedAt || t.createdAt;
-            if (tDate && tDate > lastActive) lastActive = tDate;
-          });
-          focus.forEach((f: any) => {
-            const fDate = f.startedAt || f.date;
-            if (fDate && fDate > lastActive) lastActive = fDate;
-          });
+          let lastActive = u.lastLoginAt
+            ? new Date(u.lastLoginAt).toISOString()
+            : u.createdAt
+              ? new Date(u.createdAt).toISOString()
+              : new Date().toISOString();
+
+          for (const candidate of [
+            tById?.maxUpdatedAt,
+            tById?.maxCreatedAt,
+            tByEmail?.maxUpdatedAt,
+            tByEmail?.maxCreatedAt,
+            fById?.maxStartedAt,
+            fById?.maxDate,
+            fByEmail?.maxStartedAt,
+            fByEmail?.maxDate,
+          ]) {
+            if (typeof candidate === 'string' && candidate > lastActive) {
+              lastActive = candidate;
+            }
+          }
 
           return {
             id: uId,
@@ -183,28 +260,19 @@ adminRouter.get('/users', async (req: Request, res: Response) => {
             createdAt: u.createdAt ? new Date(u.createdAt).toISOString() : new Date().toISOString(),
             isDeactivated: Boolean(u.isDeactivated),
             deactivatedAt: u.deactivatedAt ? new Date(u.deactivatedAt).toISOString() : null,
-            tasksCount: tasks.length,
-            habitsCount: habits.length,
+            tasksCount,
+            habitsCount,
             focusMinutesTotal: Math.round(totalFocusSecs / 60),
             mockTestsCount,
             lastActive,
           };
         });
       } catch (mongoErr: any) {
-        console.warn('[AdminRoutes] MongoDB user list query fallback:', mongoErr?.message);
-        userList = dbService.getAdminUserList();
+        throw classifyMongoPersistenceError(mongoErr, 'GET /api/admin/users');
       }
     } else {
       userList = dbService.getAdminUserList();
     }
-
-    // Merge any missing local users if present
-    const localUsers = dbService.getAdminUserList();
-    localUsers.forEach((lu) => {
-      if (!userList.some((u) => u.email.toLowerCase() === lu.email.toLowerCase() || u.id === lu.id)) {
-        userList.push(lu);
-      }
-    });
 
     // 1. Filter by Search Query (Name or Email)
     if (typeof search === 'string' && search.trim()) {
@@ -253,13 +321,17 @@ adminRouter.get('/users', async (req: Request, res: Response) => {
     return res.json({
       success: true,
       users: paginatedUsers,
-      allUsers: userList, // Always provide full list for client instant filter & metrics
+      allUsers: userList,
       total: totalCount,
       page: pageNum,
       totalPages: Math.max(1, Math.ceil(totalCount / pageSize)),
     });
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: err?.message || 'Failed to list users' });
+    if (err instanceof DatabasePersistenceError) {
+      return sendMongoPersistenceError(res, err);
+    }
+    console.error('[AdminRoutes] GET /users error:', err?.message || err);
+    return res.status(500).json({ success: false, error: 'Failed to list users' });
   }
 });
 
@@ -271,28 +343,29 @@ adminRouter.get('/users/:userId/details', async (req: Request, res: Response) =>
       return res.status(400).json({ success: false, error: 'User ID is required' });
     }
 
+    const useMongo = await ensureAuthoritativeMongoReady('GET /api/admin/users/:userId/details');
     const cleanId = userId.trim();
     let userRecord: any = null;
     const candidateUserIds = new Set<string>([cleanId]);
 
-    if (isMongoConnected()) {
+    if (useMongo) {
       try {
         const filter = mongoose.Types.ObjectId.isValid(cleanId)
           ? { $or: [{ _id: new mongoose.Types.ObjectId(cleanId) }, { id: cleanId }] }
           : { id: cleanId };
 
-        userRecord = await UserModel.findOne(filter).lean();
+        userRecord = await UserModel.findOne(filter)
+          .select('-passwordHash -dailyNotes -dailyPriorities -streakProtection -dailyStudyTargets')
+          .lean();
         if (userRecord) {
           candidateUserIds.add(userRecord._id.toString());
           if (userRecord.id) candidateUserIds.add(userRecord.id);
           if (userRecord.email) candidateUserIds.add(userRecord.email);
         }
       } catch (err: any) {
-        console.warn('[AdminRoutes] Error finding user in MongoDB for details:', err?.message);
+        throw classifyMongoPersistenceError(err, 'GET /api/admin/users/:userId/details');
       }
-    }
-
-    if (!userRecord) {
+    } else {
       const local = dbService.findUserById(cleanId) || dbService.findUserByEmail(cleanId);
       if (local) {
         userRecord = local;
@@ -308,27 +381,35 @@ adminRouter.get('/users/:userId/details', async (req: Request, res: Response) =>
     const idList = Array.from(candidateUserIds);
     let tasks: any[] = [];
     let habits: any[] = [];
-    let completions: any[] = [];
+    let habitCompletionsTotal = 0;
     let focusSessions: any[] = [];
 
-    if (isMongoConnected()) {
+    if (useMongo) {
       try {
-        [tasks, habits, completions, focusSessions] = await Promise.all([
-          TaskModel.find({ userId: { $in: idList } }).sort({ createdAt: -1 }).lean(),
-          HabitModel.find({ userId: { $in: idList } }).sort({ createdAt: -1 }).lean(),
-          HabitCompletionModel.find({ userId: { $in: idList } }).lean(),
-          FocusSessionModel.find({ userId: { $in: idList } }).sort({ startedAt: -1 }).lean(),
+        [tasks, habits, habitCompletionsTotal, focusSessions] = await Promise.all([
+          TaskModel.find({ userId: { $in: idList } })
+            .select(
+              'id title category date scheduledDate completed status createdAt updatedAt isStudySession studySubject studyTopic questionsAttempted questionsCorrect accuracy'
+            )
+            .sort({ createdAt: -1 })
+            .lean(),
+          HabitModel.find({ userId: { $in: idList } })
+            .select('id active createdAt')
+            .sort({ createdAt: -1 })
+            .lean(),
+          HabitCompletionModel.countDocuments({ userId: { $in: idList } }),
+          FocusSessionModel.find({ userId: { $in: idList } })
+            .select('taskTitle actualSecondsSpent durationSeconds startedAt date')
+            .sort({ startedAt: -1 })
+            .lean(),
         ]);
-      } catch {
-        tasks = dbService.getTasks(cleanId);
-        habits = dbService.getHabits(cleanId);
-        completions = dbService.getHabitCompletions(cleanId);
-        focusSessions = dbService.getFocusSessions(cleanId);
+      } catch (err: any) {
+        throw classifyMongoPersistenceError(err, 'GET /api/admin/users/:userId/details');
       }
     } else {
       tasks = dbService.getTasks(cleanId);
       habits = dbService.getHabits(cleanId);
-      completions = dbService.getHabitCompletions(cleanId);
+      habitCompletionsTotal = dbService.getHabitCompletions(cleanId).length;
       focusSessions = dbService.getFocusSessions(cleanId);
     }
 
@@ -352,7 +433,7 @@ adminRouter.get('/users/:userId/details', async (req: Request, res: Response) =>
         completionRate: tasks.length > 0 ? Math.round((completedTasksCount / tasks.length) * 100) : 0,
         totalHabits: habits.length,
         activeHabits: habits.filter((h) => h.active).length,
-        habitCompletionsTotal: completions.length,
+        habitCompletionsTotal,
         focusSessionsCount: focusSessions.length,
         focusMinutesTotal: Math.round(totalFocusSecs / 60),
         mockTestsCount: mockTests.length,
@@ -386,11 +467,15 @@ adminRouter.get('/users/:userId/details', async (req: Request, res: Response) =>
 
     return res.json({ success: true, user: userProfile });
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: err?.message || 'Failed to fetch user details' });
+    if (err instanceof DatabasePersistenceError) {
+      return sendMongoPersistenceError(res, err);
+    }
+    console.error('[AdminRoutes] GET /users/:id error:', err?.message || err);
+    return res.status(500).json({ success: false, error: 'Failed to fetch user details' });
   }
 });
 
-// 4. PATCH /api/admin/users/:userId/role - Change User Role (Admin / Student)
+// 4. PATCH /api/admin/users/:userId/role - Change User Role (Admin / Student) + Invalidate Old Sessions
 adminRouter.patch('/users/:userId/role', async (req: Request, res: Response) => {
   try {
     const { userId } = req.params;
@@ -408,14 +493,16 @@ adminRouter.patch('/users/:userId/role', async (req: Request, res: Response) => 
       });
     }
 
+    const useMongo = await ensureAuthoritativeMongoReady('PATCH /api/admin/users/:userId/role');
+
     // Protect Last Admin
     if (role === 'user') {
       let totalAdmins = 0;
-      if (isMongoConnected()) {
+      if (useMongo) {
         try {
           totalAdmins = await UserModel.countDocuments({ role: 'admin', isDeactivated: { $ne: true } });
-        } catch {
-          totalAdmins = dbService.getAllUsers().filter((u) => u.role === 'admin' && !u.isDeactivated).length;
+        } catch (mongoErr: any) {
+          throw classifyMongoPersistenceError(mongoErr, 'PATCH /api/admin/users/:userId/role');
         }
       } else {
         totalAdmins = dbService.getAllUsers().filter((u) => u.role === 'admin' && !u.isDeactivated).length;
@@ -431,31 +518,59 @@ adminRouter.patch('/users/:userId/role', async (req: Request, res: Response) => 
 
     let updatedInMongo = false;
     let targetEmail = '';
-    if (isMongoConnected()) {
+    const affectedIds = new Set<string>([userId]);
+    let newTokenVersion: number | undefined;
+
+    if (useMongo) {
       try {
         const filter = mongoose.Types.ObjectId.isValid(userId)
           ? { $or: [{ _id: new mongoose.Types.ObjectId(userId) }, { id: userId }] }
           : { id: userId };
         const userDoc = await UserModel.findOne(filter);
         if (userDoc) {
+          const resolvedId = userDoc._id.toString();
+          if (resolvedId === adminId && role === 'user') {
+            return res.status(400).json({
+              success: false,
+              error: 'Security restriction: You cannot demote your own administrator account.',
+            });
+          }
           userDoc.role = role;
+          userDoc.tokenVersion = (typeof userDoc.tokenVersion === 'number' ? userDoc.tokenVersion : 0) + 1;
           await userDoc.save();
+          newTokenVersion = userDoc.tokenVersion;
           targetEmail = userDoc.email;
+          affectedIds.add(resolvedId);
           updatedInMongo = true;
         }
       } catch (err: any) {
-        console.warn('[AdminRoutes] Notice updating role in MongoDB:', err?.message);
+        throw classifyMongoPersistenceError(err, 'PATCH /api/admin/users/:userId/role');
       }
     }
 
-    const okLocal = dbService.updateUserRole(userId, role, adminEmail, ip);
+    const okLocal = useMongo ? false : dbService.updateUserRole(userId, role, adminEmail, ip);
+    if (useMongo && updatedInMongo) {
+      // Keep local mirror aligned if present
+      dbService.updateUserRole(userId, role, adminEmail, ip);
+    }
+
     if (!updatedInMongo && !okLocal) {
       return res.status(404).json({ success: false, error: 'User not found.' });
     }
 
+    // Immediately invalidate prior sessions for this user across instances (tokenVersion bump)
+    const localRecord = dbService.findUserById(userId) as any;
+    const minTokenVersion =
+      typeof newTokenVersion === 'number'
+        ? newTokenVersion
+        : typeof localRecord?.tokenVersion === 'number'
+          ? localRecord.tokenVersion
+          : undefined;
+    authService.invalidateUserSessions(Array.from(affectedIds), { minTokenVersion });
+
     // Log to Audit Log
     const auditText = `Changed role of user ${targetEmail || userId} to "${role.toUpperCase()}".`;
-    if (isMongoConnected()) {
+    if (useMongo) {
       try {
         await AuditLogModel.create({
           id: `audit_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`,
@@ -468,7 +583,7 @@ adminRouter.patch('/users/:userId/role', async (req: Request, res: Response) => 
           status: 'SUCCESS',
           ip,
           timestamp: new Date().toISOString(),
-          metadata: { newRole: role },
+          metadata: { newRole: role, sessionsInvalidated: true },
         });
       } catch {}
     }
@@ -478,59 +593,104 @@ adminRouter.patch('/users/:userId/role', async (req: Request, res: Response) => 
       targetUserId: userId,
       targetUserEmail: targetEmail,
       status: 'SUCCESS',
-      metadata: { newRole: role },
+      metadata: { newRole: role, sessionsInvalidated: true },
     });
 
-    return res.json({ success: true, message: `User role updated to ${role.toUpperCase()}.` });
+    return res.json({
+      success: true,
+      message: `User role updated to ${role.toUpperCase()}. Existing sessions have been invalidated.`,
+    });
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: err?.message || 'Failed to update user role' });
+    if (err instanceof DatabasePersistenceError) {
+      return sendMongoPersistenceError(res, err);
+    }
+    console.error('[AdminRoutes] PATCH /users/:id/role error:', err?.message || err);
+    return res.status(500).json({ success: false, error: 'Failed to update user role' });
   }
 });
 
-// 5. PATCH /api/admin/users/:userId/status - Deactivate / Reactivate User
+// 5. PATCH /api/admin/users/:userId/status - Deactivate / Reactivate User + Session Invalidation
 adminRouter.patch('/users/:userId/status', async (req: Request, res: Response) => {
   try {
     const { userId } = req.params;
     const { isDeactivated } = req.body || {};
+    const deactivate = Boolean(isDeactivated);
     const { adminId, adminEmail, ip } = getAdminContext(req);
 
     // Prevent Self-Suspension
-    if (adminId === userId && isDeactivated) {
+    if (adminId === userId && deactivate) {
       return res.status(400).json({
         success: false,
         error: 'Security restriction: You cannot suspend your own administrator account.',
       });
     }
 
+    const useMongo = await ensureAuthoritativeMongoReady('PATCH /api/admin/users/:userId/status');
+
     let targetEmail = '';
     let updatedInMongo = false;
-    if (isMongoConnected()) {
+    const affectedIds = new Set<string>([userId]);
+    let newTokenVersion: number | undefined;
+
+    if (useMongo) {
       try {
         const filter = mongoose.Types.ObjectId.isValid(userId)
           ? { $or: [{ _id: new mongoose.Types.ObjectId(userId) }, { id: userId }] }
           : { id: userId };
         const userDoc = await UserModel.findOne(filter);
         if (userDoc) {
-          userDoc.isDeactivated = Boolean(isDeactivated);
-          userDoc.deactivatedAt = isDeactivated ? new Date() : null;
+          const resolvedId = userDoc._id.toString();
+          if (resolvedId === adminId && deactivate) {
+            return res.status(400).json({
+              success: false,
+              error: 'Security restriction: You cannot suspend your own administrator account.',
+            });
+          }
+          userDoc.isDeactivated = deactivate;
+          userDoc.deactivatedAt = deactivate ? new Date() : null;
+          if (deactivate) {
+            userDoc.tokenVersion = (typeof userDoc.tokenVersion === 'number' ? userDoc.tokenVersion : 0) + 1;
+            newTokenVersion = userDoc.tokenVersion;
+          }
           await userDoc.save();
           targetEmail = userDoc.email;
+          affectedIds.add(resolvedId);
           updatedInMongo = true;
         }
       } catch (err: any) {
-        console.warn('[AdminRoutes] Notice updating status in MongoDB:', err?.message);
+        throw classifyMongoPersistenceError(err, 'PATCH /api/admin/users/:userId/status');
       }
     }
 
-    const okLocal = dbService.adminToggleUserStatus(userId, Boolean(isDeactivated), adminEmail, ip);
+    const okLocal = useMongo ? false : dbService.adminToggleUserStatus(userId, deactivate, adminEmail, ip);
+    if (useMongo && updatedInMongo) {
+      dbService.adminToggleUserStatus(userId, deactivate, adminEmail, ip);
+    }
+
     if (!updatedInMongo && !okLocal) {
       return res.status(404).json({ success: false, error: 'User not found.' });
     }
 
-    const actionName = isDeactivated ? 'SUSPEND_USER' : 'ACTIVATE_USER';
-    const auditText = `User account ${isDeactivated ? 'SUSPENDED' : 'REACTIVATED'}: ${targetEmail || userId}`;
+    if (deactivate) {
+      const localRecord = dbService.findUserById(userId) as any;
+      const minTokenVersion =
+        typeof newTokenVersion === 'number'
+          ? newTokenVersion
+          : typeof localRecord?.tokenVersion === 'number'
+            ? localRecord.tokenVersion
+            : undefined;
+      authService.invalidateUserSessions(Array.from(affectedIds), {
+        isDeactivated: true,
+        minTokenVersion,
+      });
+    } else {
+      authService.markUserReactivated(Array.from(affectedIds));
+    }
 
-    if (isMongoConnected()) {
+    const actionName = deactivate ? 'SUSPEND_USER' : 'ACTIVATE_USER';
+    const auditText = `User account ${deactivate ? 'SUSPENDED' : 'REACTIVATED'}: ${targetEmail || userId}`;
+
+    if (useMongo) {
       try {
         await AuditLogModel.create({
           id: `audit_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`,
@@ -556,27 +716,39 @@ adminRouter.patch('/users/:userId/status', async (req: Request, res: Response) =
 
     return res.json({
       success: true,
-      message: `User account has been ${isDeactivated ? 'suspended' : 'reactivated'}.`,
+      message: `User account has been ${deactivate ? 'suspended' : 'reactivated'}.`,
     });
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: err?.message || 'Failed to update user status' });
+    if (err instanceof DatabasePersistenceError) {
+      return sendMongoPersistenceError(res, err);
+    }
+    console.error('[AdminRoutes] PATCH /users/:id/status error:', err?.message || err);
+    return res.status(500).json({ success: false, error: 'Failed to update user status' });
   }
 });
 
-// 6. POST /api/admin/users/:userId/reset-password - Direct Password Override
+// 6. POST /api/admin/users/:userId/reset-password - Direct Password Override + Session Invalidation
 adminRouter.post('/users/:userId/reset-password', async (req: Request, res: Response) => {
   try {
     const { userId } = req.params;
     const { newPassword } = req.body || {};
-    if (!newPassword || typeof newPassword !== 'string' || newPassword.length < 6) {
+    if (!newPassword || typeof newPassword !== 'string' || newPassword.length < 6 || newPassword.trim().length === 0) {
       return res.status(400).json({ success: false, error: 'New password must be at least 6 characters.' });
     }
+    if (Buffer.byteLength(newPassword, 'utf8') > 72) {
+      return res.status(400).json({ success: false, error: 'New password must be 72 characters or fewer.' });
+    }
+
+    const useMongo = await ensureAuthoritativeMongoReady('POST /api/admin/users/:userId/reset-password');
     const newHash = await bcrypt.hash(newPassword, 12);
     const { adminId, adminEmail, ip } = getAdminContext(req);
 
     let updatedInMongo = false;
     let targetEmail = '';
-    if (isMongoConnected()) {
+    const affectedIds = new Set<string>([userId]);
+    let newTokenVersion: number | undefined;
+
+    if (useMongo) {
       try {
         const filter = mongoose.Types.ObjectId.isValid(userId)
           ? { $or: [{ _id: new mongoose.Types.ObjectId(userId) }, { id: userId }] }
@@ -584,22 +756,39 @@ adminRouter.post('/users/:userId/reset-password', async (req: Request, res: Resp
         const userDoc = await UserModel.findOne(filter);
         if (userDoc) {
           userDoc.passwordHash = newHash;
+          userDoc.tokenVersion = (typeof userDoc.tokenVersion === 'number' ? userDoc.tokenVersion : 0) + 1;
           await userDoc.save();
+          newTokenVersion = userDoc.tokenVersion;
           targetEmail = userDoc.email;
+          affectedIds.add(userDoc._id.toString());
           updatedInMongo = true;
         }
       } catch (err: any) {
-        console.warn('[AdminRoutes] Notice resetting password in MongoDB:', err?.message);
+        throw classifyMongoPersistenceError(err, 'POST /api/admin/users/:userId/reset-password');
       }
     }
 
-    const okLocal = dbService.adminResetUserPassword(userId, newHash, adminEmail, ip);
+    const okLocal = useMongo ? false : dbService.adminResetUserPassword(userId, newHash, adminEmail, ip);
+    if (useMongo && updatedInMongo) {
+      dbService.adminResetUserPassword(userId, newHash, adminEmail, ip);
+    }
+
     if (!updatedInMongo && !okLocal) {
       return res.status(404).json({ success: false, error: 'User not found.' });
     }
 
+    // Immediately invalidate all existing sessions for the target user
+    const localRecord = dbService.findUserById(userId) as any;
+    const minTokenVersion =
+      typeof newTokenVersion === 'number'
+        ? newTokenVersion
+        : typeof localRecord?.tokenVersion === 'number'
+          ? localRecord.tokenVersion
+          : undefined;
+    authService.invalidateUserSessions(Array.from(affectedIds), { minTokenVersion });
+
     const auditText = `Admin reset password for user: ${targetEmail || userId}`;
-    if (isMongoConnected()) {
+    if (useMongo) {
       try {
         await AuditLogModel.create({
           id: `audit_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`,
@@ -612,6 +801,7 @@ adminRouter.post('/users/:userId/reset-password', async (req: Request, res: Resp
           status: 'SUCCESS',
           ip,
           timestamp: new Date().toISOString(),
+          metadata: { sessionsInvalidated: true },
         });
       } catch {}
     }
@@ -621,11 +811,19 @@ adminRouter.post('/users/:userId/reset-password', async (req: Request, res: Resp
       targetUserId: userId,
       targetUserEmail: targetEmail,
       status: 'SUCCESS',
+      metadata: { sessionsInvalidated: true },
     });
 
-    return res.json({ success: true, message: 'Password has been reset successfully.' });
+    return res.json({
+      success: true,
+      message: 'Password has been reset successfully. Existing user sessions have been invalidated.',
+    });
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: err?.message || 'Failed to reset password' });
+    if (err instanceof DatabasePersistenceError) {
+      return sendMongoPersistenceError(res, err);
+    }
+    console.error('[AdminRoutes] POST /users/:id/reset-password error:', err?.message || err);
+    return res.status(500).json({ success: false, error: 'Failed to reset password' });
   }
 });
 
@@ -658,52 +856,68 @@ adminRouter.delete('/users/:userId', async (req: Request, res: Response) => {
       deletionSummary: result.deletionSummary,
     });
   } catch (err: any) {
-    console.error('[AdminRoutes] Cascade user deletion error:', err);
+    console.error('[AdminRoutes] Cascade user deletion error:', err?.message || err);
     return res.status(500).json({
       success: false,
-      error: err?.message || 'Server error occurred during user cascade deletion.',
+      error: 'Server error occurred during user cascade deletion.',
     });
   }
 });
 
-// 8. GET & POST /api/admin/flow-settings - Project Flow & Feature Switches
-adminRouter.get('/flow-settings', (_req: Request, res: Response) => {
+// 8. GET & POST /api/admin/flow-settings - Project Flow & Feature Switches (Persistent MongoDB)
+adminRouter.get('/flow-settings', async (_req: Request, res: Response) => {
   try {
-    const flowSettings = dbService.getSystemFlowSettings();
-    res.json({ success: true, flowSettings });
+    const flowSettings = await platformConfigService.getSystemFlowSettings();
+    return res.json({ success: true, flowSettings });
   } catch (err: any) {
-    res.status(500).json({ success: false, error: err?.message || 'Failed to fetch flow settings' });
+    if (err instanceof DatabasePersistenceError) {
+      return sendMongoPersistenceError(res, err);
+    }
+    console.error('[AdminRoutes] GET /flow-settings error:', err?.message || err);
+    return res.status(500).json({ success: false, error: 'Failed to fetch flow settings' });
   }
 });
 
-adminRouter.post('/flow-settings', (req: Request, res: Response) => {
+adminRouter.post('/flow-settings', async (req: Request, res: Response) => {
   try {
-    const { adminEmail, ip } = getAdminContext(req);
-    const updated = dbService.updateSystemFlowSettings(req.body || {}, adminEmail, ip);
-    res.json({ success: true, flowSettings: updated });
+    const { adminId, adminEmail, ip } = getAdminContext(req);
+    const updated = await platformConfigService.updateSystemFlowSettings(req.body || {}, {
+      adminId,
+      adminEmail,
+      ip,
+    });
+    return res.json({ success: true, flowSettings: updated });
   } catch (err: any) {
-    res.status(500).json({ success: false, error: err?.message || 'Failed to update flow settings' });
+    if (err instanceof DatabasePersistenceError) {
+      return sendMongoPersistenceError(res, err);
+    }
+    console.error('[AdminRoutes] POST /flow-settings error:', err?.message || err);
+    return res.status(500).json({ success: false, error: 'Failed to update flow settings' });
   }
 });
 
-// 9. Announcements API
-adminRouter.get('/announcements', (_req: Request, res: Response) => {
+// 9. Announcements API (Persistent MongoDB)
+adminRouter.get('/announcements', async (_req: Request, res: Response) => {
   try {
-    const announcements = dbService.getAnnouncements(false);
-    res.json({ success: true, announcements });
+    const announcements = await platformConfigService.getAnnouncements(false);
+    return res.json({ success: true, announcements });
   } catch (err: any) {
-    res.status(500).json({ success: false, error: err?.message || 'Failed to get announcements' });
+    if (err instanceof DatabasePersistenceError) {
+      return sendMongoPersistenceError(res, err);
+    }
+    console.error('[AdminRoutes] GET /announcements error:', err?.message || err);
+    return res.status(500).json({ success: false, error: 'Failed to get announcements' });
   }
 });
 
-adminRouter.post('/announcements', (req: Request, res: Response) => {
+adminRouter.post('/announcements', async (req: Request, res: Response) => {
   try {
     const { title, message, type = 'info', pinned = false, active = true } = req.body || {};
-    if (!title || !message) {
+    if (typeof title !== 'string' || !title.trim() || typeof message !== 'string' || !message.trim()) {
       return res.status(400).json({ success: false, error: 'Title and message are required.' });
     }
-    const { adminEmail, ip } = getAdminContext(req);
-    const created = dbService.createAnnouncement(
+    const { adminId, adminEmail, ip } = getAdminContext(req);
+    const created = await platformConfigService.createAnnouncement(
       {
         title: title.trim(),
         message: message.trim(),
@@ -712,63 +926,91 @@ adminRouter.post('/announcements', (req: Request, res: Response) => {
         active: Boolean(active),
         authorName: (req.user?.name || adminEmail.split('@')[0]) + ' (Admin)',
       },
-      adminEmail,
-      ip
+      { adminId, adminEmail, ip }
     );
-    res.status(201).json({ success: true, announcement: created });
+    return res.status(201).json({ success: true, announcement: created });
   } catch (err: any) {
-    res.status(500).json({ success: false, error: err?.message || 'Failed to create announcement' });
+    if (err instanceof DatabasePersistenceError) {
+      return sendMongoPersistenceError(res, err);
+    }
+    console.error('[AdminRoutes] POST /announcements error:', err?.message || err);
+    return res.status(500).json({ success: false, error: 'Failed to create announcement' });
   }
 });
 
-adminRouter.patch('/announcements/:id', (req: Request, res: Response) => {
+adminRouter.patch('/announcements/:id', async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const { adminEmail, ip } = getAdminContext(req);
-    const ok = dbService.updateAnnouncement(id, req.body || {}, adminEmail, ip);
+    const { adminId, adminEmail, ip } = getAdminContext(req);
+    const ok = await platformConfigService.updateAnnouncement(id, req.body || {}, {
+      adminId,
+      adminEmail,
+      ip,
+    });
     if (!ok) {
       return res.status(404).json({ success: false, error: 'Announcement not found.' });
     }
-    res.json({ success: true, message: 'Announcement updated.' });
+    return res.json({ success: true, message: 'Announcement updated.' });
   } catch (err: any) {
-    res.status(500).json({ success: false, error: err?.message || 'Failed to update announcement' });
+    if (err instanceof DatabasePersistenceError) {
+      return sendMongoPersistenceError(res, err);
+    }
+    console.error('[AdminRoutes] PATCH /announcements/:id error:', err?.message || err);
+    return res.status(500).json({ success: false, error: 'Failed to update announcement' });
   }
 });
 
-adminRouter.delete('/announcements/:id', (req: Request, res: Response) => {
+adminRouter.delete('/announcements/:id', async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const { adminEmail, ip } = getAdminContext(req);
-    const ok = dbService.deleteAnnouncement(id, adminEmail, ip);
+    const { adminId, adminEmail, ip } = getAdminContext(req);
+    const ok = await platformConfigService.deleteAnnouncement(id, { adminId, adminEmail, ip });
     if (!ok) {
       return res.status(404).json({ success: false, error: 'Announcement not found.' });
     }
-    res.json({ success: true, message: 'Announcement deleted.' });
+    return res.json({ success: true, message: 'Announcement deleted.' });
   } catch (err: any) {
-    res.status(500).json({ success: false, error: err?.message || 'Failed to delete announcement' });
+    if (err instanceof DatabasePersistenceError) {
+      return sendMongoPersistenceError(res, err);
+    }
+    console.error('[AdminRoutes] DELETE /announcements/:id error:', err?.message || err);
+    return res.status(500).json({ success: false, error: 'Failed to delete announcement' });
   }
 });
 
-// 10. Curated Study Templates API
-adminRouter.get('/templates', (_req: Request, res: Response) => {
+// 10. Curated Study Templates API (Persistent MongoDB)
+adminRouter.get('/templates', async (_req: Request, res: Response) => {
   try {
-    const templates = dbService.getCuratedTemplates(false);
-    res.json({ success: true, templates });
+    const templates = await platformConfigService.getCuratedTemplates(false);
+    return res.json({ success: true, templates });
   } catch (err: any) {
-    res.status(500).json({ success: false, error: err?.message || 'Failed to get templates' });
+    if (err instanceof DatabasePersistenceError) {
+      return sendMongoPersistenceError(res, err);
+    }
+    console.error('[AdminRoutes] GET /templates error:', err?.message || err);
+    return res.status(500).json({ success: false, error: 'Failed to get templates' });
   }
 });
 
-adminRouter.post('/templates', (req: Request, res: Response) => {
+adminRouter.post('/templates', async (req: Request, res: Response) => {
   try {
-    const { title, description, targetDailyHours = 4, tags = [], recommendedHabits = [], recommendedTopics = [], isActive = true, id } = req.body || {};
-    if (!title || !description) {
+    const {
+      title,
+      description,
+      targetDailyHours = 4,
+      tags = [],
+      recommendedHabits = [],
+      recommendedTopics = [],
+      isActive = true,
+      id,
+    } = req.body || {};
+    if (typeof title !== 'string' || !title.trim() || typeof description !== 'string' || !description.trim()) {
       return res.status(400).json({ success: false, error: 'Title and description are required.' });
     }
-    const { adminEmail, ip } = getAdminContext(req);
-    const saved = dbService.saveCuratedTemplate(
+    const { adminId, adminEmail, ip } = getAdminContext(req);
+    const saved = await platformConfigService.saveCuratedTemplate(
       {
-        id,
+        id: typeof id === 'string' ? id : undefined,
         title: title.trim(),
         description: description.trim(),
         targetDailyHours: Number(targetDailyHours) || 4,
@@ -777,26 +1019,33 @@ adminRouter.post('/templates', (req: Request, res: Response) => {
         recommendedTopics: Array.isArray(recommendedTopics) ? recommendedTopics : [],
         isActive: Boolean(isActive),
       },
-      adminEmail,
-      ip
+      { adminId, adminEmail, ip }
     );
-    res.json({ success: true, template: saved });
+    return res.json({ success: true, template: saved });
   } catch (err: any) {
-    res.status(500).json({ success: false, error: err?.message || 'Failed to save template' });
+    if (err instanceof DatabasePersistenceError) {
+      return sendMongoPersistenceError(res, err);
+    }
+    console.error('[AdminRoutes] POST /templates error:', err?.message || err);
+    return res.status(500).json({ success: false, error: 'Failed to save template' });
   }
 });
 
-adminRouter.delete('/templates/:id', (req: Request, res: Response) => {
+adminRouter.delete('/templates/:id', async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const { adminEmail, ip } = getAdminContext(req);
-    const ok = dbService.deleteCuratedTemplate(id, adminEmail, ip);
+    const { adminId, adminEmail, ip } = getAdminContext(req);
+    const ok = await platformConfigService.deleteCuratedTemplate(id, { adminId, adminEmail, ip });
     if (!ok) {
       return res.status(404).json({ success: false, error: 'Template not found.' });
     }
-    res.json({ success: true, message: 'Template removed.' });
+    return res.json({ success: true, message: 'Template removed.' });
   } catch (err: any) {
-    res.status(500).json({ success: false, error: err?.message || 'Failed to delete template' });
+    if (err instanceof DatabasePersistenceError) {
+      return sendMongoPersistenceError(res, err);
+    }
+    console.error('[AdminRoutes] DELETE /templates/:id error:', err?.message || err);
+    return res.status(500).json({ success: false, error: 'Failed to delete template' });
   }
 });
 
@@ -804,9 +1053,10 @@ adminRouter.delete('/templates/:id', (req: Request, res: Response) => {
 adminRouter.get('/audit-logs', async (req: Request, res: Response) => {
   try {
     const { search, action } = req.query;
+    const useMongo = await ensureAuthoritativeMongoReady('GET /api/admin/audit-logs');
     let logs: SystemAuditLog[] = [];
 
-    if (isMongoConnected()) {
+    if (useMongo) {
       try {
         const mongoLogs = await AuditLogModel.find().sort({ createdAt: -1 }).limit(200).lean();
         logs = mongoLogs.map((l: any) => ({
@@ -823,20 +1073,11 @@ adminRouter.get('/audit-logs', async (req: Request, res: Response) => {
           metadata: l.metadata,
         }));
       } catch (err: any) {
-        console.warn('[AdminRoutes] MongoDB audit logs query fallback:', err?.message);
-        logs = dbService.getAuditLogs();
+        throw classifyMongoPersistenceError(err, 'GET /api/admin/audit-logs');
       }
     } else {
       logs = dbService.getAuditLogs();
     }
-
-    // Merge in local dbService logs if any not present
-    const localLogs = dbService.getAuditLogs();
-    localLogs.forEach((ll) => {
-      if (!logs.some((l) => l.id === ll.id)) {
-        logs.push(ll);
-      }
-    });
 
     // Filter
     if (typeof action === 'string' && action !== 'all' && action.trim()) {
@@ -856,9 +1097,13 @@ adminRouter.get('/audit-logs', async (req: Request, res: Response) => {
     // Sort descending by timestamp
     logs.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
 
-    res.json({ success: true, auditLogs: logs });
+    return res.json({ success: true, auditLogs: logs });
   } catch (err: any) {
-    res.status(500).json({ success: false, error: err?.message || 'Failed to get audit logs' });
+    if (err instanceof DatabasePersistenceError) {
+      return sendMongoPersistenceError(res, err);
+    }
+    console.error('[AdminRoutes] GET /audit-logs error:', err?.message || err);
+    return res.status(500).json({ success: false, error: 'Failed to get audit logs' });
   }
 });
 
@@ -867,66 +1112,97 @@ adminRouter.get('/analytics', (req: Request, res: Response) => {
   try {
     const days = parseInt(req.query.days as string, 10) || 7;
     const analytics = dbService.getAdminAnalytics(days);
-    res.json({ success: true, analytics });
+    return res.json({ success: true, analytics });
   } catch (err: any) {
-    res.status(500).json({ success: false, error: err?.message || 'Failed to generate analytics' });
+    console.error('[AdminRoutes] GET /analytics error:', err?.message || err);
+    return res.status(500).json({ success: false, error: 'Failed to generate analytics' });
   }
 });
 
-// 13. Smart AI & Heuristic Flow Suggestions for Admin
-adminRouter.get('/smart-suggestions', (_req: Request, res: Response) => {
+// 13. Smart AI & Heuristic Flow Suggestions for Admin (Persistent Dismissals)
+adminRouter.get('/smart-suggestions', async (_req: Request, res: Response) => {
   try {
-    const suggestions = dbService.getAdminSmartSuggestions();
-    res.json({ success: true, suggestions });
+    const dismissedIds = new Set(await platformConfigService.getDismissedSmartSuggestionIds());
+    const suggestions = dbService.getAdminSmartSuggestions().filter((s) => !dismissedIds.has(s.id));
+    return res.json({ success: true, suggestions });
   } catch (err: any) {
-    res.status(500).json({ success: false, error: err?.message || 'Failed to generate suggestions' });
+    if (err instanceof DatabasePersistenceError) {
+      return sendMongoPersistenceError(res, err);
+    }
+    console.error('[AdminRoutes] GET /smart-suggestions error:', err?.message || err);
+    return res.status(500).json({ success: false, error: 'Failed to generate suggestions' });
   }
 });
 
-adminRouter.post('/smart-suggestions/:id/dismiss', (req: Request, res: Response) => {
-  try {
-    const { id } = req.params;
-    dbService.dismissSmartSuggestion(id);
-    res.json({ success: true, message: 'Suggestion dismissed' });
-  } catch (err: any) {
-    res.status(500).json({ success: false, error: err?.message || 'Failed to dismiss suggestion' });
-  }
-});
-
-// 14. Student Feedback & Suggestions Review
-adminRouter.get('/student-suggestions', (_req: Request, res: Response) => {
-  try {
-    const suggestions = dbService.getStudentSuggestions();
-    res.json({ success: true, suggestions });
-  } catch (err: any) {
-    res.status(500).json({ success: false, error: err?.message || 'Failed to get student suggestions' });
-  }
-});
-
-adminRouter.patch('/student-suggestions/:id', (req: Request, res: Response) => {
+adminRouter.post('/smart-suggestions/:id/dismiss', async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const { adminEmail } = getAdminContext(req);
-    const ok = dbService.updateStudentSuggestion(id, req.body || {}, adminEmail);
+    const { adminId, adminEmail, ip } = getAdminContext(req);
+    await platformConfigService.dismissSmartSuggestion(id, { adminId, adminEmail, ip });
+    return res.json({ success: true, message: 'Suggestion dismissed' });
+  } catch (err: any) {
+    if (err instanceof DatabasePersistenceError) {
+      return sendMongoPersistenceError(res, err);
+    }
+    console.error('[AdminRoutes] POST /smart-suggestions/:id/dismiss error:', err?.message || err);
+    return res.status(500).json({ success: false, error: 'Failed to dismiss suggestion' });
+  }
+});
+
+// 14. Student Feedback & Suggestions Review (Persistent MongoDB)
+adminRouter.get('/student-suggestions', async (_req: Request, res: Response) => {
+  try {
+    const suggestions = await platformConfigService.getStudentSuggestions();
+    return res.json({ success: true, suggestions });
+  } catch (err: any) {
+    if (err instanceof DatabasePersistenceError) {
+      return sendMongoPersistenceError(res, err);
+    }
+    console.error('[AdminRoutes] GET /student-suggestions error:', err?.message || err);
+    return res.status(500).json({ success: false, error: 'Failed to get student suggestions' });
+  }
+});
+
+adminRouter.patch('/student-suggestions/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { adminId, adminEmail, ip } = getAdminContext(req);
+    const ok = await platformConfigService.updateStudentSuggestion(id, req.body || {}, {
+      adminId,
+      adminEmail,
+      ip,
+    });
     if (!ok) {
       return res.status(404).json({ success: false, error: 'Suggestion not found' });
     }
-    res.json({ success: true, message: 'Suggestion updated' });
+    return res.json({ success: true, message: 'Suggestion updated' });
   } catch (err: any) {
-    res.status(500).json({ success: false, error: err?.message || 'Failed to update suggestion' });
+    if (err instanceof DatabasePersistenceError) {
+      return sendMongoPersistenceError(res, err);
+    }
+    console.error('[AdminRoutes] PATCH /student-suggestions/:id error:', err?.message || err);
+    return res.status(500).json({ success: false, error: 'Failed to update suggestion' });
   }
 });
 
-adminRouter.delete('/student-suggestions/:id', (req: Request, res: Response) => {
+adminRouter.delete('/student-suggestions/:id', async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const { adminEmail } = getAdminContext(req);
-    const ok = dbService.deleteStudentSuggestion(id, adminEmail);
+    const { adminId, adminEmail, ip } = getAdminContext(req);
+    const ok = await platformConfigService.deleteStudentSuggestion(id, {
+      adminId,
+      adminEmail,
+      ip,
+    });
     if (!ok) {
       return res.status(404).json({ success: false, error: 'Suggestion not found' });
     }
-    res.json({ success: true, message: 'Suggestion deleted' });
+    return res.json({ success: true, message: 'Suggestion deleted' });
   } catch (err: any) {
-    res.status(500).json({ success: false, error: err?.message || 'Failed to delete suggestion' });
+    if (err instanceof DatabasePersistenceError) {
+      return sendMongoPersistenceError(res, err);
+    }
+    console.error('[AdminRoutes] DELETE /student-suggestions/:id error:', err?.message || err);
+    return res.status(500).json({ success: false, error: 'Failed to delete suggestion' });
   }
 });

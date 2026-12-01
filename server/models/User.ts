@@ -12,6 +12,7 @@ export interface IUser extends Document {
   lastLoginAt?: Date;
   isDeactivated?: boolean;
   deactivatedAt?: Date | null;
+  tokenVersion?: number;
 }
 
 const UserSchema: Schema = new Schema(
@@ -86,11 +87,18 @@ const UserSchema: Schema = new Schema(
       type: Date,
       default: null,
     },
+    tokenVersion: {
+      type: Number,
+      default: 0,
+    },
   },
   {
     timestamps: true,
   }
 );
+
+UserSchema.index({ role: 1, isDeactivated: 1 });
+UserSchema.index({ createdAt: -1 });
 
 // Prevent multiple model compilation errors during hot reloads or serverless warm containers
 export const UserModel: mongoose.Model<IUser> =

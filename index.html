@@ -35,14 +35,19 @@
         } catch (e) {}
       })();
     </script>
-    <link rel="apple-touch-icon" href="/assets/aistudio/image_12735f18.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <script>
       (function() {
-        // Purge outdated v3-workbox static cache that could hold stale dev ESM modules
+        // Purge outdated v3-workbox static caches and legacy private API sync cache
         if ('caches' in window) {
           caches.keys().then(function(keys) {
             keys.forEach(function(key) {
-              if (key.indexOf('v3-workbox') !== -1 || key.indexOf('workbox-precache') !== -1) {
+              if (
+                key.indexOf('v3-workbox') !== -1 ||
+                key.indexOf('workbox-precache') !== -1 ||
+                key === 'api-sync-cache' ||
+                key.indexOf('api-sync') !== -1
+              ) {
                 caches.delete(key);
               }
             });

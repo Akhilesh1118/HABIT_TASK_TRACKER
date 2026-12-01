@@ -133,7 +133,15 @@ export const StatsBannerSkeleton: React.FC = () => {
   );
 };
 
-export const StatsBanner: React.FC<StatsBannerProps> = ({
+const handleCardKeyDown = (handler?: () => void) => (e: React.KeyboardEvent) => {
+  if (!handler) return;
+  if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault();
+    handler();
+  }
+};
+
+export const StatsBanner: React.FC<StatsBannerProps> = React.memo(({
   stats,
   focusMinutesToday = 0,
   productivityScore = 87,
@@ -159,30 +167,37 @@ export const StatsBanner: React.FC<StatsBannerProps> = ({
       {isInGrace && (
         <div
           id="banner-streak-danger-alert"
+          role="button"
+          tabIndex={0}
           onClick={onOpenStreakModal}
-          className="mb-3.5 p-3.5 sm:p-4 rounded-2xl bg-gradient-to-r from-rose-950 via-red-900 to-rose-950 text-white border-2 border-rose-500 shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer hover:border-rose-400 transition-all animate-pulse"
+          onKeyDown={handleCardKeyDown(onOpenStreakModal)}
+          className="mb-3.5 p-3.5 sm:p-4 rounded-2xl bg-rose-950 text-white border border-rose-500/80 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer hover:border-rose-400 transition-colors"
         >
           <div className="flex items-center space-x-3">
-            <div className="w-8 h-8 rounded-xl bg-rose-500/30 border border-rose-400/50 flex items-center justify-center shrink-0">
-              <AlertTriangle className="w-4 h-4 text-rose-300" />
+            <div className="w-8 h-8 rounded-xl bg-rose-500/25 border border-rose-400/40 flex items-center justify-center shrink-0">
+              <AlertTriangle className="w-4 h-4 text-rose-300" aria-hidden="true" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-black uppercase tracking-wider text-rose-300">
-                  ⚠️ Streak in Danger
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs font-bold uppercase tracking-wider text-rose-200">
+                  Streak in Danger
                 </span>
-                <span className="text-[10px] bg-rose-500 text-white font-bold px-1.5 py-0.2 rounded">
-                  Ends Tomorrow
+                <span className="text-[11px] text-rose-300 font-medium">
+                  · Ends tomorrow
                 </span>
               </div>
-              <p className="text-xs text-rose-100 font-medium mt-0.5">
-                You missed yesterday! Complete at least 1 task today or your {stats.currentStreak}-day streak permanently resets to 0 tomorrow.
+              <p className="text-xs text-rose-100/90 font-medium mt-0.5">
+                You missed yesterday. Complete at least 1 task today or your {stats.currentStreak}-day streak resets to 0 tomorrow.
               </p>
             </div>
           </div>
           <button
             type="button"
-            className="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-white text-rose-900 shrink-0 self-start sm:self-auto hover:bg-rose-50 transition-colors cursor-pointer"
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpenStreakModal?.();
+            }}
+            className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-white text-rose-950 shrink-0 self-start sm:self-auto hover:bg-rose-50 transition-colors cursor-pointer"
           >
             Save Streak Now →
           </button>
@@ -196,58 +211,64 @@ export const StatsBanner: React.FC<StatsBannerProps> = ({
         {/* 1. Productivity Score */}
         <div
           id="stat-productivity-score"
+          role={onOpenAnalytics ? 'button' : undefined}
+          tabIndex={onOpenAnalytics ? 0 : undefined}
           onClick={onOpenAnalytics}
-          className={`group bg-white dark:bg-stone-900 rounded-2xl p-3 sm:p-4 border shadow-2xs flex flex-col justify-between transition-all duration-150 min-h-[102px] sm:min-h-[112px] ${
+          onKeyDown={handleCardKeyDown(onOpenAnalytics)}
+          className={`group bg-white dark:bg-stone-900 rounded-2xl p-3.5 sm:p-4 border shadow-2xs flex flex-col justify-between transition-colors duration-150 min-h-[104px] sm:min-h-[112px] ${
             onOpenAnalytics
-              ? 'border-stone-200/80 dark:border-stone-800 hover:border-emerald-500/50 dark:hover:border-emerald-500/40 hover:bg-emerald-50/10 dark:hover:bg-emerald-950/10 cursor-pointer hover:shadow-xs'
+              ? 'border-stone-200/80 dark:border-stone-800 hover:border-emerald-500/60 dark:hover:border-emerald-500/50 hover:bg-emerald-50/20 dark:hover:bg-emerald-950/15 cursor-pointer'
               : 'border-stone-200/80 dark:border-stone-800'
           }`}
           title="View Productivity Score & Analytics Dashboard"
         >
           <div className="flex items-center justify-between text-stone-500 dark:text-stone-400">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors truncate">
+            <span className="text-xs font-medium text-stone-500 dark:text-stone-400 group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition-colors truncate">
               Productivity
             </span>
-            <TrendingUp className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+            <TrendingUp className="w-3.5 h-3.5 text-emerald-500 shrink-0" aria-hidden="true" />
           </div>
           <div className="flex items-baseline space-x-1.5 mt-1">
-            <span className="text-2xl sm:text-3xl font-extrabold font-mono text-stone-900 dark:text-stone-100 tracking-tight tabular-nums">
+            <span className="text-2xl sm:text-3xl font-bold font-mono text-stone-900 dark:text-stone-100 tracking-tight tabular-nums">
               {productivityScore}%
             </span>
-            <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-100/80 dark:bg-emerald-950/80 px-1.5 py-0.5 rounded">
+            <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-100/80 dark:bg-emerald-950/80 px-1.5 py-0.5 rounded-md">
               {productivityGrade}
             </span>
           </div>
-          <span className="text-[10px] text-stone-400 dark:text-stone-500 font-medium truncate">
-            Daily performance rating
+          <span className="text-[11px] text-stone-500 dark:text-stone-400 font-normal truncate">
+            Daily performance
           </span>
         </div>
 
         {/* 2. Focus Time Today */}
         <div
           id="stat-focus-time"
+          role={onOpenFocus ? 'button' : undefined}
+          tabIndex={onOpenFocus ? 0 : undefined}
           onClick={onOpenFocus}
-          className={`group bg-white dark:bg-stone-900 rounded-2xl p-3 sm:p-4 border shadow-2xs flex flex-col justify-between transition-all duration-150 min-h-[102px] sm:min-h-[112px] ${
+          onKeyDown={handleCardKeyDown(onOpenFocus)}
+          className={`group bg-white dark:bg-stone-900 rounded-2xl p-3.5 sm:p-4 border shadow-2xs flex flex-col justify-between transition-colors duration-150 min-h-[104px] sm:min-h-[112px] ${
             onOpenFocus
-              ? 'border-stone-200/80 dark:border-stone-800 hover:border-emerald-500/50 dark:hover:border-emerald-500/40 hover:bg-emerald-50/10 dark:hover:bg-emerald-950/10 cursor-pointer hover:shadow-xs'
+              ? 'border-stone-200/80 dark:border-stone-800 hover:border-emerald-500/60 dark:hover:border-emerald-500/50 hover:bg-emerald-50/20 dark:hover:bg-emerald-950/15 cursor-pointer'
               : 'border-stone-200/80 dark:border-stone-800'
           }`}
           title="Launch Unified Zen Focus Mode"
         >
           <div className="flex items-center justify-between text-stone-500 dark:text-stone-400">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors truncate">
+            <span className="text-xs font-medium text-stone-500 dark:text-stone-400 group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition-colors truncate">
               Focus Today
             </span>
-            <Timer className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+            <Timer className="w-3.5 h-3.5 text-emerald-500 shrink-0" aria-hidden="true" />
           </div>
           <div className="flex items-baseline space-x-1.5 mt-1">
-            <span className="text-2xl sm:text-3xl font-extrabold font-mono text-stone-900 dark:text-stone-100 tracking-tight tabular-nums">
+            <span className="text-2xl sm:text-3xl font-bold font-mono text-stone-900 dark:text-stone-100 tracking-tight tabular-nums">
               {focusMinutesToday >= 60
                 ? `${Math.floor(focusMinutesToday / 60)}h ${focusMinutesToday % 60}m`
                 : `${focusMinutesToday}m`}
             </span>
           </div>
-          <span className="text-[10px] text-stone-400 dark:text-stone-500 font-medium truncate">
+          <span className="text-[11px] text-stone-500 dark:text-stone-400 font-normal truncate">
             Deep work logged
           </span>
         </div>
@@ -255,32 +276,35 @@ export const StatsBanner: React.FC<StatsBannerProps> = ({
         {/* 3. Current Streak */}
         <div
           id="stat-current-streak"
+          role={onOpenStreakModal ? 'button' : undefined}
+          tabIndex={onOpenStreakModal ? 0 : undefined}
           onClick={onOpenStreakModal}
-          className={`group rounded-2xl p-3 sm:p-4 border shadow-2xs flex flex-col justify-between transition-all duration-150 min-h-[102px] sm:min-h-[112px] cursor-pointer hover:shadow-xs ${
+          onKeyDown={handleCardKeyDown(onOpenStreakModal)}
+          className={`group rounded-2xl p-3.5 sm:p-4 border shadow-2xs flex flex-col justify-between transition-colors duration-150 min-h-[104px] sm:min-h-[112px] cursor-pointer ${
             isInGrace
-              ? 'bg-rose-50/90 dark:bg-rose-950/50 border-rose-400 dark:border-rose-600 ring-2 ring-rose-500/30'
+              ? 'bg-rose-50/90 dark:bg-rose-950/45 border-rose-400 dark:border-rose-600'
               : isAtRisk
-              ? 'bg-amber-50/80 dark:bg-amber-950/40 border-amber-300 dark:border-amber-700/80 ring-1 ring-amber-400/30'
+              ? 'bg-amber-50/80 dark:bg-amber-950/40 border-amber-300 dark:border-amber-700/80'
               : isFrozen
-              ? 'bg-sky-50/80 dark:bg-sky-950/40 border-sky-300 dark:border-sky-700/80 ring-1 ring-sky-400/30'
-              : 'bg-white dark:bg-stone-900 border-stone-200/80 dark:border-stone-800 hover:border-orange-500/40 hover:bg-orange-50/10 dark:hover:bg-orange-950/10'
+              ? 'bg-sky-50/80 dark:bg-sky-950/40 border-sky-300 dark:border-sky-700/80'
+              : 'bg-white dark:bg-stone-900 border-stone-200/80 dark:border-stone-800 hover:border-orange-500/50 hover:bg-orange-50/15 dark:hover:bg-orange-950/15'
           }`}
           title="Streak & Protection — Click to view and manage"
         >
           <div className="flex items-center justify-between text-stone-500 dark:text-stone-400">
-            <span className="text-[11px] font-bold uppercase tracking-wider group-hover:text-orange-600 dark:group-hover:text-orange-400 transition-colors truncate">
+            <span className="text-xs font-medium group-hover:text-orange-600 dark:group-hover:text-orange-400 transition-colors truncate">
               Streak
             </span>
             <div className="flex items-center space-x-1 shrink-0">
-              {isInGrace && <AlertTriangle className="w-3.5 h-3.5 text-rose-500 animate-pulse" />}
-              {!isInGrace && isAtRisk && <AlertTriangle className="w-3.5 h-3.5 text-amber-500 animate-pulse" />}
-              {isFrozen && <Snowflake className="w-3.5 h-3.5 text-sky-500" />}
-              <Flame className="w-3.5 h-3.5 text-orange-500 fill-orange-500" />
+              {isInGrace && <AlertTriangle className="w-3.5 h-3.5 text-rose-500" aria-hidden="true" />}
+              {!isInGrace && isAtRisk && <AlertTriangle className="w-3.5 h-3.5 text-amber-500" aria-hidden="true" />}
+              {isFrozen && <Snowflake className="w-3.5 h-3.5 text-sky-500" aria-hidden="true" />}
+              <Flame className="w-3.5 h-3.5 text-orange-500 fill-orange-500" aria-hidden="true" />
             </div>
           </div>
           <div className="flex items-baseline space-x-1.5 mt-1">
             <span
-              className={`text-2xl sm:text-3xl font-extrabold font-mono tracking-tight tabular-nums ${
+              className={`text-2xl sm:text-3xl font-bold font-mono tracking-tight tabular-nums ${
                 isInGrace
                   ? 'text-rose-950 dark:text-rose-200'
                   : isAtRisk
@@ -292,113 +316,120 @@ export const StatsBanner: React.FC<StatsBannerProps> = ({
             >
               {stats.currentStreak}
             </span>
-            <span className="text-xs text-stone-400 dark:text-stone-500 font-medium">days</span>
+            <span className="text-xs text-stone-500 dark:text-stone-400 font-medium">days</span>
           </div>
-          <div className="flex items-center justify-between text-[10px] text-stone-400 dark:text-stone-500 font-medium">
-            <span className={isInGrace ? 'text-rose-600 dark:text-rose-400 font-bold' : ''}>
-              {isInGrace ? '⚠️ Ends tomorrow' : isAtRisk ? '⚠️ At Risk' : isFrozen ? '❄️ Frozen' : 'Active consistency'}
+          <div className="flex items-center justify-between text-[11px] text-stone-500 dark:text-stone-400 font-normal">
+            <span className={isInGrace ? 'text-rose-600 dark:text-rose-400 font-semibold' : ''}>
+              {isInGrace ? 'Ends tomorrow' : isAtRisk ? 'At risk' : isFrozen ? 'Frozen' : 'Active'}
             </span>
-            <span className="font-mono text-stone-400">🛡️ {availableFreezes}</span>
+            <span className="font-mono text-stone-500 dark:text-stone-400 tabular-nums" title={`${availableFreezes} streak freeze(s) available`}>
+              {availableFreezes} freeze
+            </span>
           </div>
         </div>
 
-      {/* 4. Completed Today */}
-      <div
-        id="stat-completed-today"
-        className="bg-white dark:bg-stone-900 rounded-2xl p-3 sm:p-4 border border-stone-200/80 dark:border-stone-800 shadow-2xs flex flex-col justify-between min-h-[102px] sm:min-h-[112px] transition-colors"
-      >
-        <div className="flex items-center justify-between text-stone-500 dark:text-stone-400">
-          <span className="text-[11px] font-bold uppercase tracking-wider truncate">Done Today</span>
-          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-        </div>
-        <div className="flex items-baseline space-x-1.5 mt-1">
-          <span className="text-2xl sm:text-3xl font-extrabold font-mono text-stone-900 dark:text-stone-100 tracking-tight tabular-nums">
-            {stats.completedToday}
-          </span>
-          <span className="text-xs text-stone-400 dark:text-stone-500 font-medium">items</span>
-        </div>
-        <span className="text-[10px] text-stone-400 dark:text-stone-500 font-medium truncate">
-          Tasks & habits checked
-        </span>
-      </div>
-
-      {/* 5. Completed This Week / Weekly Review */}
-      <div
-        id="stat-completed-week"
-        onClick={onOpenWeeklyReview}
-        className={`group bg-white dark:bg-stone-900 rounded-2xl p-3 sm:p-4 border shadow-2xs flex flex-col justify-between transition-all duration-150 min-h-[102px] sm:min-h-[112px] ${
-          onOpenWeeklyReview
-            ? 'border-stone-200/80 dark:border-stone-800 hover:border-indigo-500/50 dark:hover:border-indigo-500/40 hover:bg-indigo-50/10 dark:hover:bg-indigo-950/10 cursor-pointer hover:shadow-xs'
-            : 'border-stone-200/80 dark:border-stone-800'
-        }`}
-        title="Open Weekly Productivity Review"
-      >
-        <div className="flex items-center justify-between text-stone-500 dark:text-stone-400">
-          <span className="text-[11px] font-bold uppercase tracking-wider group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors truncate">
-            This Week
-          </span>
-          <Calendar className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
-        </div>
-        <div className="flex items-baseline space-x-1.5 mt-1">
-          <span className="text-2xl sm:text-3xl font-extrabold font-mono text-stone-900 dark:text-stone-100 tracking-tight tabular-nums">
-            {stats.completedThisWeek}
-          </span>
-          <span className="text-xs text-stone-400 dark:text-stone-500 font-medium">items</span>
-        </div>
-        <span className="text-[10px] text-stone-400 dark:text-stone-500 font-medium truncate">
-          Trailing 7 days progress
-        </span>
-      </div>
-
-      {/* 6. Longest Streak */}
-      <div
-        id="stat-longest-streak"
-        className="bg-white dark:bg-stone-900 rounded-2xl p-3 sm:p-4 border border-stone-200/80 dark:border-stone-800 shadow-2xs flex flex-col justify-between min-h-[102px] sm:min-h-[112px] transition-colors"
-      >
-        <div className="flex items-center justify-between text-stone-500 dark:text-stone-400">
-          <span className="text-[11px] font-bold uppercase tracking-wider truncate">All-Time Best</span>
-          <Trophy className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-        </div>
-        <div className="flex items-baseline space-x-1.5 mt-1">
-          <span className="text-2xl sm:text-3xl font-extrabold font-mono text-stone-900 dark:text-stone-100 tracking-tight tabular-nums">
-            {stats.longestStreak}
-          </span>
-          <span className="text-xs text-stone-400 dark:text-stone-500 font-medium">days</span>
-        </div>
-        <span className="text-[10px] text-stone-400 dark:text-stone-500 font-medium truncate">
-          Personal record
-        </span>
-      </div>
-
-      {/* 7. Most Consistent Habit */}
-      <div
-        id="stat-top-habit"
-        className="bg-white dark:bg-stone-900 rounded-2xl p-3 sm:p-4 border border-stone-200/80 dark:border-stone-800 shadow-2xs flex flex-col justify-between col-span-2 sm:col-span-2 lg:col-span-1 min-h-[102px] sm:min-h-[112px] transition-colors"
-      >
-        <div className="flex items-center justify-between text-stone-500 dark:text-stone-400">
-          <span className="text-[11px] font-bold uppercase tracking-wider truncate">Top Habit</span>
-          <Award className="w-3.5 h-3.5 text-purple-500 shrink-0" />
-        </div>
-        {stats.mostConsistentHabit ? (
-          <div className="truncate mt-1">
-            <p
-              className="text-xs sm:text-sm font-bold text-stone-800 dark:text-stone-200 truncate"
-              title={stats.mostConsistentHabit.name}
-            >
-              {stats.mostConsistentHabit.name}
-            </p>
-            <p className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 font-semibold mt-0.5 truncate">
-              {stats.mostConsistentHabit.completionCount} checks
-            </p>
+        {/* 4. Completed Today */}
+        <div
+          id="stat-completed-today"
+          className="bg-white dark:bg-stone-900 rounded-2xl p-3.5 sm:p-4 border border-stone-200/80 dark:border-stone-800 shadow-2xs flex flex-col justify-between min-h-[104px] sm:min-h-[112px] transition-colors"
+        >
+          <div className="flex items-center justify-between text-stone-500 dark:text-stone-400">
+            <span className="text-xs font-medium truncate">Done Today</span>
+            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" aria-hidden="true" />
           </div>
-        ) : (
-          <span className="text-xs text-stone-400 mt-1">Tracking started</span>
-        )}
-        <span className="text-[10px] text-stone-400 dark:text-stone-500 font-medium truncate">
-          Highest frequency
-        </span>
-      </div>
-    </section>
-  </div>
-);
-};
+          <div className="flex items-baseline space-x-1.5 mt-1">
+            <span className="text-2xl sm:text-3xl font-bold font-mono text-stone-900 dark:text-stone-100 tracking-tight tabular-nums">
+              {stats.completedToday}
+            </span>
+            <span className="text-xs text-stone-500 dark:text-stone-400 font-medium">items</span>
+          </div>
+          <span className="text-[11px] text-stone-500 dark:text-stone-400 font-normal truncate">
+            Tasks &amp; habits done
+          </span>
+        </div>
+
+        {/* 5. Completed This Week / Weekly Review */}
+        <div
+          id="stat-completed-week"
+          role={onOpenWeeklyReview ? 'button' : undefined}
+          tabIndex={onOpenWeeklyReview ? 0 : undefined}
+          onClick={onOpenWeeklyReview}
+          onKeyDown={handleCardKeyDown(onOpenWeeklyReview)}
+          className={`group bg-white dark:bg-stone-900 rounded-2xl p-3.5 sm:p-4 border shadow-2xs flex flex-col justify-between transition-colors duration-150 min-h-[104px] sm:min-h-[112px] ${
+            onOpenWeeklyReview
+              ? 'border-stone-200/80 dark:border-stone-800 hover:border-indigo-500/50 dark:hover:border-indigo-500/40 hover:bg-indigo-50/15 dark:hover:bg-indigo-950/15 cursor-pointer'
+              : 'border-stone-200/80 dark:border-stone-800'
+          }`}
+          title="Open Weekly Productivity Review"
+        >
+          <div className="flex items-center justify-between text-stone-500 dark:text-stone-400">
+            <span className="text-xs font-medium group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors truncate">
+              This Week
+            </span>
+            <Calendar className="w-3.5 h-3.5 text-indigo-500 shrink-0" aria-hidden="true" />
+          </div>
+          <div className="flex items-baseline space-x-1.5 mt-1">
+            <span className="text-2xl sm:text-3xl font-bold font-mono text-stone-900 dark:text-stone-100 tracking-tight tabular-nums">
+              {stats.completedThisWeek}
+            </span>
+            <span className="text-xs text-stone-500 dark:text-stone-400 font-medium">items</span>
+          </div>
+          <span className="text-[11px] text-stone-500 dark:text-stone-400 font-normal truncate">
+            Trailing 7 days
+          </span>
+        </div>
+
+        {/* 6. Longest Streak */}
+        <div
+          id="stat-longest-streak"
+          className="bg-white dark:bg-stone-900 rounded-2xl p-3.5 sm:p-4 border border-stone-200/80 dark:border-stone-800 shadow-2xs flex flex-col justify-between min-h-[104px] sm:min-h-[112px] transition-colors"
+        >
+          <div className="flex items-center justify-between text-stone-500 dark:text-stone-400">
+            <span className="text-xs font-medium truncate">All-Time Best</span>
+            <Trophy className="w-3.5 h-3.5 text-amber-500 shrink-0" aria-hidden="true" />
+          </div>
+          <div className="flex items-baseline space-x-1.5 mt-1">
+            <span className="text-2xl sm:text-3xl font-bold font-mono text-stone-900 dark:text-stone-100 tracking-tight tabular-nums">
+              {stats.longestStreak}
+            </span>
+            <span className="text-xs text-stone-500 dark:text-stone-400 font-medium">days</span>
+          </div>
+          <span className="text-[11px] text-stone-500 dark:text-stone-400 font-normal truncate">
+            Personal record
+          </span>
+        </div>
+
+        {/* 7. Most Consistent Habit */}
+        <div
+          id="stat-top-habit"
+          className="bg-white dark:bg-stone-900 rounded-2xl p-3.5 sm:p-4 border border-stone-200/80 dark:border-stone-800 shadow-2xs flex flex-col justify-between col-span-2 sm:col-span-2 lg:col-span-1 min-h-[104px] sm:min-h-[112px] transition-colors"
+        >
+          <div className="flex items-center justify-between text-stone-500 dark:text-stone-400">
+            <span className="text-xs font-medium truncate">Top Habit</span>
+            <Award className="w-3.5 h-3.5 text-violet-500 shrink-0" aria-hidden="true" />
+          </div>
+          {stats.mostConsistentHabit ? (
+            <div className="truncate mt-1">
+              <p
+                className="text-xs sm:text-sm font-semibold text-stone-900 dark:text-stone-100 truncate"
+                title={stats.mostConsistentHabit.name}
+              >
+                {stats.mostConsistentHabit.name}
+              </p>
+              <p className="text-[11px] font-mono text-emerald-700 dark:text-emerald-400 font-medium mt-0.5 truncate tabular-nums">
+                {stats.mostConsistentHabit.completionCount} checks
+              </p>
+            </div>
+          ) : (
+            <span className="text-xs text-stone-500 dark:text-stone-400 mt-1">Tracking started</span>
+          )}
+          <span className="text-[11px] text-stone-500 dark:text-stone-400 font-normal truncate">
+            Highest frequency
+          </span>
+        </div>
+      </section>
+    </div>
+  );
+});
+
+StatsBanner.displayName = 'StatsBanner';
