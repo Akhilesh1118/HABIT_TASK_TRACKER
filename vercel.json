@@ -1,7 +1,7 @@
 {
   "functions": {
     "api/**/*.ts": {
-      "includeFiles": "{server/**,src/**}"
+      "includeFiles": "{server/**,shared/**,src/types.ts,src/utils/timeUtils.ts}"
     }
   },
   "rewrites": [
@@ -32,6 +32,65 @@
     {
       "source": "/api/habits/:id",
       "destination": "/api/habits?id=:id"
+    },
+    {
+      "source": "/api/syllabus/:path*",
+      "destination": "/api/syllabus?__path=:path*"
+    },
+    {
+      "source": "/api/admin/:path*",
+      "destination": "/api/admin?__path=:path*"
+    },
+    {
+      "source": "/api/announcements/:path*",
+      "destination": "/api/platform?__resource=announcements&__path=:path*"
+    },
+    {
+      "source": "/api/system/:path*",
+      "destination": "/api/platform?__resource=system&__path=:path*"
+    },
+    {
+      "source": "/api/suggestions",
+      "destination": "/api/platform?__resource=suggestions"
+    },
+    {
+      "source": "/api/suggestions/:path*",
+      "destination": "/api/platform?__resource=suggestions&__path=:path*"
+    },
+    {
+      "source": "/api/diagnostics/:kind",
+      "destination": "/api/diagnostics?__kind=:kind"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "SAMEORIGIN"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
+        },
+        {
+          "key": "Permissions-Policy",
+          "value": "camera=(), microphone=(), geolocation=()"
+        },
+        {
+          "key": "Strict-Transport-Security",
+          "value": "max-age=31536000; includeSubDomains"
+        },
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com https://apis.google.com https://storage.googleapis.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://*.googleusercontent.com https://accounts.google.com; connect-src 'self' https://accounts.google.com https://fonts.googleapis.com https://fonts.gstatic.com https://storage.googleapis.com; frame-src 'self' https://accounts.google.com; worker-src 'self' blob:; media-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
+        }
+      ]
     }
   ]
 }

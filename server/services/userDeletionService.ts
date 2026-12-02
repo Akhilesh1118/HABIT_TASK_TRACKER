@@ -14,7 +14,7 @@ import { SyllabusPlanModel } from '../models/Syllabus.ts';
 import { AuditLogModel } from '../models/AuditLog.ts';
 import { dbService } from './dbService.ts';
 import { isMongoConnected } from './mongoService.ts';
-import type { AuthSessionUser } from './authService.ts';
+import { authService, type AuthSessionUser } from './authService.ts';
 
 export interface DeletionCounts {
   user: number;
@@ -297,6 +297,12 @@ export class UserDeletionService {
     } catch (localErr: any) {
       console.warn('[UserDeletionService] Notice pruning from dbService:', localErr?.message);
     }
+
+    // Immediately invalidate any cached or active sessions for all deleted user identifiers
+    authService.invalidateUserSessions(userIdsArray, {
+      isDeleted: true,
+      isDeactivated: true,
+    });
 
     // Ensure at least 1 user document count is registered if user was present
     if (deletedCounts.user === 0 && (mongoUserDoc || localUser)) {

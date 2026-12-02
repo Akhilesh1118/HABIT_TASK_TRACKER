@@ -3,11 +3,11 @@ import { requireAuth } from '../middleware/authMiddleware.ts';
 import { SyllabusPlanModel } from '../models/Syllabus.ts';
 import { dbService } from '../services/dbService.ts';
 import { isMongoConnected } from '../services/mongoService.ts';
-import { generateSyllabusId } from '../../src/utils/syllabusUtils.ts';
+import { generateSyllabusId } from '../../shared/syllabusUtils.ts';
 import {
   SYLLABUS_TEMPLATES,
   cloneTemplateForUser,
-} from '../../src/utils/syllabusTemplates.ts';
+} from '../../shared/syllabusTemplates.ts';
 import type {
   SyllabusPlan,
   SyllabusSubject,

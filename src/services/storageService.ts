@@ -41,6 +41,7 @@ import { getCurrentIST } from '../utils/timeUtils';
 import { aggregateCompletedStudyMinutes, isUniqueMorningPeak } from '../utils/weeklyAnalytics';
 import { createDefaultSyllabusPlan, generateSyllabusId } from '../utils/syllabusUtils';
 import { SYLLABUS_TEMPLATES, cloneTemplateForUser } from '../utils/syllabusTemplates';
+import { clearPrivateApiCaches } from '../utils/cacheCleanup';
 
 const STORAGE_KEYS = {
   USER: 'habits_app_user',
@@ -232,17 +233,25 @@ class StorageService {
 
   public setCurrentUser(user: { id: string; email: string; name?: string; role?: string }): User {
     const current = this.getUser();
-    if (current.id && current.id !== user.id && typeof window !== 'undefined') {
+    const isUserSwitch = Boolean(current.id && current.id !== user.id);
+    if (isUserSwitch && typeof window !== 'undefined') {
+      if (this.syncDebounceTimer) {
+        clearTimeout(this.syncDebounceTimer);
+        this.syncDebounceTimer = null;
+      }
       this.lastSyncedPayloadHash = '';
       localStorage.removeItem(STORAGE_KEYS.TASKS);
       localStorage.removeItem(STORAGE_KEYS.HABITS);
       localStorage.removeItem(STORAGE_KEYS.HABIT_COMPLETIONS);
+      localStorage.removeItem(STORAGE_KEYS.TASK_COMPLETIONS);
       localStorage.removeItem(STORAGE_KEYS.DAILY_PRIORITIES);
       localStorage.removeItem(STORAGE_KEYS.FOCUS_SESSIONS);
       localStorage.removeItem(STORAGE_KEYS.ACTIVE_FOCUS_TIMER);
       localStorage.removeItem(STORAGE_KEYS.SPACED_REVISIONS);
       localStorage.removeItem(STORAGE_KEYS.STREAK_PROTECTION);
+      localStorage.removeItem(STORAGE_KEYS.AI_COACH_ANALYSIS);
       localStorage.removeItem(STORAGE_KEYS.CATEGORIES);
+      void clearPrivateApiCaches();
     }
 
     const updated: User = {
@@ -253,6 +262,13 @@ class StorageService {
     };
     if (typeof window !== 'undefined') {
       localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(updated));
+      if (isUserSwitch && typeof window.dispatchEvent === 'function') {
+        const evt =
+          typeof CustomEvent === 'function'
+            ? new CustomEvent('habits:user_changed', { detail: { userId: updated.id } })
+            : ({ type: 'habits:user_changed', detail: { userId: updated.id } } as unknown as Event);
+        window.dispatchEvent(evt);
+      }
     }
     return updated;
   }
@@ -4481,6 +4497,10 @@ class StorageService {
     const dailyNotesKey = this.getDailyNotesStorageKey();
     const syllabusKey = this.getSyllabusStorageKey();
 
+    if (this.syncDebounceTimer) {
+      clearTimeout(this.syncDebounceTimer);
+      this.syncDebounceTimer = null;
+    }
     this.lastSyncedPayloadHash = '';
     this.inMemoryMockTests.clear();
 
@@ -4503,6 +4523,17 @@ class StorageService {
     localStorage.removeItem(dailyStudyTargetsKey);
     localStorage.removeItem(dailyNotesKey);
     localStorage.removeItem(syllabusKey);
+
+    // Purge any legacy private API caches (e.g., api-sync-cache) on logout / user switch
+    void clearPrivateApiCaches();
+
+    if (typeof window.dispatchEvent === 'function') {
+      const evt =
+        typeof CustomEvent === 'function'
+          ? new CustomEvent('habits:user_changed', { detail: { userId: null } })
+          : ({ type: 'habits:user_changed', detail: { userId: null } } as unknown as Event);
+      window.dispatchEvent(evt);
+    }
   }
 
   // --- SERVER SYNCHRONIZATION ---
@@ -4594,16 +4625,49 @@ class StorageService {
 
           const syncDuration = Math.round(performance.now() - syncStartTime);
 
-          if (res.ok) {
+          let body: any = null;
+          try {
+            body = await res.clone().json();
+          } catch {
+            body = null;
+          }
+
+          const isQueuedOffline =
+            res.status === 202 || body?.offline === true || body?.queued === true;
+
+          if (res.ok && !isQueuedOffline && body?.success !== false) {
             this.lastSyncedPayloadHash = serialized;
             this.notifySyncStatus('synced');
+            if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+              const evt =
+                typeof CustomEvent === 'function'
+                  ? new CustomEvent('tracker:sync_succeeded', { detail: { durationMs: syncDuration } })
+                  : ({ type: 'tracker:sync_succeeded', detail: { durationMs: syncDuration } } as unknown as Event);
+              window.dispatchEvent(evt);
+            }
             console.info(`[StorageService] Background sync persisted to server in ${syncDuration}ms.`);
+          } else if (isQueuedOffline) {
+            this.notifySyncStatus('offline_pending');
           } else {
             this.notifySyncStatus('error');
+            if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+              const evt =
+                typeof CustomEvent === 'function'
+                  ? new CustomEvent('tracker:sync_failed', { detail: { status: res.status } })
+                  : ({ type: 'tracker:sync_failed', detail: { status: res.status } } as unknown as Event);
+              window.dispatchEvent(evt);
+            }
             console.warn(`[StorageService] Background sync failed with HTTP ${res.status} (${syncDuration}ms).`);
           }
         } catch (err: any) {
           this.notifySyncStatus('error');
+          if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+            const evt =
+              typeof CustomEvent === 'function'
+                ? new CustomEvent('tracker:sync_failed', { detail: { error: err?.message || 'network_error' } })
+                : ({ type: 'tracker:sync_failed', detail: { error: err?.message || 'network_error' } } as unknown as Event);
+            window.dispatchEvent(evt);
+          }
           console.warn('[StorageService] Background sync network error (handled):', err?.message || err);
         }
       };
@@ -4618,6 +4682,80 @@ class StorageService {
     } else {
       this.syncDebounceTimer = setTimeout(performSync, 800);
     }
+  }
+
+  /**
+   * Immediately flushes local state to POST /api/sync and resolves true ONLY when
+   * the backend confirms durable persistence (non-202, HTTP 2xx, success !== false).
+   */
+  public async flushSyncToServer(): Promise<boolean> {
+    if (typeof window === 'undefined') return false;
+
+    if (this.syncDebounceTimer) {
+      clearTimeout(this.syncDebounceTimer);
+      this.syncDebounceTimer = null;
+    }
+
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      this.notifySyncStatus('offline_pending');
+      return false;
+    }
+
+    let persisted = false;
+    const runFlush = async () => {
+      try {
+        const payload = {
+          tasks: this.getTasks(),
+          habits: this.getHabits(),
+          habitCompletions: this.getHabitCompletions(),
+          taskCompletions: this.getTaskCompletions(),
+          focusSessions: this.getFocusSessions(),
+          dailyPriorities: this.getAllDailyPriorities(),
+          dailyNotes: this.getAllDailyNotes(this.getAuthenticatedUserId()),
+          categories: this.getCategories(),
+          mockTests: this.getMockTests(),
+          revisionSchedules: this.getRevisionSchedules(),
+          revisionSubjects: this.getRevisionSubjects(),
+          streakProtection: this.getStreakProtectionState(),
+          dailyStudyTargets: this.getAllDailyStudyTargets(),
+        };
+
+        const serialized = JSON.stringify(payload);
+        this.notifySyncStatus('syncing');
+
+        const res = await authenticatedFetch('/api/sync', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: serialized,
+        });
+
+        let body: any = null;
+        try {
+          body = await res.clone().json();
+        } catch {
+          body = null;
+        }
+
+        const isQueuedOffline = res.status === 202 || body?.offline === true || body?.queued === true;
+        if (res.ok && !isQueuedOffline && body?.success !== false) {
+          this.lastSyncedPayloadHash = serialized;
+          this.notifySyncStatus('synced');
+          persisted = true;
+        } else {
+          this.notifySyncStatus('error');
+          persisted = false;
+        }
+      } catch (err: any) {
+        this.notifySyncStatus('error');
+        console.warn('[StorageService] Flush sync network error (handled):', err?.message || err);
+        persisted = false;
+      }
+    };
+
+    const queued = this.syncRequestQueue.then(runFlush, runFlush);
+    this.syncRequestQueue = queued;
+    await queued;
+    return persisted;
   }
 
   // --- FOCUS SESSION STORAGE & TRACKING ---

@@ -1,7 +1,51 @@
-import mongoose from 'mongoose';
+import mongoose, { type ConnectOptions } from 'mongoose';
 
 // CRITICAL: fail fast, don't hang if MongoDB is offline or disconnected
 mongoose.set('bufferCommands', false);
+
+/**
+ * Serverless-tuned MongoDB Atlas connection pool and timeout defaults.
+ * Note: `AuthSecurityStore` connectTimeoutMs (6500ms) strictly exceeds
+ * `serverSelectionTimeoutMS` (5000ms) so cold starts fail deterministically
+ * without premature 503 timeouts.
+ */
+export const MONGO_CONNECTION_CONFIG = {
+  defaultMaxPoolSize: 5,
+  minMaxPoolSize: 1,
+  maxAllowedPoolSize: 50,
+  minPoolSize: 0,
+  maxIdleTimeMS: 30_000,
+  serverSelectionTimeoutMS: 5_000,
+  connectTimeoutMS: 5_000,
+  socketTimeoutMS: 15_000,
+} as const;
+
+export function resolveMongoConnectionOptions(
+  env: Record<string, string | undefined> = process.env
+): ConnectOptions {
+  const rawPool = env.MONGODB_MAX_POOL_SIZE?.trim();
+  let maxPoolSize: number = MONGO_CONNECTION_CONFIG.defaultMaxPoolSize;
+  if (rawPool) {
+    const parsed = Number.parseInt(rawPool, 10);
+    if (
+      Number.isFinite(parsed) &&
+      parsed >= MONGO_CONNECTION_CONFIG.minMaxPoolSize &&
+      parsed <= MONGO_CONNECTION_CONFIG.maxAllowedPoolSize
+    ) {
+      maxPoolSize = parsed;
+    }
+  }
+
+  return {
+    bufferCommands: false,
+    maxPoolSize,
+    minPoolSize: MONGO_CONNECTION_CONFIG.minPoolSize,
+    maxIdleTimeMS: MONGO_CONNECTION_CONFIG.maxIdleTimeMS,
+    serverSelectionTimeoutMS: MONGO_CONNECTION_CONFIG.serverSelectionTimeoutMS,
+    connectTimeoutMS: MONGO_CONNECTION_CONFIG.connectTimeoutMS,
+    socketTimeoutMS: MONGO_CONNECTION_CONFIG.socketTimeoutMS,
+  };
+}
 
 /**
  * Global cached MongoDB connection for serverless / container environments
@@ -19,10 +63,10 @@ mongoose.connection.on('disconnected', () => {
 });
 
 export async function connectToDatabase(): Promise<typeof mongoose | null> {
-  const uri = process.env.MONGODB_URI;
+  const uri = process.env.MONGODB_URI || process.env.MONGO_URI;
 
   if (!uri || !uri.trim()) {
-    // If MONGODB_URI is not provided, return null to allow graceful fallback
+    // If MONGODB_URI is not provided, return null to allow graceful local dev fallback
     return null;
   }
 
@@ -36,13 +80,7 @@ export async function connectToDatabase(): Promise<typeof mongoose | null> {
 
   connectionPromise = (async () => {
     try {
-      const opts = {
-        bufferCommands: false,
-        maxPoolSize: 10,
-        serverSelectionTimeoutMS: 5000,
-        socketTimeoutMS: 45000,
-      };
-
+      const opts = resolveMongoConnectionOptions(process.env);
       cachedConnection = await mongoose.connect(uri.trim(), opts);
       console.log('[MongoDB] Connected successfully to MongoDB Atlas');
 

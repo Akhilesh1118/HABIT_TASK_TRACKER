@@ -45,7 +45,19 @@ function isDevServerModuleRequest(url) {
   );
 }
 
-// Always purge outdated caches on activation (both Workbox and native fallback modes)
+// Always purge outdated caches and legacy private API caches (e.g., api-sync-cache) on activation
+function isLegacyPrivateApiCache(name) {
+  return name === 'api-sync-cache' || name.startsWith('api-sync-');
+}
+
+function isPublicReadOnlyApiPath(pathname) {
+  return (
+    pathname.startsWith('/api/announcements') ||
+    pathname.startsWith('/api/system/public-flow') ||
+    pathname.startsWith('/api/health')
+  );
+}
+
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
@@ -53,10 +65,11 @@ self.addEventListener('activate', (event) => {
         keys
           .filter(
             (k) =>
-              k.startsWith('tracker-') &&
-              k !== SHELL_CACHE &&
-              k !== STATIC_CACHE &&
-              k !== API_CACHE
+              isLegacyPrivateApiCache(k) ||
+              (k.startsWith('tracker-') &&
+                k !== SHELL_CACHE &&
+                k !== STATIC_CACHE &&
+                k !== API_CACHE)
           )
           .map((k) => caches.delete(k))
       )
@@ -161,13 +174,10 @@ if (workboxLoaded) {
     })
   );
 
-  // 4. Read-Only API Endpoints (Network-First with Cache Fallback)
+  // 4. Public Read-Only API Endpoints (Network-First with Cache Fallback)
   workbox.routing.registerRoute(
     ({ url, request }) =>
-      request.method === 'GET' &&
-      (url.pathname.startsWith('/api/announcements') ||
-       url.pathname.startsWith('/api/system/public-flow') ||
-       url.pathname.startsWith('/api/health')),
+      request.method === 'GET' && isPublicReadOnlyApiPath(url.pathname),
     new workbox.strategies.NetworkFirst({
       cacheName: API_CACHE,
       networkTimeoutSeconds: 3,
@@ -178,6 +188,15 @@ if (workboxLoaded) {
         }),
       ],
     })
+  );
+
+  // 4b. Private Authenticated API Endpoints MUST NEVER be cached (NetworkOnly)
+  workbox.routing.registerRoute(
+    ({ url, request }) =>
+      request.method === 'GET' &&
+      url.pathname.startsWith('/api/') &&
+      !isPublicReadOnlyApiPath(url.pathname),
+    new workbox.strategies.NetworkOnly()
   );
 
   // 5. Workbox Background Sync for Mutations when Offline
@@ -286,7 +305,7 @@ if (workboxLoaded) {
     }
 
     if (url.pathname.startsWith('/api/')) {
-      if (event.request.method === 'GET') {
+      if (event.request.method === 'GET' && isPublicReadOnlyApiPath(url.pathname)) {
         event.respondWith(
           fetch(event.request).catch(() => caches.match(event.request))
         );
