@@ -8,7 +8,7 @@ import { DailyTaskPanel } from './components/DailyTaskPanel';
 import { QuickNotesCard } from './components/QuickNotesCard';
 import { MiniFocusBar } from './components/MiniFocusBar';
 import { FeatureErrorBoundary } from './components/FeatureErrorBoundary';
-import { Loader2 } from 'lucide-react';
+import { Loader2, AlertCircle, RefreshCw } from 'lucide-react';
 import { useFocusTimer } from './hooks/useFocusTimer';
 import { useTheme } from './hooks/useTheme';
 import { Task, Habit, ProductivityStats, DailySummaryItem } from './types';
@@ -253,6 +253,8 @@ export default function App() {
   // Authentication state for multi-user personal access
   const [authState, setAuthState] = useState<'checking' | 'unauthenticated' | 'authenticated'>('checking');
   const [authUser, setAuthUser] = useState<{ email: string; userId: string; name?: string; role?: string } | null>(null);
+  const [sessionCheckError, setSessionCheckError] = useState<string | null>(null);
+  const [sessionRetryNonce, setSessionRetryNonce] = useState(0);
 
   // Spaced revision due count for today (skip computation while unauthenticated)
   const revisionsDueTodayCount = useMemo(() => {
@@ -295,92 +297,148 @@ export default function App() {
     return unsub;
   }, []);
 
-  // Check personal session on startup (non-blocking dashboard hydration + offline recovery)
+  // Check personal session on startup (timeout-bounded hydration + transient 503/offline recovery)
   useEffect(() => {
     let isMounted = true;
+    const SESSION_CHECK_TIMEOUT_MS = 8000;
+    const abortController = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timeoutId = abortController
+      ? setTimeout(() => abortController.abort(), SESSION_CHECK_TIMEOUT_MS)
+      : null;
+
+    const enterOfflineOrCachedDashboard = (): boolean => {
+      const hasSession = hasActiveSessionMarker();
+      const cachedUser = storageService.getUser();
+      if (hasSession && cachedUser && cachedUser.id && cachedUser.id !== 'usr_default') {
+        setSessionCheckError(null);
+        setAuthUser({
+          userId: cachedUser.id,
+          email: cachedUser.email,
+          name: cachedUser.name,
+        });
+        setUser(cachedUser);
+        setHabits(storageService.getHabits());
+        setIsStatsLoading(false);
+        setIsGridLoading(false);
+        setAuthState('authenticated');
+        return true;
+      }
+      return false;
+    };
+
     async function checkSession() {
+      setSessionCheckError(null);
       try {
-        const res = await authenticatedFetch('/api/auth/me');
-        if (!res.ok) {
-          if (isMounted) {
-            clearAuthToken();
-            setAuthState('unauthenticated');
+        const res = await authenticatedFetch(
+          '/api/auth/me',
+          abortController ? { signal: abortController.signal } : {}
+        );
+
+        if (!isMounted) return;
+
+        // Transient server/database outage (503/5xx/429): never wipe valid tokens or hang forever
+        if (res.status === 503 || res.status >= 500 || res.status === 429) {
+          if (enterOfflineOrCachedDashboard()) {
+            void storageService.loadFromServer().finally(() => {
+              if (isMounted) {
+                setIsStatsLoading(false);
+                setIsGridLoading(false);
+              }
+            });
+            void storageService.syncSyllabusFromServer();
+          } else {
+            setSessionCheckError(
+              res.status === 503
+                ? 'The server database is temporarily unavailable. Please retry in a moment.'
+                : 'The server is temporarily unavailable. Please retry or sign in.'
+            );
           }
           return;
         }
-        const data = await res.json();
-        if (isMounted) {
-          if (data.authenticated && data.user) {
-            markSessionActive();
-            const cachedUser = storageService.getUser();
-            const hasWarmCache =
-              cachedUser.id === data.user.userId &&
-              (storageService.getTasks().length > 0 || storageService.getHabits().length > 0);
 
-            setAuthUser(data.user);
-            if (data.user.role === 'admin' && sessionStorage.getItem('preferred_view') !== 'student') {
-              setIsAdminPortalOpen(true);
-            }
-            storageService.setCurrentUser({
-              id: data.user.userId,
-              email: data.user.email,
-              name: data.user.name || 'User',
-              role: data.user.role,
-            });
-            setUser(storageService.getUser());
-            setHabits(storageService.getHabits());
-            if (!hasWarmCache) {
-              setIsStatsLoading(true);
-              setIsGridLoading(true);
-            }
-            // Show dashboard immediately (warm cache or skeletons) while authoritative sync loads in background
-            setAuthState('authenticated');
-            void storageService.loadFromServer();
-          } else {
-            clearAuthToken();
-            storageService.clearUserData();
-            void clearPrivateApiCaches();
-            setAuthState('unauthenticated');
-          }
+        if (res.status === 401 || !res.ok) {
+          clearAuthToken();
+          storageService.clearUserData();
+          void clearPrivateApiCaches();
+          setAuthState('unauthenticated');
+          return;
         }
-      } catch {
-        if (isMounted) {
-          // Offline / transient network recovery: if a valid cached user + non-sensitive session marker exist, enter offline dashboard instead of hanging
-          const hasSession = hasActiveSessionMarker();
+
+        const data = await res.json();
+        if (!isMounted) return;
+
+        if (data?.authenticated && data?.user) {
+          markSessionActive();
+          setSessionCheckError(null);
           const cachedUser = storageService.getUser();
-          if (hasSession && cachedUser && cachedUser.id && cachedUser.id !== 'usr_default') {
-            setAuthUser({
-              userId: cachedUser.id,
-              email: cachedUser.email,
-              name: cachedUser.name,
-            });
-            setUser(cachedUser);
-            setHabits(storageService.getHabits());
-            setIsStatsLoading(false);
-            setIsGridLoading(false);
-            setAuthState('authenticated');
-          } else {
-            setAuthState('unauthenticated');
+          const hasWarmCache =
+            cachedUser.id === data.user.userId &&
+            (storageService.getTasks().length > 0 || storageService.getHabits().length > 0);
+
+          setAuthUser(data.user);
+          if (data.user.role === 'admin' && sessionStorage.getItem('preferred_view') !== 'student') {
+            setIsAdminPortalOpen(true);
           }
+          storageService.setCurrentUser({
+            id: data.user.userId,
+            email: data.user.email,
+            name: data.user.name || 'User',
+            role: data.user.role,
+          });
+          setUser(storageService.getUser());
+          setHabits(storageService.getHabits());
+          if (!hasWarmCache) {
+            setIsStatsLoading(true);
+            setIsGridLoading(true);
+          }
+          // Show dashboard immediately while authoritative sync and syllabus hydrate in parallel
+          setAuthState('authenticated');
+          void storageService.loadFromServer().finally(() => {
+            if (isMounted) {
+              setIsStatsLoading(false);
+              setIsGridLoading(false);
+            }
+          });
+          void storageService.syncSyllabusFromServer();
+        } else {
+          clearAuthToken();
+          storageService.clearUserData();
+          void clearPrivateApiCaches();
+          setAuthState('unauthenticated');
         }
+      } catch (err: any) {
+        if (!isMounted) return;
+        if (!enterOfflineOrCachedDashboard()) {
+          const isAbort = err?.name === 'AbortError' || String(err?.message || '').includes('aborted');
+          setSessionCheckError(
+            isAbort
+              ? 'Connection timed out while loading your workspace. Please retry or sign in.'
+              : 'Unable to reach the server right now. Check your connection and retry.'
+          );
+        }
+      } finally {
+        if (timeoutId) clearTimeout(timeoutId);
       }
     }
-    checkSession();
+    void checkSession();
 
     const handleSessionExpired = () => {
       clearAuthToken();
       storageService.clearUserData();
       void clearPrivateApiCaches();
       setAuthUser(null);
+      setSessionCheckError(null);
       setAuthState('unauthenticated');
     };
     window.addEventListener('auth:session_expired', handleSessionExpired);
 
     return () => {
       isMounted = false;
+      if (timeoutId) clearTimeout(timeoutId);
+      abortController?.abort();
       window.removeEventListener('auth:session_expired', handleSessionExpired);
     };
-  }, []);
+  }, [sessionRetryNonce]);
 
   const handleLoginSuccess = useCallback((loggedInUser: { email: string; userId: string; name?: string; role?: string }) => {
     const prevUser = storageService.getUser();
@@ -395,6 +453,7 @@ export default function App() {
       prevUser.id === loggedInUser.userId &&
       (storageService.getTasks().length > 0 || storageService.getHabits().length > 0);
 
+    setSessionCheckError(null);
     setAuthUser(loggedInUser);
     if (loggedInUser.role === 'admin') {
       setIsAdminPortalOpen(true);
@@ -411,9 +470,13 @@ export default function App() {
       setIsStatsLoading(true);
       setIsGridLoading(true);
     }
-    // Transition into the dashboard immediately with progressive skeletons while server data streams in
+    // Transition into the dashboard immediately while server sync and syllabus hydrate in parallel
     setAuthState('authenticated');
-    void storageService.loadFromServer({ force: true });
+    void storageService.loadFromServer({ force: true }).finally(() => {
+      setIsStatsLoading(false);
+      setIsGridLoading(false);
+    });
+    void storageService.syncSyllabusFromServer({ force: true });
   }, []);
 
   const handleUpdateUserName = useCallback((newName: string) => {
@@ -976,8 +1039,8 @@ export default function App() {
     return (
       <div
         className="min-h-screen bg-stone-100/60 dark:bg-stone-950 text-stone-700 dark:text-stone-300 flex flex-col transition-colors"
-        aria-busy="true"
-        aria-label="Loading workspace"
+        aria-busy={!sessionCheckError}
+        aria-label={sessionCheckError ? 'Connection issue while loading workspace' : 'Loading workspace'}
       >
         {/* Top bar skeleton matching sticky Header */}
         <div className="h-16 border-b border-stone-200/80 dark:border-stone-800 bg-white/95 dark:bg-stone-950/90 px-4 sm:px-6 lg:px-8 flex items-center justify-between">
@@ -992,23 +1055,64 @@ export default function App() {
           </div>
           <div className="w-8 h-8 rounded-full bg-stone-200 dark:bg-stone-800 animate-pulse" />
         </div>
-        {/* Centered subtle status + skeleton preview */}
+        {/* Centered status or retryable recovery card */}
         <div className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-12 flex flex-col gap-6">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            {[0, 1, 2, 3].map((i) => (
-              <div
-                key={i}
-                className="h-24 rounded-xl bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 p-4 flex flex-col justify-between"
-              >
-                <div className="h-3 w-20 rounded bg-stone-200 dark:bg-stone-800 animate-pulse" />
-                <div className="h-6 w-16 rounded bg-stone-200 dark:bg-stone-800 animate-pulse" />
+          {sessionCheckError ? (
+            <div
+              role="alert"
+              className="max-w-md mx-auto w-full mt-8 p-6 rounded-2xl bg-white dark:bg-stone-900 border border-amber-200 dark:border-amber-800/80 shadow-sm text-center space-y-4"
+            >
+              <div className="mx-auto w-12 h-12 rounded-2xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+                <AlertCircle className="w-6 h-6" />
               </div>
-            ))}
-          </div>
-          <div className="flex items-center justify-center gap-2.5 py-6 text-stone-500 dark:text-stone-400">
-            <Loader2 className="w-4 h-4 animate-spin text-emerald-600 dark:text-emerald-400" />
-            <p className="text-sm font-medium">Loading your personal tasks and priorities...</p>
-          </div>
+              <div className="space-y-1.5">
+                <h2 className="text-base font-bold text-stone-900 dark:text-stone-100">
+                  Workspace could not load yet
+                </h2>
+                <p className="text-xs sm:text-sm text-stone-500 dark:text-stone-400">
+                  {sessionCheckError}
+                </p>
+              </div>
+              <div className="flex items-center justify-center gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setSessionRetryNonce((n) => n + 1)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Retry</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSessionCheckError(null);
+                    setAuthState('unauthenticated');
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 text-xs font-bold transition-colors cursor-pointer"
+                >
+                  <span>Go to Sign In</span>
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                {[0, 1, 2, 3].map((i) => (
+                  <div
+                    key={i}
+                    className="h-24 rounded-xl bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 p-4 flex flex-col justify-between"
+                  >
+                    <div className="h-3 w-20 rounded bg-stone-200 dark:bg-stone-800 animate-pulse" />
+                    <div className="h-6 w-16 rounded bg-stone-200 dark:bg-stone-800 animate-pulse" />
+                  </div>
+                ))}
+              </div>
+              <div className="flex items-center justify-center gap-2.5 py-6 text-stone-500 dark:text-stone-400">
+                <Loader2 className="w-4 h-4 animate-spin text-emerald-600 dark:text-emerald-400" />
+                <p className="text-sm font-medium">Loading your personal tasks and priorities...</p>
+              </div>
+            </>
+          )}
         </div>
       </div>
     );

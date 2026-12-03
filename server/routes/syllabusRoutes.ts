@@ -2,8 +2,18 @@ import express, { type Request, type Response } from 'express';
 import { requireAuth } from '../middleware/authMiddleware.ts';
 import { SyllabusPlanModel } from '../models/Syllabus.ts';
 import { dbService } from '../services/dbService.ts';
-import { isMongoConnected } from '../services/mongoService.ts';
-import { generateSyllabusId } from '../../shared/syllabusUtils.ts';
+import {
+  DatabasePersistenceError,
+  classifyMongoPersistenceError,
+  ensureAuthoritativeMongoReady,
+  sendMongoPersistenceError,
+} from '../utils/mongoPersistence.ts';
+import {
+  generateSyllabusId,
+  selectActiveSyllabusPlan,
+  sortSyllabusPlans,
+} from '../../shared/syllabusUtils.ts';
+import { emitSyllabusDiagLog } from '../../shared/syllabusDiag.ts';
 import {
   SYLLABUS_TEMPLATES,
   cloneTemplateForUser,
@@ -19,7 +29,14 @@ function sanitizeUpdateBody(input: unknown): Record<string, any> {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return {};
   const clean: Record<string, any> = {};
   for (const [key, value] of Object.entries(input as Record<string, any>)) {
-    if (key.startsWith('$') || key === '_id' || key === '__v' || key === '__proto__' || key === 'constructor' || key === 'prototype') {
+    if (
+      key.startsWith('$') ||
+      key === '_id' ||
+      key === '__v' ||
+      key === '__proto__' ||
+      key === 'constructor' ||
+      key === 'prototype'
+    ) {
       continue;
     }
     clean[key] = value;
@@ -27,7 +44,85 @@ function sanitizeUpdateBody(input: unknown): Record<string, any> {
   return clean;
 }
 
+/**
+ * Strictly scopes all MongoDB syllabus queries to the authenticated user.
+ * Matches plans owned via either `userId` or `ownerUserId` for the exact
+ * authenticated `req.user.userId` without ever relaxing user isolation.
+ */
+function buildOwnedPlansFilter(userId: string) {
+  return {
+    $or: [{ userId }, { ownerUserId: userId }],
+  };
+}
+
+function buildOwnedPlanByIdFilter(planId: string, userId: string) {
+  return {
+    id: planId,
+    $or: [{ userId }, { ownerUserId: userId }],
+  };
+}
+
+function normalizeLoadedPlan(raw: any, userId: string): SyllabusPlan {
+  return {
+    ...raw,
+    id: String(raw?.id || ''),
+    userId: String(raw?.userId || userId),
+    ownerUserId: String(raw?.ownerUserId || raw?.userId || userId),
+    subjects: Array.isArray(raw?.subjects) ? raw.subjects : [],
+  } as SyllabusPlan;
+}
+
+async function findOwnedPlanForMutation(
+  planId: string,
+  userId: string,
+  useMongo: boolean,
+  contextLabel: string
+): Promise<SyllabusPlan | null> {
+  if (useMongo) {
+    try {
+      const doc = (await SyllabusPlanModel.findOne(buildOwnedPlanByIdFilter(planId, userId))
+        .select('-_id -__v')
+        .lean()) as any;
+      return doc ? normalizeLoadedPlan(doc, userId) : null;
+    } catch (err) {
+      throw classifyMongoPersistenceError(err, contextLabel);
+    }
+  }
+  return dbService.getSyllabusPlans(userId).find((p) => p.id === planId) || null;
+}
+
+async function persistSubjectsUpdate(
+  planId: string,
+  userId: string,
+  plan: SyllabusPlan,
+  useMongo: boolean,
+  contextLabel: string
+): Promise<void> {
+  if (useMongo) {
+    try {
+      await SyllabusPlanModel.updateOne(buildOwnedPlanByIdFilter(planId, userId), {
+        $set: {
+          userId,
+          ownerUserId: userId,
+          subjects: plan.subjects,
+          updatedAt: plan.updatedAt,
+        },
+      });
+    } catch (err) {
+      throw classifyMongoPersistenceError(err, contextLabel);
+    }
+  }
+  dbService.saveSyllabusPlan(userId, plan);
+}
+
 export const syllabusRouter = express.Router();
+
+// Private user curriculum data must never be cached by browsers, proxies, or CDNs
+syllabusRouter.use((_req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  res.setHeader('Pragma', 'no-cache');
+  next();
+});
 
 /**
  * GET /api/syllabus/templates - List available curriculum templates
@@ -65,16 +160,17 @@ syllabusRouter.post('/templates/:templateId/clone', requireAuth, async (req: Req
       });
     }
 
+    const useMongo = await ensureAuthoritativeMongoReady('POST /api/syllabus/templates/:templateId/clone');
+
     // Clone into a fresh, isolated plan with all zero-states
     const clonedPlan = cloneTemplateForUser(template, userId, customTitle);
 
-    if (isMongoConnected()) {
+    if (useMongo) {
       try {
-        // Set previous plans as non-default
-        await SyllabusPlanModel.updateMany({ userId }, { $set: { isDefault: false } });
+        await SyllabusPlanModel.updateMany(buildOwnedPlansFilter(userId), { $set: { isDefault: false } });
         await SyllabusPlanModel.create(clonedPlan);
       } catch (mErr) {
-        console.warn('[Syllabus] Mongo template clone save error:', mErr);
+        throw classifyMongoPersistenceError(mErr, 'POST /api/syllabus/templates/:templateId/clone');
       }
     }
 
@@ -86,6 +182,9 @@ syllabusRouter.post('/templates/:templateId/clone', requireAuth, async (req: Req
       plan: clonedPlan,
     });
   } catch (err: any) {
+    if (err instanceof DatabasePersistenceError) {
+      return sendMongoPersistenceError(res, err);
+    }
     return res.status(500).json({
       success: false,
       error: err?.message || 'Failed to clone syllabus template',
@@ -95,30 +194,52 @@ syllabusRouter.post('/templates/:templateId/clone', requireAuth, async (req: Req
 
 /**
  * GET /api/syllabus - Retrieve all syllabus plans for the authenticated user
- * Strictly user-isolated; returns empty array for new users without auto-seeding
+ * Strictly user-isolated; fails closed with HTTP 503 if authoritative MongoDB is unavailable
+ * instead of returning fabricated empty plans from ephemeral storage.
  */
 syllabusRouter.get('/', requireAuth, async (req: Request, res: Response) => {
   try {
     const userId = (req as any).user.userId;
+    const useMongo = await ensureAuthoritativeMongoReady('GET /api/syllabus');
     let plans: SyllabusPlan[] = [];
 
-    if (isMongoConnected()) {
+    if (useMongo) {
       try {
-        const mongoPlans = await SyllabusPlanModel.find({ userId }).sort({ isDefault: -1, createdAt: 1 }).lean();
-        plans = mongoPlans as any[];
+        const mongoPlans = await SyllabusPlanModel.find(buildOwnedPlansFilter(userId))
+          .select('-_id -__v')
+          .lean();
+        plans = (mongoPlans as any[]).map((plan) => normalizeLoadedPlan(plan, userId));
       } catch (err) {
-        console.warn('[Syllabus] Mongo query fallback to in-memory:', err);
-        plans = dbService.getSyllabusPlans(userId);
+        throw classifyMongoPersistenceError(err, 'GET /api/syllabus');
       }
     } else {
       plans = dbService.getSyllabusPlans(userId);
     }
 
+    const sortedPlans = sortSyllabusPlans(plans || []);
+    const activePlan = selectActiveSyllabusPlan(sortedPlans);
+
+    emitSyllabusDiagLog(
+      '[Syllabus API] GET /api/syllabus',
+      {
+        source: useMongo ? 'mongodb_atlas' : 'local_fallback',
+        plansCount: sortedPlans.length,
+        activePlanId: activePlan?.id || null,
+        activeSubjectsCount: activePlan?.subjects?.length || 0,
+      },
+      { queryDebug: req.query?.debug_syllabus }
+    );
+
     return res.json({
       success: true,
-      plans: plans || [],
+      plans: sortedPlans,
+      activePlanId: activePlan?.id || null,
+      source: useMongo ? 'mongodb_atlas' : 'local_fallback',
     });
   } catch (err: any) {
+    if (err instanceof DatabasePersistenceError) {
+      return sendMongoPersistenceError(res, err);
+    }
     return res.status(500).json({
       success: false,
       error: err?.message || 'Failed to retrieve syllabus plans',
@@ -141,6 +262,8 @@ syllabusRouter.post('/', requireAuth, async (req: Request, res: Response) => {
       });
     }
 
+    const useMongo = await ensureAuthoritativeMongoReady('POST /api/syllabus');
+
     const now = new Date().toISOString();
     const newPlan: SyllabusPlan = {
       id: generateSyllabusId('plan'),
@@ -156,15 +279,14 @@ syllabusRouter.post('/', requireAuth, async (req: Request, res: Response) => {
       updatedAt: now,
     };
 
-    if (isMongoConnected()) {
+    if (useMongo) {
       try {
         if (newPlan.isDefault) {
-          // Unset default on other plans
-          await SyllabusPlanModel.updateMany({ userId }, { $set: { isDefault: false } });
+          await SyllabusPlanModel.updateMany(buildOwnedPlansFilter(userId), { $set: { isDefault: false } });
         }
         await SyllabusPlanModel.create(newPlan);
       } catch (mErr) {
-        console.warn('[Syllabus] Mongo save fallback:', mErr);
+        throw classifyMongoPersistenceError(mErr, 'POST /api/syllabus');
       }
     }
 
@@ -175,6 +297,9 @@ syllabusRouter.post('/', requireAuth, async (req: Request, res: Response) => {
       plan: newPlan,
     });
   } catch (err: any) {
+    if (err instanceof DatabasePersistenceError) {
+      return sendMongoPersistenceError(res, err);
+    }
     return res.status(500).json({
       success: false,
       error: err?.message || 'Failed to create syllabus plan',
@@ -191,17 +316,8 @@ syllabusRouter.put('/:id', requireAuth, async (req: Request, res: Response) => {
     const planId = req.params.id;
     const updateData = req.body || {};
 
-    const now = new Date().toISOString();
-
-    let existingPlan: SyllabusPlan | null = null;
-    if (isMongoConnected()) {
-      try {
-        existingPlan = (await SyllabusPlanModel.findOne({ id: planId, userId }).lean()) as any;
-      } catch {}
-    }
-    if (!existingPlan) {
-      existingPlan = dbService.getSyllabusPlans(userId).find((p) => p.id === planId) || null;
-    }
+    const useMongo = await ensureAuthoritativeMongoReady('PUT /api/syllabus/:id');
+    const existingPlan = await findOwnedPlanForMutation(planId, userId, useMongo, 'PUT /api/syllabus/:id');
 
     if (!existingPlan) {
       return res.status(404).json({
@@ -210,6 +326,7 @@ syllabusRouter.put('/:id', requireAuth, async (req: Request, res: Response) => {
       });
     }
 
+    const now = new Date().toISOString();
     const updatedPlan: SyllabusPlan = {
       ...existingPlan,
       ...sanitizeUpdateBody(updateData),
@@ -219,14 +336,21 @@ syllabusRouter.put('/:id', requireAuth, async (req: Request, res: Response) => {
       updatedAt: now,
     };
 
-    if (isMongoConnected()) {
+    if (useMongo) {
       try {
         if (updatedPlan.isDefault) {
-          await SyllabusPlanModel.updateMany({ userId, id: { $ne: planId } }, { $set: { isDefault: false } });
+          await SyllabusPlanModel.updateMany(
+            { id: { $ne: planId }, ...buildOwnedPlansFilter(userId) },
+            { $set: { isDefault: false } }
+          );
         }
-        await SyllabusPlanModel.findOneAndUpdate({ id: planId, userId }, { $set: updatedPlan }, { upsert: true });
+        await SyllabusPlanModel.findOneAndUpdate(
+          buildOwnedPlanByIdFilter(planId, userId),
+          { $set: updatedPlan },
+          { upsert: false }
+        );
       } catch (mErr) {
-        console.warn('[Syllabus] Mongo update error:', mErr);
+        throw classifyMongoPersistenceError(mErr, 'PUT /api/syllabus/:id');
       }
     }
 
@@ -237,6 +361,9 @@ syllabusRouter.put('/:id', requireAuth, async (req: Request, res: Response) => {
       plan: updatedPlan,
     });
   } catch (err: any) {
+    if (err instanceof DatabasePersistenceError) {
+      return sendMongoPersistenceError(res, err);
+    }
     return res.status(500).json({
       success: false,
       error: err?.message || 'Failed to update syllabus plan',
@@ -251,23 +378,29 @@ syllabusRouter.delete('/:id', requireAuth, async (req: Request, res: Response) =
   try {
     const userId = (req as any).user.userId;
     const planId = req.params.id;
+    const useMongo = await ensureAuthoritativeMongoReady('DELETE /api/syllabus/:id');
 
-    if (isMongoConnected()) {
+    let mongoDeleted = false;
+    if (useMongo) {
       try {
-        await SyllabusPlanModel.deleteOne({ id: planId, userId });
+        const result = await SyllabusPlanModel.deleteOne(buildOwnedPlanByIdFilter(planId, userId));
+        mongoDeleted = Boolean(result?.deletedCount && result.deletedCount > 0);
       } catch (mErr) {
-        console.warn('[Syllabus] Mongo delete error:', mErr);
+        throw classifyMongoPersistenceError(mErr, 'DELETE /api/syllabus/:id');
       }
     }
 
-    const deleted = dbService.deleteSyllabusPlan(userId, planId);
+    const localDeleted = dbService.deleteSyllabusPlan(userId, planId);
 
     return res.json({
       success: true,
       message: 'Syllabus plan deleted successfully',
-      deleted,
+      deleted: useMongo ? mongoDeleted : localDeleted,
     });
   } catch (err: any) {
+    if (err instanceof DatabasePersistenceError) {
+      return sendMongoPersistenceError(res, err);
+    }
     return res.status(500).json({
       success: false,
       error: err?.message || 'Failed to delete syllabus plan',
@@ -291,15 +424,8 @@ syllabusRouter.post('/:planId/subjects', requireAuth, async (req: Request, res: 
       });
     }
 
-    let plan: SyllabusPlan | null = null;
-    if (isMongoConnected()) {
-      try {
-        plan = (await SyllabusPlanModel.findOne({ id: planId, userId }).lean()) as any;
-      } catch {}
-    }
-    if (!plan) {
-      plan = dbService.getSyllabusPlans(userId).find((p) => p.id === planId) || null;
-    }
+    const useMongo = await ensureAuthoritativeMongoReady('POST /api/syllabus/:planId/subjects');
+    const plan = await findOwnedPlanForMutation(planId, userId, useMongo, 'POST /api/syllabus/:planId/subjects');
 
     if (!plan) {
       return res.status(404).json({ success: false, error: 'Syllabus plan not found' });
@@ -318,12 +444,7 @@ syllabusRouter.post('/:planId/subjects', requireAuth, async (req: Request, res: 
     plan.subjects = [...(plan.subjects || []), newSubject];
     plan.updatedAt = new Date().toISOString();
 
-    if (isMongoConnected()) {
-      try {
-        await SyllabusPlanModel.updateOne({ id: planId, userId }, { $set: { subjects: plan.subjects, updatedAt: plan.updatedAt } });
-      } catch {}
-    }
-    dbService.saveSyllabusPlan(userId, plan);
+    await persistSubjectsUpdate(planId, userId, plan, useMongo, 'POST /api/syllabus/:planId/subjects');
 
     return res.status(201).json({
       success: true,
@@ -331,6 +452,9 @@ syllabusRouter.post('/:planId/subjects', requireAuth, async (req: Request, res: 
       plan,
     });
   } catch (err: any) {
+    if (err instanceof DatabasePersistenceError) {
+      return sendMongoPersistenceError(res, err);
+    }
     return res.status(500).json({
       success: false,
       error: err?.message || 'Failed to add subject',
@@ -347,15 +471,13 @@ syllabusRouter.put('/:planId/subjects/:subjectId', requireAuth, async (req: Requ
     const { planId, subjectId } = req.params;
     const { name, description, icon, color, order } = req.body || {};
 
-    let plan: SyllabusPlan | null = null;
-    if (isMongoConnected()) {
-      try {
-        plan = (await SyllabusPlanModel.findOne({ id: planId, userId }).lean()) as any;
-      } catch {}
-    }
-    if (!plan) {
-      plan = dbService.getSyllabusPlans(userId).find((p) => p.id === planId) || null;
-    }
+    const useMongo = await ensureAuthoritativeMongoReady('PUT /api/syllabus/:planId/subjects/:subjectId');
+    const plan = await findOwnedPlanForMutation(
+      planId,
+      userId,
+      useMongo,
+      'PUT /api/syllabus/:planId/subjects/:subjectId'
+    );
 
     if (!plan) {
       return res.status(404).json({ success: false, error: 'Syllabus plan not found' });
@@ -369,20 +491,15 @@ syllabusRouter.put('/:planId/subjects/:subjectId', requireAuth, async (req: Requ
     const currentSub = plan.subjects[subIdx];
     plan.subjects[subIdx] = {
       ...currentSub,
-      name: name !== undefined ? name.trim() : currentSub.name,
-      description: description !== undefined ? description.trim() : currentSub.description,
+      name: name !== undefined ? String(name).trim() : currentSub.name,
+      description: description !== undefined ? String(description).trim() : currentSub.description,
       icon: icon !== undefined ? icon : currentSub.icon,
       color: color !== undefined ? color : currentSub.color,
       order: order !== undefined ? order : currentSub.order,
     };
     plan.updatedAt = new Date().toISOString();
 
-    if (isMongoConnected()) {
-      try {
-        await SyllabusPlanModel.updateOne({ id: planId, userId }, { $set: { subjects: plan.subjects, updatedAt: plan.updatedAt } });
-      } catch {}
-    }
-    dbService.saveSyllabusPlan(userId, plan);
+    await persistSubjectsUpdate(planId, userId, plan, useMongo, 'PUT /api/syllabus/:planId/subjects/:subjectId');
 
     return res.json({
       success: true,
@@ -390,6 +507,9 @@ syllabusRouter.put('/:planId/subjects/:subjectId', requireAuth, async (req: Requ
       plan,
     });
   } catch (err: any) {
+    if (err instanceof DatabasePersistenceError) {
+      return sendMongoPersistenceError(res, err);
+    }
     return res.status(500).json({
       success: false,
       error: err?.message || 'Failed to update subject',
@@ -405,15 +525,13 @@ syllabusRouter.delete('/:planId/subjects/:subjectId', requireAuth, async (req: R
     const userId = (req as any).user.userId;
     const { planId, subjectId } = req.params;
 
-    let plan: SyllabusPlan | null = null;
-    if (isMongoConnected()) {
-      try {
-        plan = (await SyllabusPlanModel.findOne({ id: planId, userId }).lean()) as any;
-      } catch {}
-    }
-    if (!plan) {
-      plan = dbService.getSyllabusPlans(userId).find((p) => p.id === planId) || null;
-    }
+    const useMongo = await ensureAuthoritativeMongoReady('DELETE /api/syllabus/:planId/subjects/:subjectId');
+    const plan = await findOwnedPlanForMutation(
+      planId,
+      userId,
+      useMongo,
+      'DELETE /api/syllabus/:planId/subjects/:subjectId'
+    );
 
     if (!plan) {
       return res.status(404).json({ success: false, error: 'Syllabus plan not found' });
@@ -422,12 +540,7 @@ syllabusRouter.delete('/:planId/subjects/:subjectId', requireAuth, async (req: R
     plan.subjects = (plan.subjects || []).filter((s) => s.id !== subjectId);
     plan.updatedAt = new Date().toISOString();
 
-    if (isMongoConnected()) {
-      try {
-        await SyllabusPlanModel.updateOne({ id: planId, userId }, { $set: { subjects: plan.subjects, updatedAt: plan.updatedAt } });
-      } catch {}
-    }
-    dbService.saveSyllabusPlan(userId, plan);
+    await persistSubjectsUpdate(planId, userId, plan, useMongo, 'DELETE /api/syllabus/:planId/subjects/:subjectId');
 
     return res.json({
       success: true,
@@ -435,6 +548,9 @@ syllabusRouter.delete('/:planId/subjects/:subjectId', requireAuth, async (req: R
       plan,
     });
   } catch (err: any) {
+    if (err instanceof DatabasePersistenceError) {
+      return sendMongoPersistenceError(res, err);
+    }
     return res.status(500).json({
       success: false,
       error: err?.message || 'Failed to delete subject',
@@ -455,15 +571,13 @@ syllabusRouter.post('/:planId/subjects/:subjectId/chapters', requireAuth, async 
       return res.status(400).json({ success: false, error: 'Chapter name is required' });
     }
 
-    let plan: SyllabusPlan | null = null;
-    if (isMongoConnected()) {
-      try {
-        plan = (await SyllabusPlanModel.findOne({ id: planId, userId }).lean()) as any;
-      } catch {}
-    }
-    if (!plan) {
-      plan = dbService.getSyllabusPlans(userId).find((p) => p.id === planId) || null;
-    }
+    const useMongo = await ensureAuthoritativeMongoReady('POST /api/syllabus/:planId/subjects/:subjectId/chapters');
+    const plan = await findOwnedPlanForMutation(
+      planId,
+      userId,
+      useMongo,
+      'POST /api/syllabus/:planId/subjects/:subjectId/chapters'
+    );
 
     if (!plan) {
       return res.status(404).json({ success: false, error: 'Syllabus plan not found' });
@@ -485,12 +599,13 @@ syllabusRouter.post('/:planId/subjects/:subjectId/chapters', requireAuth, async 
     sub.chapters = [...(sub.chapters || []), newChapter];
     plan.updatedAt = new Date().toISOString();
 
-    if (isMongoConnected()) {
-      try {
-        await SyllabusPlanModel.updateOne({ id: planId, userId }, { $set: { subjects: plan.subjects, updatedAt: plan.updatedAt } });
-      } catch {}
-    }
-    dbService.saveSyllabusPlan(userId, plan);
+    await persistSubjectsUpdate(
+      planId,
+      userId,
+      plan,
+      useMongo,
+      'POST /api/syllabus/:planId/subjects/:subjectId/chapters'
+    );
 
     return res.status(201).json({
       success: true,
@@ -498,6 +613,9 @@ syllabusRouter.post('/:planId/subjects/:subjectId/chapters', requireAuth, async 
       plan,
     });
   } catch (err: any) {
+    if (err instanceof DatabasePersistenceError) {
+      return sendMongoPersistenceError(res, err);
+    }
     return res.status(500).json({
       success: false,
       error: err?.message || 'Failed to add chapter',
@@ -514,15 +632,15 @@ syllabusRouter.put('/:planId/subjects/:subjectId/chapters/:chapterId', requireAu
     const { planId, subjectId, chapterId } = req.params;
     const { name, description, order } = req.body || {};
 
-    let plan: SyllabusPlan | null = null;
-    if (isMongoConnected()) {
-      try {
-        plan = (await SyllabusPlanModel.findOne({ id: planId, userId }).lean()) as any;
-      } catch {}
-    }
-    if (!plan) {
-      plan = dbService.getSyllabusPlans(userId).find((p) => p.id === planId) || null;
-    }
+    const useMongo = await ensureAuthoritativeMongoReady(
+      'PUT /api/syllabus/:planId/subjects/:subjectId/chapters/:chapterId'
+    );
+    const plan = await findOwnedPlanForMutation(
+      planId,
+      userId,
+      useMongo,
+      'PUT /api/syllabus/:planId/subjects/:subjectId/chapters/:chapterId'
+    );
 
     if (!plan) {
       return res.status(404).json({ success: false, error: 'Syllabus plan not found' });
@@ -541,18 +659,19 @@ syllabusRouter.put('/:planId/subjects/:subjectId/chapters/:chapterId', requireAu
     const currentChap = sub.chapters[chapIdx];
     sub.chapters[chapIdx] = {
       ...currentChap,
-      name: name !== undefined ? name.trim() : currentChap.name,
-      description: description !== undefined ? description.trim() : currentChap.description,
+      name: name !== undefined ? String(name).trim() : currentChap.name,
+      description: description !== undefined ? String(description).trim() : currentChap.description,
       order: order !== undefined ? order : currentChap.order,
     };
     plan.updatedAt = new Date().toISOString();
 
-    if (isMongoConnected()) {
-      try {
-        await SyllabusPlanModel.updateOne({ id: planId, userId }, { $set: { subjects: plan.subjects, updatedAt: plan.updatedAt } });
-      } catch {}
-    }
-    dbService.saveSyllabusPlan(userId, plan);
+    await persistSubjectsUpdate(
+      planId,
+      userId,
+      plan,
+      useMongo,
+      'PUT /api/syllabus/:planId/subjects/:subjectId/chapters/:chapterId'
+    );
 
     return res.json({
       success: true,
@@ -560,6 +679,9 @@ syllabusRouter.put('/:planId/subjects/:subjectId/chapters/:chapterId', requireAu
       plan,
     });
   } catch (err: any) {
+    if (err instanceof DatabasePersistenceError) {
+      return sendMongoPersistenceError(res, err);
+    }
     return res.status(500).json({
       success: false,
       error: err?.message || 'Failed to update chapter',
@@ -575,15 +697,15 @@ syllabusRouter.delete('/:planId/subjects/:subjectId/chapters/:chapterId', requir
     const userId = (req as any).user.userId;
     const { planId, subjectId, chapterId } = req.params;
 
-    let plan: SyllabusPlan | null = null;
-    if (isMongoConnected()) {
-      try {
-        plan = (await SyllabusPlanModel.findOne({ id: planId, userId }).lean()) as any;
-      } catch {}
-    }
-    if (!plan) {
-      plan = dbService.getSyllabusPlans(userId).find((p) => p.id === planId) || null;
-    }
+    const useMongo = await ensureAuthoritativeMongoReady(
+      'DELETE /api/syllabus/:planId/subjects/:subjectId/chapters/:chapterId'
+    );
+    const plan = await findOwnedPlanForMutation(
+      planId,
+      userId,
+      useMongo,
+      'DELETE /api/syllabus/:planId/subjects/:subjectId/chapters/:chapterId'
+    );
 
     if (!plan) {
       return res.status(404).json({ success: false, error: 'Syllabus plan not found' });
@@ -597,12 +719,13 @@ syllabusRouter.delete('/:planId/subjects/:subjectId/chapters/:chapterId', requir
     sub.chapters = (sub.chapters || []).filter((c) => c.id !== chapterId);
     plan.updatedAt = new Date().toISOString();
 
-    if (isMongoConnected()) {
-      try {
-        await SyllabusPlanModel.updateOne({ id: planId, userId }, { $set: { subjects: plan.subjects, updatedAt: plan.updatedAt } });
-      } catch {}
-    }
-    dbService.saveSyllabusPlan(userId, plan);
+    await persistSubjectsUpdate(
+      planId,
+      userId,
+      plan,
+      useMongo,
+      'DELETE /api/syllabus/:planId/subjects/:subjectId/chapters/:chapterId'
+    );
 
     return res.json({
       success: true,
@@ -610,6 +733,9 @@ syllabusRouter.delete('/:planId/subjects/:subjectId/chapters/:chapterId', requir
       plan,
     });
   } catch (err: any) {
+    if (err instanceof DatabasePersistenceError) {
+      return sendMongoPersistenceError(res, err);
+    }
     return res.status(500).json({
       success: false,
       error: err?.message || 'Failed to delete chapter',
@@ -630,15 +756,15 @@ syllabusRouter.post('/:planId/subjects/:subjectId/chapters/:chapterId/topics', r
       return res.status(400).json({ success: false, error: 'Topic name is required' });
     }
 
-    let plan: SyllabusPlan | null = null;
-    if (isMongoConnected()) {
-      try {
-        plan = (await SyllabusPlanModel.findOne({ id: planId, userId }).lean()) as any;
-      } catch {}
-    }
-    if (!plan) {
-      plan = dbService.getSyllabusPlans(userId).find((p) => p.id === planId) || null;
-    }
+    const useMongo = await ensureAuthoritativeMongoReady(
+      'POST /api/syllabus/:planId/subjects/:subjectId/chapters/:chapterId/topics'
+    );
+    const plan = await findOwnedPlanForMutation(
+      planId,
+      userId,
+      useMongo,
+      'POST /api/syllabus/:planId/subjects/:subjectId/chapters/:chapterId/topics'
+    );
 
     if (!plan) {
       return res.status(404).json({ success: false, error: 'Syllabus plan not found' });
@@ -674,12 +800,13 @@ syllabusRouter.post('/:planId/subjects/:subjectId/chapters/:chapterId/topics', r
     chap.topics = [...(chap.topics || []), newTopic];
     plan.updatedAt = now;
 
-    if (isMongoConnected()) {
-      try {
-        await SyllabusPlanModel.updateOne({ id: planId, userId }, { $set: { subjects: plan.subjects, updatedAt: plan.updatedAt } });
-      } catch {}
-    }
-    dbService.saveSyllabusPlan(userId, plan);
+    await persistSubjectsUpdate(
+      planId,
+      userId,
+      plan,
+      useMongo,
+      'POST /api/syllabus/:planId/subjects/:subjectId/chapters/:chapterId/topics'
+    );
 
     return res.status(201).json({
       success: true,
@@ -687,6 +814,9 @@ syllabusRouter.post('/:planId/subjects/:subjectId/chapters/:chapterId/topics', r
       plan,
     });
   } catch (err: any) {
+    if (err instanceof DatabasePersistenceError) {
+      return sendMongoPersistenceError(res, err);
+    }
     return res.status(500).json({
       success: false,
       error: err?.message || 'Failed to add topic',
@@ -703,15 +833,15 @@ syllabusRouter.put('/:planId/subjects/:subjectId/chapters/:chapterId/topics/:top
     const { planId, subjectId, chapterId, topicId } = req.params;
     const updateData = req.body || {};
 
-    let plan: SyllabusPlan | null = null;
-    if (isMongoConnected()) {
-      try {
-        plan = (await SyllabusPlanModel.findOne({ id: planId, userId }).lean()) as any;
-      } catch {}
-    }
-    if (!plan) {
-      plan = dbService.getSyllabusPlans(userId).find((p) => p.id === planId) || null;
-    }
+    const useMongo = await ensureAuthoritativeMongoReady(
+      'PUT /api/syllabus/:planId/subjects/:subjectId/chapters/:chapterId/topics/:topicId'
+    );
+    const plan = await findOwnedPlanForMutation(
+      planId,
+      userId,
+      useMongo,
+      'PUT /api/syllabus/:planId/subjects/:subjectId/chapters/:chapterId/topics/:topicId'
+    );
 
     if (!plan) {
       return res.status(404).json({ success: false, error: 'Syllabus plan not found' });
@@ -753,12 +883,13 @@ syllabusRouter.put('/:planId/subjects/:subjectId/chapters/:chapterId/topics/:top
     chap.topics[topIdx] = updatedTopic;
     plan.updatedAt = now;
 
-    if (isMongoConnected()) {
-      try {
-        await SyllabusPlanModel.updateOne({ id: planId, userId }, { $set: { subjects: plan.subjects, updatedAt: plan.updatedAt } });
-      } catch {}
-    }
-    dbService.saveSyllabusPlan(userId, plan);
+    await persistSubjectsUpdate(
+      planId,
+      userId,
+      plan,
+      useMongo,
+      'PUT /api/syllabus/:planId/subjects/:subjectId/chapters/:chapterId/topics/:topicId'
+    );
 
     return res.json({
       success: true,
@@ -766,6 +897,9 @@ syllabusRouter.put('/:planId/subjects/:subjectId/chapters/:chapterId/topics/:top
       plan,
     });
   } catch (err: any) {
+    if (err instanceof DatabasePersistenceError) {
+      return sendMongoPersistenceError(res, err);
+    }
     return res.status(500).json({
       success: false,
       error: err?.message || 'Failed to update topic',
@@ -781,15 +915,15 @@ syllabusRouter.delete('/:planId/subjects/:subjectId/chapters/:chapterId/topics/:
     const userId = (req as any).user.userId;
     const { planId, subjectId, chapterId, topicId } = req.params;
 
-    let plan: SyllabusPlan | null = null;
-    if (isMongoConnected()) {
-      try {
-        plan = (await SyllabusPlanModel.findOne({ id: planId, userId }).lean()) as any;
-      } catch {}
-    }
-    if (!plan) {
-      plan = dbService.getSyllabusPlans(userId).find((p) => p.id === planId) || null;
-    }
+    const useMongo = await ensureAuthoritativeMongoReady(
+      'DELETE /api/syllabus/:planId/subjects/:subjectId/chapters/:chapterId/topics/:topicId'
+    );
+    const plan = await findOwnedPlanForMutation(
+      planId,
+      userId,
+      useMongo,
+      'DELETE /api/syllabus/:planId/subjects/:subjectId/chapters/:chapterId/topics/:topicId'
+    );
 
     if (!plan) {
       return res.status(404).json({ success: false, error: 'Syllabus plan not found' });
@@ -808,12 +942,13 @@ syllabusRouter.delete('/:planId/subjects/:subjectId/chapters/:chapterId/topics/:
     chap.topics = (chap.topics || []).filter((t) => t.id !== topicId);
     plan.updatedAt = new Date().toISOString();
 
-    if (isMongoConnected()) {
-      try {
-        await SyllabusPlanModel.updateOne({ id: planId, userId }, { $set: { subjects: plan.subjects, updatedAt: plan.updatedAt } });
-      } catch {}
-    }
-    dbService.saveSyllabusPlan(userId, plan);
+    await persistSubjectsUpdate(
+      planId,
+      userId,
+      plan,
+      useMongo,
+      'DELETE /api/syllabus/:planId/subjects/:subjectId/chapters/:chapterId/topics/:topicId'
+    );
 
     return res.json({
       success: true,
@@ -821,6 +956,9 @@ syllabusRouter.delete('/:planId/subjects/:subjectId/chapters/:chapterId/topics/:
       plan,
     });
   } catch (err: any) {
+    if (err instanceof DatabasePersistenceError) {
+      return sendMongoPersistenceError(res, err);
+    }
     return res.status(500).json({
       success: false,
       error: err?.message || 'Failed to delete topic',
@@ -838,12 +976,13 @@ syllabusRouter.post('/topics/:topicId/study-time', requireAuth, async (req: Requ
     const { minutes } = req.body || {};
 
     const addMins = Math.max(1, parseInt(minutes, 10) || 0);
+    const useMongo = await ensureAuthoritativeMongoReady('POST /api/syllabus/topics/:topicId/study-time');
 
     let found = false;
-    if (isMongoConnected()) {
+    if (useMongo) {
       try {
         const plan = await SyllabusPlanModel.findOne({
-          userId,
+          ...buildOwnedPlansFilter(userId),
           'subjects.chapters.topics.id': topicId,
         });
 
@@ -862,10 +1001,11 @@ syllabusRouter.post('/topics/:topicId/study-time', requireAuth, async (req: Requ
               }
             }
           }
+          plan.updatedAt = new Date().toISOString();
           await plan.save();
         }
       } catch (err) {
-        console.warn('[Syllabus] Mongo study time update error:', err);
+        throw classifyMongoPersistenceError(err, 'POST /api/syllabus/topics/:topicId/study-time');
       }
     }
 
@@ -873,10 +1013,13 @@ syllabusRouter.post('/topics/:topicId/study-time', requireAuth, async (req: Requ
 
     return res.json({
       success: true,
-      updated: found || fallbackFound,
+      updated: useMongo ? found : fallbackFound,
       addedMinutes: addMins,
     });
   } catch (err: any) {
+    if (err instanceof DatabasePersistenceError) {
+      return sendMongoPersistenceError(res, err);
+    }
     return res.status(500).json({
       success: false,
       error: err?.message || 'Failed to update topic study time',

@@ -42,6 +42,13 @@ import type {
 
 export const syncRouter = express.Router();
 
+// Private user sync payloads must never be cached by browsers, proxies, or CDNs
+syncRouter.use((_req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  res.setHeader('Pragma', 'no-cache');
+  next();
+});
+
 function sanitizeSyncRecord<T extends Record<string, any>>(record: T): Record<string, any> {
   if (!record || typeof record !== 'object' || Array.isArray(record)) return {};
   const clean: Record<string, any> = {};

@@ -39,9 +39,33 @@ import {
 import { authenticatedFetch } from '../utils/authClient';
 import { getCurrentIST } from '../utils/timeUtils';
 import { aggregateCompletedStudyMinutes, isUniqueMorningPeak } from '../utils/weeklyAnalytics';
-import { createDefaultSyllabusPlan, generateSyllabusId } from '../utils/syllabusUtils';
+import {
+  createDefaultSyllabusPlan,
+  generateSyllabusId,
+  selectActiveSyllabusPlan,
+  sortSyllabusPlans,
+} from '../utils/syllabusUtils';
 import { SYLLABUS_TEMPLATES, cloneTemplateForUser } from '../utils/syllabusTemplates';
 import { clearPrivateApiCaches } from '../utils/cacheCleanup';
+
+export type SyllabusLoadStatus = 'idle' | 'loading' | 'loaded' | 'error';
+
+export interface SyllabusLoadState {
+  status: SyllabusLoadStatus;
+  hydratedUserId: string | null;
+  error: string | null;
+  statusCode: number | null;
+  lastSyncedAt: string | null;
+}
+
+export interface SyllabusSyncResult {
+  success: boolean;
+  plans: SyllabusPlan[];
+  activePlanId: string | null;
+  error: string | null;
+  statusCode: number | null;
+  stale: boolean;
+}
 
 const STORAGE_KEYS = {
   USER: 'habits_app_user',
@@ -61,6 +85,7 @@ const STORAGE_KEYS = {
   DAILY_NOTES: 'habits_app_daily_notes',
   DAILY_STUDY_TARGETS: 'habits_app_daily_study_targets',
   SYLLABUS_PLANS: 'habits_app_syllabus_plans',
+  SYLLABUS_ACTIVE_PLAN: 'habits_app_active_syllabus_plan',
 };
 
 export const DEFAULT_CATEGORIES: CategoryItem[] = [
@@ -239,6 +264,16 @@ class StorageService {
         clearTimeout(this.syncDebounceTimer);
         this.syncDebounceTimer = null;
       }
+      // Invalidate any in-flight async syncs belonging to the previous user/session
+      this.loadRequestSeq += 1;
+      this.activeLoadPromise = null;
+      this.activeLoadUserId = null;
+      this.isServerLoading = false;
+      this.syllabusSyncRequestSeq += 1;
+      this.activeSyllabusSyncPromise = null;
+      this.activeSyllabusSyncUserId = null;
+      this.resetSyllabusLoadState();
+
       this.lastSyncedPayloadHash = '';
       localStorage.removeItem(STORAGE_KEYS.TASKS);
       localStorage.removeItem(STORAGE_KEYS.HABITS);
@@ -4187,8 +4222,23 @@ class StorageService {
 
   // --- IN-FLIGHT LOAD DEDUPLICATION & STATE ---
   private activeLoadPromise: Promise<boolean> | null = null;
+  private activeLoadUserId: string | null = null;
+  private loadRequestSeq: number = 0;
   private isServerLoading: boolean = false;
   private loadListeners: Array<(result: StorageLoadResult) => void> = [];
+
+  // --- SYLLABUS HYDRATION DEDUPLICATION & STATE ---
+  private activeSyllabusSyncPromise: Promise<SyllabusSyncResult> | null = null;
+  private activeSyllabusSyncUserId: string | null = null;
+  private syllabusSyncRequestSeq: number = 0;
+  private syllabusLoadState: SyllabusLoadState = {
+    status: 'idle',
+    hydratedUserId: null,
+    error: null,
+    statusCode: null,
+    lastSyncedAt: null,
+  };
+  private syllabusStatusListeners: Set<(state: SyllabusLoadState) => void> = new Set();
 
   public isCurrentlyLoading(): boolean {
     return this.isServerLoading;
@@ -4211,28 +4261,71 @@ class StorageService {
     }
   }
 
+  public getSyllabusLoadState(): SyllabusLoadState {
+    return { ...this.syllabusLoadState };
+  }
+
+  public needsSyllabusHydration(): boolean {
+    const userId = this.getAuthenticatedUserId();
+    if (!userId || userId === 'usr_default') return false;
+    return this.syllabusLoadState.hydratedUserId !== userId || this.syllabusLoadState.status !== 'loaded';
+  }
+
+  public addSyllabusStatusListener(listener: (state: SyllabusLoadState) => void): () => void {
+    this.syllabusStatusListeners.add(listener);
+    return () => {
+      this.syllabusStatusListeners.delete(listener);
+    };
+  }
+
+  private notifySyllabusStatusListeners(): void {
+    const snapshot = this.getSyllabusLoadState();
+    this.syllabusStatusListeners.forEach((listener) => {
+      try {
+        listener(snapshot);
+      } catch (err) {
+        console.error('[StorageService] Error in syllabus status listener:', err);
+      }
+    });
+  }
+
+  private resetSyllabusLoadState(): void {
+    this.syllabusLoadState = {
+      status: 'idle',
+      hydratedUserId: null,
+      error: null,
+      statusCode: null,
+      lastSyncedAt: null,
+    };
+    this.notifySyllabusStatusListeners();
+  }
+
   /**
    * Asynchronously loads authoritative user state from MongoDB Atlas/Server.
-   * - In-flight deduplication: Reuses active Promise to avoid concurrent duplicate requests.
-   * - Timeout resilience: Aborts hanging network requests after timeoutMs without blocking.
+   * - In-flight deduplication: Reuses active Promise per user to avoid concurrent duplicate requests.
+   * - Stale-response protection: Drops out-of-order or previous-user responses before writing storage.
+   * - Timeout resilience: Aborts hanging network requests and JSON reads after timeoutMs without blocking.
    * - Non-blocking execution: Yields to JavaScript event loop before updating storage.
-   * - Structured diagnostic telemetry & error logging.
    */
   public async loadFromServer(options: { timeoutMs?: number; force?: boolean } = {}): Promise<boolean> {
     const { timeoutMs = 8000, force = false } = options;
 
     if (typeof window === 'undefined') return false;
 
-    // Deduplicate in-flight load calls unless explicitly forced
-    if (this.activeLoadPromise && !force) {
+    const requestUserId = this.getAuthenticatedUserId();
+
+    // Deduplicate in-flight load calls for the same user unless explicitly forced
+    if (this.activeLoadPromise && this.activeLoadUserId === requestUserId && !force) {
       console.info('[StorageService] Active load already in-flight; reusing pending promise.');
       return this.activeLoadPromise;
     }
 
+    const requestSeq = ++this.loadRequestSeq;
     this.isServerLoading = true;
+    this.activeLoadUserId = requestUserId;
     const startTime = performance.now();
 
-    this.activeLoadPromise = (async (): Promise<boolean> => {
+    const loadPromise = (async (): Promise<boolean> => {
       const abortController = typeof AbortController !== 'undefined' ? new AbortController() : null;
       const timeoutId = abortController ? setTimeout(() => abortController.abort(), timeoutMs) : null;
 
@@ -4240,7 +4333,10 @@ class StorageService {
         const fetchOptions: RequestInit = abortController ? { signal: abortController.signal } : {};
         const res = await authenticatedFetch('/api/sync', fetchOptions);
 
-        if (timeoutId) clearTimeout(timeoutId);
+        // Drop stale response if user switched or a newer load was initiated
+        if (requestSeq !== this.loadRequestSeq || this.getAuthenticatedUserId() !== requestUserId) {
+          return false;
+        }
 
         if (!res.ok) {
           const durationMs = Math.round(performance.now() - startTime);
@@ -4260,9 +4356,17 @@ class StorageService {
         const data = await res.json();
         const durationMs = Math.round(performance.now() - startTime);
 
+        if (requestSeq !== this.loadRequestSeq || this.getAuthenticatedUserId() !== requestUserId) {
+          return false;
+        }
+
         if (data && data.success) {
           // Yield to main thread briefly before heavy localStorage writing to prevent UI micro-stutters
           await new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+          if (requestSeq !== this.loadRequestSeq || this.getAuthenticatedUserId() !== requestUserId) {
+            return false;
+          }
 
           if (Array.isArray(data.tasks)) {
             localStorage.setItem(STORAGE_KEYS.TASKS, JSON.stringify(data.tasks));
@@ -4456,7 +4560,9 @@ class StorageService {
           return false;
         }
       } catch (err: any) {
-        if (timeoutId) clearTimeout(timeoutId);
+        if (requestSeq !== this.loadRequestSeq || this.getAuthenticatedUserId() !== requestUserId) {
+          return false;
+        }
         const durationMs = Math.round(performance.now() - startTime);
         const isAbort = err?.name === 'AbortError' || err?.message?.includes('aborted');
 
@@ -4478,12 +4584,17 @@ class StorageService {
         this.notifyLoadListeners(result);
         return false;
       } finally {
-        this.isServerLoading = false;
-        this.activeLoadPromise = null;
+        if (timeoutId) clearTimeout(timeoutId);
+        if (this.activeLoadPromise === loadPromise) {
+          this.isServerLoading = false;
+          this.activeLoadPromise = null;
+          this.activeLoadUserId = null;
+        }
       }
     })();
 
-    return this.activeLoadPromise;
+    this.activeLoadPromise = loadPromise;
+    return loadPromise;
   }
 
   public clearUserData(): void {
@@ -4496,11 +4607,19 @@ class StorageService {
     const dailyStudyTargetsKey = this.getDailyStudyTargetsStorageKey();
     const dailyNotesKey = this.getDailyNotesStorageKey();
     const syllabusKey = this.getSyllabusStorageKey();
+    const activeSyllabusPlanKey = this.getActiveSyllabusPlanStorageKey();
 
     if (this.syncDebounceTimer) {
       clearTimeout(this.syncDebounceTimer);
       this.syncDebounceTimer = null;
     }
+    this.loadRequestSeq += 1;
+    this.activeLoadPromise = null;
+    this.activeLoadUserId = null;
+    this.isServerLoading = false;
+    this.syllabusSyncRequestSeq += 1;
+    this.activeSyllabusSyncPromise = null;
+    this.activeSyllabusSyncUserId = null;
     this.lastSyncedPayloadHash = '';
     this.inMemoryMockTests.clear();
 
@@ -4523,6 +4642,9 @@ class StorageService {
     localStorage.removeItem(dailyStudyTargetsKey);
     localStorage.removeItem(dailyNotesKey);
     localStorage.removeItem(syllabusKey);
+    localStorage.removeItem(activeSyllabusPlanKey);
+
+    this.resetSyllabusLoadState();
 
     // Purge any legacy private API caches (e.g., api-sync-cache) on logout / user switch
     void clearPrivateApiCaches();
@@ -5737,6 +5859,35 @@ class StorageService {
     return `${STORAGE_KEYS.SYLLABUS_PLANS}_${userId.toLowerCase()}`;
   }
 
+  public getActiveSyllabusPlanStorageKey(explicitUserId?: string): string {
+    const userId = explicitUserId || this.getAuthenticatedUserId() || this.getUser()?.id || 'default';
+    return `${STORAGE_KEYS.SYLLABUS_ACTIVE_PLAN}_${userId.toLowerCase()}`;
+  }
+
+  public getPreferredSyllabusPlanId(): string {
+    if (typeof window === 'undefined') return '';
+    try {
+      return (localStorage.getItem(this.getActiveSyllabusPlanStorageKey()) || '').trim();
+    } catch {
+      return '';
+    }
+  }
+
+  public setActiveSyllabusPlanId(planId: string): void {
+    if (typeof window === 'undefined') return;
+    const key = this.getActiveSyllabusPlanStorageKey();
+    const trimmed = typeof planId === 'string' ? planId.trim() : '';
+    try {
+      if (trimmed) {
+        localStorage.setItem(key, trimmed);
+      } else {
+        localStorage.removeItem(key);
+      }
+    } catch {
+      // Ignore storage access restrictions
+    }
+  }
+
   public getSyllabusPlans(): SyllabusPlan[] {
     if (typeof window === 'undefined') return [];
     const key = this.getSyllabusStorageKey();
@@ -5746,7 +5897,7 @@ class StorageService {
       try {
         const parsed = JSON.parse(data);
         if (Array.isArray(parsed)) {
-          return parsed;
+          return sortSyllabusPlans(parsed);
         }
       } catch {}
     }
@@ -5757,15 +5908,26 @@ class StorageService {
 
   public saveSyllabusPlans(plans: SyllabusPlan[]): void {
     if (typeof window === 'undefined') return;
+    const sorted = sortSyllabusPlans(plans);
     const key = this.getSyllabusStorageKey();
-    localStorage.setItem(key, JSON.stringify(plans));
-    window.dispatchEvent(new CustomEvent('habits:syllabus_updated', { detail: plans }));
+    localStorage.setItem(key, JSON.stringify(sorted));
+    if (typeof window.dispatchEvent === 'function') {
+      const evt =
+        typeof CustomEvent === 'function'
+          ? new CustomEvent('habits:syllabus_updated', { detail: sorted })
+          : ({ type: 'habits:syllabus_updated', detail: sorted } as unknown as Event);
+      window.dispatchEvent(evt);
+    }
   }
 
-  public getActiveSyllabusPlan(): SyllabusPlan | null {
+  public getActiveSyllabusPlan(preferredPlanId?: string | null): SyllabusPlan | null {
     const plans = this.getSyllabusPlans();
     if (plans.length === 0) return null;
-    return plans.find((p) => p.isDefault) || plans[0] || null;
+    const effectivePreferred =
+      typeof preferredPlanId === 'string' && preferredPlanId.trim()
+        ? preferredPlanId.trim()
+        : this.getPreferredSyllabusPlanId();
+    return selectActiveSyllabusPlan(plans, effectivePreferred);
   }
 
   public cloneTemplateIntoPlan(templateId: string, customTitle?: string): SyllabusPlan | null {
@@ -6417,18 +6579,193 @@ class StorageService {
     return found;
   }
 
-  public async syncSyllabusFromServer(): Promise<void> {
-    try {
-      const res = await authenticatedFetch('/api/syllabus');
-      if (res.ok) {
-        const json = await res.json();
-        if (json.success && Array.isArray(json.plans)) {
-          this.saveSyllabusPlans(json.plans);
+  public async syncSyllabusFromServer(
+    options: { force?: boolean; timeoutMs?: number } = {}
+  ): Promise<SyllabusSyncResult> {
+    const { force = false, timeoutMs = 10000 } = options;
+
+    if (typeof window === 'undefined') {
+      return {
+        success: false,
+        plans: [],
+        activePlanId: null,
+        error: 'Window unavailable',
+        statusCode: null,
+        stale: false,
+      };
+    }
+
+    const requestUserId = this.getAuthenticatedUserId();
+    if (!requestUserId || requestUserId === 'usr_default') {
+      return {
+        success: false,
+        plans: this.getSyllabusPlans(),
+        activePlanId: this.getActiveSyllabusPlan()?.id || null,
+        error: 'Not authenticated',
+        statusCode: 401,
+        stale: false,
+      };
+    }
+
+    if (
+      this.activeSyllabusSyncPromise &&
+      this.activeSyllabusSyncUserId === requestUserId &&
+      !force
+    ) {
+      return this.activeSyllabusSyncPromise;
+    }
+
+    const requestSeq = ++this.syllabusSyncRequestSeq;
+    this.activeSyllabusSyncUserId = requestUserId;
+    this.syllabusLoadState = {
+      ...this.syllabusLoadState,
+      status: 'loading',
+      error: null,
+      statusCode: null,
+    };
+    this.notifySyllabusStatusListeners();
+
+    const syncPromise = (async (): Promise<SyllabusSyncResult> => {
+      const abortController = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timeoutId = abortController ? setTimeout(() => abortController.abort(), timeoutMs) : null;
+
+      try {
+        const fetchOptions: RequestInit = abortController ? { signal: abortController.signal } : {};
+        const res = await authenticatedFetch('/api/syllabus', fetchOptions);
+
+        // Guard against stale responses after user switch or newer force-refresh
+        if (
+          requestSeq !== this.syllabusSyncRequestSeq ||
+          this.getAuthenticatedUserId() !== requestUserId
+        ) {
+          return {
+            success: false,
+            plans: this.getSyllabusPlans(),
+            activePlanId: this.getActiveSyllabusPlan()?.id || null,
+            error: null,
+            statusCode: res.status,
+            stale: true,
+          };
+        }
+
+        const json = await res.json().catch(() => null);
+
+        if (
+          requestSeq !== this.syllabusSyncRequestSeq ||
+          this.getAuthenticatedUserId() !== requestUserId
+        ) {
+          return {
+            success: false,
+            plans: this.getSyllabusPlans(),
+            activePlanId: this.getActiveSyllabusPlan()?.id || null,
+            error: null,
+            statusCode: res.status,
+            stale: true,
+          };
+        }
+
+        if (!res.ok || !json || !json.success || !Array.isArray(json.plans)) {
+          // CRITICAL: Never overwrite cached syllabus plans with [] when API fails (e.g., 503/500/401)
+          const errMessage =
+            (typeof json?.error === 'string' && json.error.trim()) ||
+            (res.status === 503
+              ? 'Database is temporarily unavailable. Please retry in a moment.'
+              : `Failed to load syllabus (HTTP ${res.status}).`);
+          this.syllabusLoadState = {
+            status: 'error',
+            hydratedUserId: this.syllabusLoadState.hydratedUserId,
+            error: errMessage,
+            statusCode: res.status,
+            lastSyncedAt: this.syllabusLoadState.lastSyncedAt,
+          };
+          this.notifySyllabusStatusListeners();
+          return {
+            success: false,
+            plans: this.getSyllabusPlans(),
+            activePlanId: this.getActiveSyllabusPlan()?.id || null,
+            error: errMessage,
+            statusCode: res.status,
+            stale: false,
+          };
+        }
+
+        const sortedPlans = sortSyllabusPlans(json.plans);
+        const preferredPlanId = this.getPreferredSyllabusPlanId() || (typeof json.activePlanId === 'string' ? json.activePlanId : '');
+        const resolvedActive = selectActiveSyllabusPlan(sortedPlans, preferredPlanId);
+        if (resolvedActive) {
+          this.setActiveSyllabusPlanId(resolvedActive.id);
+        } else {
+          this.setActiveSyllabusPlanId('');
+        }
+
+        // Mark loaded BEFORE saveSyllabusPlans emits habits:syllabus_updated so listeners see 'loaded'
+        this.syllabusLoadState = {
+          status: 'loaded',
+          hydratedUserId: requestUserId,
+          error: null,
+          statusCode: res.status,
+          lastSyncedAt: new Date().toISOString(),
+        };
+        this.notifySyllabusStatusListeners();
+        this.saveSyllabusPlans(sortedPlans);
+
+        return {
+          success: true,
+          plans: sortedPlans,
+          activePlanId: resolvedActive?.id || null,
+          error: null,
+          statusCode: res.status,
+          stale: false,
+        };
+      } catch (err: any) {
+        if (
+          requestSeq !== this.syllabusSyncRequestSeq ||
+          this.getAuthenticatedUserId() !== requestUserId
+        ) {
+          return {
+            success: false,
+            plans: this.getSyllabusPlans(),
+            activePlanId: this.getActiveSyllabusPlan()?.id || null,
+            error: null,
+            statusCode: null,
+            stale: true,
+          };
+        }
+
+        const isAbort = err?.name === 'AbortError' || String(err?.message || '').includes('aborted');
+        const errMessage = isAbort
+          ? 'Syllabus request timed out. Please retry.'
+          : 'Unable to reach the server to load your syllabus. Please retry.';
+        console.warn('[StorageService] Syllabus sync from server failed:', err?.message || err);
+
+        this.syllabusLoadState = {
+          status: 'error',
+          hydratedUserId: this.syllabusLoadState.hydratedUserId,
+          error: errMessage,
+          statusCode: null,
+          lastSyncedAt: this.syllabusLoadState.lastSyncedAt,
+        };
+        this.notifySyllabusStatusListeners();
+
+        return {
+          success: false,
+          plans: this.getSyllabusPlans(),
+          activePlanId: this.getActiveSyllabusPlan()?.id || null,
+          error: errMessage,
+          statusCode: null,
+          stale: false,
+        };
+      } finally {
+        if (timeoutId) clearTimeout(timeoutId);
+        if (this.activeSyllabusSyncPromise === syncPromise) {
+          this.activeSyllabusSyncPromise = null;
+          this.activeSyllabusSyncUserId = null;
         }
       }
-    } catch (err) {
-      console.warn('[StorageService] Syllabus sync from server fallback:', err);
-    }
+    })();
+
+    this.activeSyllabusSyncPromise = syncPromise;
+    return syncPromise;
   }
 
   // Reset to default seed

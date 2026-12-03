@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import {
   BookOpen,
   Plus,
@@ -25,6 +25,8 @@ import {
   Check,
   Award,
   Upload,
+  Loader2,
+  RefreshCw,
 } from 'lucide-react';
 import type {
   SyllabusPlan,
@@ -35,11 +37,12 @@ import type {
   TopicDifficulty,
   DailySummaryItem,
 } from '../../types';
-import { storageService } from '../../services/storageService';
+import { storageService, type SyllabusLoadState } from '../../services/storageService';
 import {
   calculateSyllabusStats,
   getTopicsRequiringRevision,
   getTodayPlannedTopics,
+  selectActiveSyllabusPlan,
 } from '../../utils/syllabusUtils';
 import { calculateExamCountdownAndPace } from '../../utils/studyLoopAnalytics';
 import {
@@ -81,6 +84,9 @@ export const SyllabusDashboard: React.FC<SyllabusDashboardProps> = ({
     const active = storageService.getActiveSyllabusPlan();
     return active ? active.id : '';
   });
+  const [syllabusLoadState, setSyllabusLoadState] = useState<SyllabusLoadState>(() =>
+    storageService.getSyllabusLoadState()
+  );
   const [syncRevisionNonce, setSyncRevisionNonce] = useState(0);
   const [revisionToast, setRevisionToast] = useState<string | null>(null);
   const [isEditingExamDate, setIsEditingExamDate] = useState(false);
@@ -120,33 +126,77 @@ export const SyllabusDashboard: React.FC<SyllabusDashboardProps> = ({
   const [isTemplateModalOpen, setIsTemplateModalOpen] = useState(false);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
 
-  // Active plan
+  // Deterministic active plan selection (never falls back to arbitrary plans[0] over default/preferred plan)
   const currentPlan = useMemo(() => {
-    return plans.find((p) => p.id === activePlanId) || plans[0] || null;
+    return selectActiveSyllabusPlan(plans, activePlanId || storageService.getPreferredSyllabusPlanId());
   }, [plans, activePlanId]);
 
-  // Keep plans, revisions, and mock metrics live across module updates
+  const handleSelectActivePlan = useCallback((planId: string) => {
+    setActivePlanId(planId);
+    storageService.setActiveSyllabusPlanId(planId);
+  }, []);
+
+  const syncPlansFromStorage = useCallback((preferredId?: string) => {
+    const nextPlans = storageService.getSyllabusPlans();
+    setPlans(nextPlans);
+    setActivePlanId((prevId) => {
+      const resolved = selectActiveSyllabusPlan(
+        nextPlans,
+        preferredId ?? (prevId || storageService.getPreferredSyllabusPlanId())
+      );
+      const nextId = resolved ? resolved.id : '';
+      if (nextId) {
+        storageService.setActiveSyllabusPlanId(nextId);
+      }
+      return nextId;
+    });
+    setSyncRevisionNonce((n) => n + 1);
+  }, []);
+
+  // Ensure syllabus hydrates from MongoDB on mount (critical for incognito / empty browser cache)
   React.useEffect(() => {
+    const unsubStatus = storageService.addSyllabusStatusListener((nextState) => {
+      setSyllabusLoadState(nextState);
+    });
+    setSyllabusLoadState(storageService.getSyllabusLoadState());
+
+    if (storageService.needsSyllabusHydration()) {
+      void storageService.syncSyllabusFromServer();
+    } else {
+      syncPlansFromStorage();
+    }
+
     const handleLiveRefresh = () => {
-      setPlans(storageService.getSyllabusPlans());
-      setSyncRevisionNonce((n) => n + 1);
+      syncPlansFromStorage();
     };
+    const handleUserChanged = (event: Event) => {
+      const detail = (event as CustomEvent)?.detail;
+      setExpandedSubjects({});
+      setExpandedChapters({});
+      syncPlansFromStorage('');
+      if (detail?.userId) {
+        void storageService.syncSyllabusFromServer({ force: true });
+      }
+    };
+
     window.addEventListener('habits:syllabus_updated', handleLiveRefresh);
     window.addEventListener('habits:revision_schedules_updated', handleLiveRefresh);
     window.addEventListener('tracker:mock_tests_updated', handleLiveRefresh);
+    window.addEventListener('habits:user_changed', handleUserChanged);
     return () => {
+      unsubStatus();
       window.removeEventListener('habits:syllabus_updated', handleLiveRefresh);
       window.removeEventListener('habits:revision_schedules_updated', handleLiveRefresh);
       window.removeEventListener('tracker:mock_tests_updated', handleLiveRefresh);
+      window.removeEventListener('habits:user_changed', handleUserChanged);
     };
-  }, []);
+  }, [syncPlansFromStorage]);
 
   React.useEffect(() => {
     if (refreshTrigger !== undefined) {
-      setPlans(storageService.getSyllabusPlans());
-      setSyncRevisionNonce((n) => n + 1);
+      syncPlansFromStorage();
     }
-  }, [refreshTrigger]);
+  }, [refreshTrigger, syncPlansFromStorage]);
 
   // Expand subjects by default if first load
   React.useEffect(() => {
@@ -236,7 +286,7 @@ export const SyllabusDashboard: React.FC<SyllabusDashboardProps> = ({
   const handleSavePlan = (planData: any) => {
     const saved = storageService.saveSyllabusPlan(planData);
     refreshPlans();
-    setActivePlanId(saved.id);
+    handleSelectActivePlan(saved.id);
   };
 
   const handleDeletePlan = (planId: string) => {
@@ -253,7 +303,8 @@ export const SyllabusDashboard: React.FC<SyllabusDashboardProps> = ({
         storageService.deleteSyllabusPlan(planId);
         refreshPlans();
         const remaining = storageService.getSyllabusPlans();
-        if (remaining.length > 0) setActivePlanId(remaining[0].id);
+        const nextActive = selectActiveSyllabusPlan(remaining);
+        if (nextActive) handleSelectActivePlan(nextActive.id);
       },
     });
   };
@@ -390,7 +441,7 @@ export const SyllabusDashboard: React.FC<SyllabusDashboardProps> = ({
     const newPlan = storageService.cloneTemplateIntoPlan(templateId, customTitle);
     refreshPlans();
     if (newPlan) {
-      setActivePlanId(newPlan.id);
+      handleSelectActivePlan(newPlan.id);
     }
   };
 
@@ -398,7 +449,7 @@ export const SyllabusDashboard: React.FC<SyllabusDashboardProps> = ({
     const newPlan = storageService.importSyllabusPlan(data);
     refreshPlans();
     if (newPlan) {
-      setActivePlanId(newPlan.id);
+      handleSelectActivePlan(newPlan.id);
     }
   };
 
@@ -471,8 +522,8 @@ export const SyllabusDashboard: React.FC<SyllabusDashboardProps> = ({
             {plans.length > 0 && (
               <div className="relative w-full sm:w-auto">
                 <select
-                  value={activePlanId}
-                  onChange={(e) => setActivePlanId(e.target.value)}
+                  value={currentPlan?.id || activePlanId}
+                  onChange={(e) => handleSelectActivePlan(e.target.value)}
                   className="w-full sm:w-auto max-w-full min-h-[40px] px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-850 text-xs font-bold text-stone-800 dark:text-stone-200 focus:ring-2 focus:ring-emerald-500 focus:outline-hidden cursor-pointer"
                 >
                   {plans.map((p) => (
@@ -902,10 +953,79 @@ export const SyllabusDashboard: React.FC<SyllabusDashboardProps> = ({
         </div>
       </div>
 
+      {/* Non-blocking refresh error banner when cached syllabus is visible */}
+      {plans.length > 0 && syllabusLoadState.status === 'error' && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs font-medium text-amber-900 dark:text-amber-200"
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+            <span>
+              {syllabusLoadState.error || 'Could not refresh your syllabus from the server.'} Showing your last saved syllabus.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => void storageService.syncSyllabusFromServer({ force: true })}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs transition-colors cursor-pointer shrink-0"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>Retry Sync</span>
+          </button>
+        </div>
+      )}
+
       {/* ========================================================
-          4. EMPTY STATE OR ACTIVE SUBJECT SECTIONS
+          4. LOADING, ERROR, EMPTY STATE OR ACTIVE SUBJECT SECTIONS
          ======================================================== */}
-      {!currentPlan || (currentPlan.subjects || []).length === 0 ? (
+      {plans.length === 0 &&
+      (syllabusLoadState.status === 'loading' ||
+        (syllabusLoadState.status === 'idle' && storageService.needsSyllabusHydration())) ? (
+        <div
+          className="p-8 sm:p-12 text-center bg-white dark:bg-stone-900 rounded-3xl border border-stone-200/90 dark:border-stone-800 shadow-sm space-y-4"
+          aria-busy="true"
+        >
+          <div className="mx-auto w-14 h-14 rounded-2xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+            <Loader2 className="w-7 h-7 animate-spin" />
+          </div>
+          <div className="max-w-md mx-auto space-y-1.5">
+            <h3 className="text-lg font-bold text-stone-900 dark:text-stone-100">
+              Loading your syllabus...
+            </h3>
+            <p className="text-xs sm:text-sm text-stone-500 dark:text-stone-400">
+              Syncing your subjects, chapters, topics, and mastery progress from the server.
+            </p>
+          </div>
+        </div>
+      ) : plans.length === 0 && syllabusLoadState.status === 'error' ? (
+        <div
+          role="alert"
+          className="p-8 sm:p-12 text-center bg-white dark:bg-stone-900 rounded-3xl border border-amber-200 dark:border-amber-800/80 shadow-sm space-y-4"
+        >
+          <div className="mx-auto w-14 h-14 rounded-2xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+            <AlertCircle className="w-7 h-7" />
+          </div>
+          <div className="max-w-md mx-auto space-y-1.5">
+            <h3 className="text-lg font-bold text-stone-900 dark:text-stone-100">
+              Unable to load your syllabus right now
+            </h3>
+            <p className="text-xs sm:text-sm text-stone-500 dark:text-stone-400">
+              {syllabusLoadState.error || 'The database is temporarily unavailable. Your saved curriculum was not modified.'}
+            </p>
+          </div>
+          <div className="pt-1">
+            <button
+              type="button"
+              onClick={() => void storageService.syncSyllabusFromServer({ force: true })}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors cursor-pointer shadow-xs"
+            >
+              <RefreshCw className="w-4 h-4" />
+              <span>Retry Loading Syllabus</span>
+            </button>
+          </div>
+        </div>
+      ) : !currentPlan || (currentPlan.subjects || []).length === 0 ? (
         <div className="p-8 sm:p-12 text-center bg-white dark:bg-stone-900 rounded-3xl border border-stone-200/90 dark:border-stone-800 shadow-sm space-y-6">
           <div className="mx-auto w-20 h-20 rounded-3xl bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center ring-8 ring-emerald-500/5">
             <Sparkles className="w-10 h-10 animate-pulse" />

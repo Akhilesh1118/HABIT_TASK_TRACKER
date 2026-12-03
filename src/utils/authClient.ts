@@ -150,6 +150,8 @@ export async function authenticatedFetch(
       isVerifyingSession = true;
       // Confirm with /api/auth/me before tearing down user session
       setTimeout(async () => {
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timeoutId = controller ? setTimeout(() => controller.abort(), 6000) : null;
         try {
           const freshToken = getAuthToken();
           const checkHeaders: Record<string, string> = { 'X-Requested-With': 'XMLHttpRequest' };
@@ -159,15 +161,21 @@ export async function authenticatedFetch(
           const checkRes = await fetch('/api/auth/me', {
             credentials: 'include',
             headers: checkHeaders,
+            ...(controller ? { signal: controller.signal } : {}),
           });
+          // Never tear down a valid session or wipe cached data on transient server/DB outages (503/5xx/429)
+          if (checkRes.status === 503 || checkRes.status >= 500 || checkRes.status === 429) {
+            return;
+          }
           const checkData = await checkRes.json().catch(() => null);
-          if (!checkRes.ok || !checkData?.authenticated) {
+          if (checkRes.status === 401 || (checkRes.ok && checkData && checkData.authenticated === false)) {
             clearAuthToken();
             window.dispatchEvent(new CustomEvent('auth:session_expired'));
           }
         } catch {
-          // Network fluctuation: preserve session
+          // Network fluctuation or timeout: preserve session
         } finally {
+          if (timeoutId) clearTimeout(timeoutId);
           isVerifyingSession = false;
         }
       }, 500);
