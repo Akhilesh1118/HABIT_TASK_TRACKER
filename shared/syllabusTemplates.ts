@@ -1,5 +1,5 @@
-import type { SyllabusPlan, SyllabusSubject, SyllabusChapter, SyllabusTopic } from '../src/types';
-import { generateSyllabusId } from './syllabusUtils';
+import type { SyllabusPlan, SyllabusSubject, SyllabusChapter, SyllabusTopic } from '../src/types.ts';
+import { generateSyllabusId } from './syllabusUtils.ts';
 
 export interface SyllabusTemplate {
   id: string;

@@ -67,6 +67,32 @@ export interface SyllabusSyncResult {
   stale: boolean;
 }
 
+export interface PendingSyllabusOperation {
+  opKey: string;
+  method: 'POST' | 'PUT' | 'DELETE';
+  url: string;
+  body?: Record<string, any>;
+  replacePlanId?: string;
+  createdAt: string;
+}
+
+export interface SyllabusMutationErrorInfo {
+  error: string;
+  statusCode: number | null;
+  retryable: boolean;
+  rolledBack: boolean;
+  operation: string;
+  timestamp: string;
+}
+
+export interface TemplateCloneResult {
+  success: boolean;
+  plan: SyllabusPlan | null;
+  error: string | null;
+  statusCode: number | null;
+  deduplicated: boolean;
+}
+
 const STORAGE_KEYS = {
   USER: 'habits_app_user',
   TASKS: 'habits_app_tasks',
@@ -86,6 +112,7 @@ const STORAGE_KEYS = {
   DAILY_STUDY_TARGETS: 'habits_app_daily_study_targets',
   SYLLABUS_PLANS: 'habits_app_syllabus_plans',
   SYLLABUS_ACTIVE_PLAN: 'habits_app_active_syllabus_plan',
+  SYLLABUS_PENDING_OPS: 'habits_app_syllabus_pending_ops',
 };
 
 export const DEFAULT_CATEGORIES: CategoryItem[] = [
@@ -4231,6 +4258,8 @@ class StorageService {
   private activeSyllabusSyncPromise: Promise<SyllabusSyncResult> | null = null;
   private activeSyllabusSyncUserId: string | null = null;
   private syllabusSyncRequestSeq: number = 0;
+  private activeSyllabusFlushPromise: Promise<boolean> | null = null;
+  private inFlightSyllabusMutations: number = 0;
   private syllabusLoadState: SyllabusLoadState = {
     status: 'idle',
     hydratedUserId: null,
@@ -4608,6 +4637,7 @@ class StorageService {
     const dailyNotesKey = this.getDailyNotesStorageKey();
     const syllabusKey = this.getSyllabusStorageKey();
     const activeSyllabusPlanKey = this.getActiveSyllabusPlanStorageKey();
+    const pendingSyllabusOpsKey = this.getPendingSyllabusOpsStorageKey();
 
     if (this.syncDebounceTimer) {
       clearTimeout(this.syncDebounceTimer);
@@ -4620,6 +4650,8 @@ class StorageService {
     this.syllabusSyncRequestSeq += 1;
     this.activeSyllabusSyncPromise = null;
     this.activeSyllabusSyncUserId = null;
+    this.activeSyllabusFlushPromise = null;
+    this.inFlightSyllabusMutations = 0;
     this.lastSyncedPayloadHash = '';
     this.inMemoryMockTests.clear();
 
@@ -4643,6 +4675,7 @@ class StorageService {
     localStorage.removeItem(dailyNotesKey);
     localStorage.removeItem(syllabusKey);
     localStorage.removeItem(activeSyllabusPlanKey);
+    localStorage.removeItem(pendingSyllabusOpsKey);
 
     this.resetSyllabusLoadState();
 
@@ -4724,7 +4757,11 @@ class StorageService {
             return;
           }
 
-          if (typeof window !== 'undefined') {
+          if (
+            typeof window !== 'undefined' &&
+            typeof window.dispatchEvent === 'function' &&
+            typeof CustomEvent === 'function'
+          ) {
             window.dispatchEvent(new CustomEvent('tracker:data_modified'));
           }
 
@@ -5864,6 +5901,343 @@ class StorageService {
     return `${STORAGE_KEYS.SYLLABUS_ACTIVE_PLAN}_${userId.toLowerCase()}`;
   }
 
+  public getPendingSyllabusOpsStorageKey(explicitUserId?: string): string {
+    const userId = explicitUserId || this.getAuthenticatedUserId() || this.getUser()?.id || 'default';
+    return `${STORAGE_KEYS.SYLLABUS_PENDING_OPS}_${userId.toLowerCase()}`;
+  }
+
+  public getPendingSyllabusMutations(explicitUserId?: string): PendingSyllabusOperation[] {
+    if (typeof window === 'undefined') return [];
+    try {
+      const raw = localStorage.getItem(this.getPendingSyllabusOpsStorageKey(explicitUserId));
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  public hasPendingSyllabusMutations(explicitUserId?: string): boolean {
+    return this.getPendingSyllabusMutations(explicitUserId).length > 0;
+  }
+
+  private savePendingSyllabusMutations(ops: PendingSyllabusOperation[], explicitUserId?: string): void {
+    if (typeof window === 'undefined') return;
+    const key = this.getPendingSyllabusOpsStorageKey(explicitUserId);
+    try {
+      if (ops.length === 0) {
+        localStorage.removeItem(key);
+      } else {
+        localStorage.setItem(key, JSON.stringify(ops));
+      }
+      if (typeof window.dispatchEvent === 'function') {
+        const evt =
+          typeof CustomEvent === 'function'
+            ? new CustomEvent('habits:syllabus_pending_changed', { detail: { count: ops.length } })
+            : ({ type: 'habits:syllabus_pending_changed', detail: { count: ops.length } } as unknown as Event);
+        window.dispatchEvent(evt);
+      }
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+
+  private enqueuePendingSyllabusMutation(op: PendingSyllabusOperation, explicitUserId?: string): void {
+    const existing = this.getPendingSyllabusMutations(explicitUserId);
+    // Coalesce consecutive PUT updates to the exact same entity/path so queued payloads stay compact
+    if (op.method === 'PUT') {
+      const idx = existing.findIndex((item) => item.method === 'PUT' && item.opKey === op.opKey);
+      if (idx !== -1) {
+        existing[idx] = {
+          ...op,
+          body: {
+            ...(existing[idx].body || {}),
+            ...(op.body || {}),
+          },
+        };
+        this.savePendingSyllabusMutations(existing, explicitUserId);
+        return;
+      }
+    }
+    existing.push(op);
+    this.savePendingSyllabusMutations(existing, explicitUserId);
+  }
+
+  private dispatchSyllabusMutationError(info: SyllabusMutationErrorInfo): void {
+    if (typeof window === 'undefined' || typeof window.dispatchEvent !== 'function') return;
+    const evt =
+      typeof CustomEvent === 'function'
+        ? new CustomEvent('habits:syllabus_mutation_error', { detail: info })
+        : ({ type: 'habits:syllabus_mutation_error', detail: info } as unknown as Event);
+    window.dispatchEvent(evt);
+
+    if (info.retryable) {
+      const syncFailEvt =
+        typeof CustomEvent === 'function'
+          ? new CustomEvent('tracker:sync_failed', { detail: { source: 'syllabus', error: info.error } })
+          : ({ type: 'tracker:sync_failed', detail: { source: 'syllabus', error: info.error } } as unknown as Event);
+      window.dispatchEvent(syncFailEvt);
+    }
+  }
+
+  private reconcileServerSyllabusPlan(serverPlan: SyllabusPlan, replacePlanId?: string): void {
+    if (!serverPlan || !serverPlan.id) return;
+    const currentPlans = this.getSyllabusPlans();
+    const targetId = replacePlanId || serverPlan.id;
+    const existingIdx = currentPlans.findIndex((p) => p.id === targetId || p.id === serverPlan.id);
+
+    const nextPlans = [...currentPlans];
+    if (serverPlan.isDefault) {
+      for (const p of nextPlans) {
+        if (p.id !== serverPlan.id && p.id !== targetId) {
+          p.isDefault = false;
+        }
+      }
+    }
+
+    if (existingIdx !== -1) {
+      nextPlans[existingIdx] = serverPlan;
+    } else {
+      nextPlans.unshift(serverPlan);
+    }
+
+    // Remove any duplicate entry if replacePlanId differed from serverPlan.id
+    const dedupedPlans: SyllabusPlan[] = [];
+    const seen = new Set<string>();
+    for (const p of nextPlans) {
+      if (!seen.has(p.id)) {
+        seen.add(p.id);
+        dedupedPlans.push(p);
+      }
+    }
+
+    if (replacePlanId && replacePlanId !== serverPlan.id && this.getPreferredSyllabusPlanId() === replacePlanId) {
+      this.setActiveSyllabusPlanId(serverPlan.id);
+    }
+
+    this.saveSyllabusPlans(dedupedPlans);
+  }
+
+  private clonePlansSnapshot(plans: SyllabusPlan[]): SyllabusPlan[] {
+    try {
+      return JSON.parse(JSON.stringify(plans));
+    } catch {
+      return [...plans];
+    }
+  }
+
+  private executeSyllabusMutation(params: {
+    method: 'POST' | 'PUT' | 'DELETE';
+    url: string;
+    body?: Record<string, any>;
+    opKey: string;
+    operation: string;
+    previousPlans: SyllabusPlan[];
+    replacePlanId?: string;
+  }): Promise<boolean> {
+    const requestUserId = this.getAuthenticatedUserId();
+    if (!requestUserId || requestUserId === 'usr_default') {
+      return Promise.resolve(true);
+    }
+
+    const op: PendingSyllabusOperation = {
+      opKey: params.opKey,
+      method: params.method,
+      url: params.url,
+      ...(params.body ? { body: params.body } : {}),
+      ...(params.replacePlanId ? { replacePlanId: params.replacePlanId } : {}),
+      createdAt: new Date().toISOString(),
+    };
+
+    // If offline or older mutations are already queued, preserve FIFO order by queueing immediately
+    const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+    if (isOffline || this.hasPendingSyllabusMutations(requestUserId)) {
+      this.enqueuePendingSyllabusMutation(op, requestUserId);
+      this.dispatchSyllabusMutationError({
+        error: 'Offline or pending sync — your syllabus change is saved locally and will sync automatically when reconnected.',
+        statusCode: null,
+        retryable: true,
+        rolledBack: false,
+        operation: params.operation,
+        timestamp: new Date().toISOString(),
+      });
+      return Promise.resolve(false);
+    }
+
+    this.inFlightSyllabusMutations += 1;
+
+    return authenticatedFetch(params.url, {
+      method: params.method,
+      ...(params.body
+        ? {
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(params.body),
+          }
+        : {}),
+    })
+      .then(async (res) => {
+        if (this.getAuthenticatedUserId() !== requestUserId) {
+          return false;
+        }
+        const json = await res.json().catch(() => null);
+
+        if (res.ok && json && json.success) {
+          // Only reconcile when no other local mutations are queued/in-flight so rapid clicks never flicker
+          if (
+            json.plan &&
+            this.inFlightSyllabusMutations <= 1 &&
+            !this.hasPendingSyllabusMutations(requestUserId)
+          ) {
+            this.reconcileServerSyllabusPlan(json.plan, params.replacePlanId);
+          }
+          return true;
+        }
+
+        const errMsg =
+          (typeof json?.error === 'string' && json.error.trim()) ||
+          `Failed to save syllabus change (HTTP ${res.status}).`;
+
+        const isRetryable = res.status >= 500 || res.status === 429 || res.status === 408;
+
+        if (isRetryable) {
+          this.enqueuePendingSyllabusMutation(op, requestUserId);
+          this.dispatchSyllabusMutationError({
+            error: `${errMsg} Saved locally and queued to retry automatically.`,
+            statusCode: res.status,
+            retryable: true,
+            rolledBack: false,
+            operation: params.operation,
+            timestamp: new Date().toISOString(),
+          });
+          return false;
+        }
+
+        // Non-retryable client/auth rejection (400/401/403/404/409/422): roll back optimistic edit honestly
+        if (res.status !== 401) {
+          this.saveSyllabusPlans(params.previousPlans);
+        }
+        this.dispatchSyllabusMutationError({
+          error: errMsg,
+          statusCode: res.status,
+          retryable: false,
+          rolledBack: res.status !== 401,
+          operation: params.operation,
+          timestamp: new Date().toISOString(),
+        });
+        return false;
+      })
+      .catch(() => {
+        if (this.getAuthenticatedUserId() !== requestUserId) {
+          return false;
+        }
+        this.enqueuePendingSyllabusMutation(op, requestUserId);
+        this.dispatchSyllabusMutationError({
+          error: 'Could not reach the server. Your syllabus edit is saved locally and will sync automatically when reconnected.',
+          statusCode: null,
+          retryable: true,
+          rolledBack: false,
+          operation: params.operation,
+          timestamp: new Date().toISOString(),
+        });
+        return false;
+      })
+      .finally(() => {
+        this.inFlightSyllabusMutations = Math.max(0, this.inFlightSyllabusMutations - 1);
+      });
+  }
+
+  /**
+   * Replays queued offline/failed syllabus mutations in strict FIFO order.
+   * Returns `true` when the pending queue is completely flushed, or `false` if a
+   * retryable network/5xx error occurred (preserving remaining edits).
+   */
+  public async flushPendingSyllabusMutations(): Promise<boolean> {
+    if (typeof window === 'undefined') return true;
+    const requestUserId = this.getAuthenticatedUserId();
+    if (!requestUserId || requestUserId === 'usr_default') return true;
+
+    const initialQueue = this.getPendingSyllabusMutations(requestUserId);
+    if (initialQueue.length === 0) return true;
+
+    if (this.activeSyllabusFlushPromise) {
+      return this.activeSyllabusFlushPromise;
+    }
+
+    const flushPromise = (async (): Promise<boolean> => {
+      try {
+        while (true) {
+          if (this.getAuthenticatedUserId() !== requestUserId) {
+            return false;
+          }
+          const queue = this.getPendingSyllabusMutations(requestUserId);
+          if (queue.length === 0) {
+            return true;
+          }
+
+          const head = queue[0];
+          const res = await authenticatedFetch(head.url, {
+            method: head.method,
+            ...(head.body
+              ? {
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify(head.body),
+                }
+              : {}),
+          });
+
+          if (this.getAuthenticatedUserId() !== requestUserId) {
+            return false;
+          }
+
+          const json = await res.json().catch(() => null);
+
+          if (res.ok && json && json.success) {
+            const remaining = this.getPendingSyllabusMutations(requestUserId).slice(1);
+            this.savePendingSyllabusMutations(remaining, requestUserId);
+            if (json.plan && remaining.length === 0) {
+              this.reconcileServerSyllabusPlan(json.plan, head.replacePlanId);
+            }
+            continue;
+          }
+
+          // Retryable failure (5xx / rate-limit / timeout): stop and preserve remaining queue
+          if (res.status >= 500 || res.status === 429 || res.status === 408) {
+            return false;
+          }
+
+          // Auth expired: preserve queue until user re-authenticates
+          if (res.status === 401) {
+            return false;
+          }
+
+          // Permanent 4xx rejection (e.g. already deleted or invalid): drop this operation and continue
+          const remaining = this.getPendingSyllabusMutations(requestUserId).slice(1);
+          this.savePendingSyllabusMutations(remaining, requestUserId);
+          this.dispatchSyllabusMutationError({
+            error:
+              (typeof json?.error === 'string' && json.error.trim()) ||
+              `Queued syllabus edit was rejected by the server (HTTP ${res.status}).`,
+            statusCode: res.status,
+            retryable: false,
+            rolledBack: false,
+            operation: head.opKey,
+            timestamp: new Date().toISOString(),
+          });
+        }
+      } catch {
+        return false;
+      } finally {
+        if (this.activeSyllabusFlushPromise === flushPromise) {
+          this.activeSyllabusFlushPromise = null;
+        }
+      }
+    })();
+
+    this.activeSyllabusFlushPromise = flushPromise;
+    return flushPromise;
+  }
+
   public getPreferredSyllabusPlanId(): string {
     if (typeof window === 'undefined') return '';
     try {
@@ -5930,26 +6304,150 @@ class StorageService {
     return selectActiveSyllabusPlan(plans, effectivePreferred);
   }
 
+  /**
+   * Authoritative, database-confirmed template cloning for UI interactions.
+   * Never creates a fake local plan or reports success when the server rejects or fails.
+   * Supports ownership-scoped `clientRequestId` for duplicate-submission prevention.
+   */
+  public async cloneTemplateIntoPlanAsync(
+    templateId: string,
+    customTitle?: string,
+    options: { clientRequestId?: string; timeoutMs?: number } = {}
+  ): Promise<TemplateCloneResult> {
+    const template = SYLLABUS_TEMPLATES.find((t) => t.id === templateId);
+    if (!template) {
+      return {
+        success: false,
+        plan: null,
+        error: 'Selected syllabus template was not found.',
+        statusCode: 404,
+        deduplicated: false,
+      };
+    }
+
+    const requestUserId = this.getAuthenticatedUserId();
+    const clientRequestId =
+      options.clientRequestId ||
+      `req_tpl_${templateId}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+
+    // Local unauthenticated fallback (non-production unit usage only)
+    if (!requestUserId || requestUserId === 'usr_default') {
+      const localPlan = this.cloneTemplateIntoPlan(templateId, customTitle);
+      return {
+        success: Boolean(localPlan),
+        plan: localPlan,
+        error: localPlan ? null : 'Failed to create syllabus from template.',
+        statusCode: localPlan ? 201 : 500,
+        deduplicated: false,
+      };
+    }
+
+    const timeoutMs = options.timeoutMs ?? 15000;
+    const abortController = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timeoutId = abortController ? setTimeout(() => abortController.abort(), timeoutMs) : null;
+
+    try {
+      const res = await authenticatedFetch(`/api/syllabus/templates/${encodeURIComponent(templateId)}/clone`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...(customTitle && customTitle.trim() ? { customTitle: customTitle.trim() } : {}),
+          clientRequestId,
+        }),
+        ...(abortController ? { signal: abortController.signal } : {}),
+      });
+
+      const json = await res.json().catch(() => null);
+
+      if (this.getAuthenticatedUserId() !== requestUserId) {
+        return {
+          success: false,
+          plan: null,
+          error: 'Session changed while creating syllabus.',
+          statusCode: res.status,
+          deduplicated: false,
+        };
+      }
+
+      if (!res.ok || !json || !json.success || !json.plan) {
+        const errMessage =
+          (typeof json?.error === 'string' && json.error.trim()) ||
+          (res.status === 503
+            ? 'Database is temporarily unavailable. Your existing syllabus was not modified. Please retry in a moment.'
+            : `Failed to create syllabus from template (HTTP ${res.status}).`);
+        return {
+          success: false,
+          plan: null,
+          error: errMessage,
+          statusCode: res.status,
+          deduplicated: false,
+        };
+      }
+
+      const persistedPlan = json.plan as SyllabusPlan;
+      this.setActiveSyllabusPlanId(persistedPlan.id);
+      this.syllabusLoadState = {
+        status: 'loaded',
+        hydratedUserId: requestUserId,
+        error: null,
+        statusCode: res.status,
+        lastSyncedAt: new Date().toISOString(),
+      };
+      this.notifySyllabusStatusListeners();
+      this.reconcileServerSyllabusPlan(persistedPlan);
+
+      return {
+        success: true,
+        plan: persistedPlan,
+        error: null,
+        statusCode: res.status,
+        deduplicated: Boolean(json.deduplicated),
+      };
+    } catch (err: any) {
+      const isAbort = err?.name === 'AbortError' || String(err?.message || '').includes('aborted');
+      return {
+        success: false,
+        plan: null,
+        error: isAbort
+          ? 'Creating syllabus timed out. Please retry — duplicate creation is protected.'
+          : 'Could not reach the server to save your syllabus. Please check your connection and retry.',
+        statusCode: null,
+        deduplicated: false,
+      };
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId);
+    }
+  }
+
   public cloneTemplateIntoPlan(templateId: string, customTitle?: string): SyllabusPlan | null {
     const template = SYLLABUS_TEMPLATES.find((t) => t.id === templateId);
     if (!template) return null;
 
     const userId = this.getAuthenticatedUserId() || this.getUser()?.id || 'default';
+    const previousPlans = this.clonePlansSnapshot(this.getSyllabusPlans());
+    const clientRequestId = `req_tpl_${templateId}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
     const clonedPlan = cloneTemplateForUser(template, userId, customTitle);
+    clonedPlan.clientRequestId = clientRequestId;
 
     const plans = this.getSyllabusPlans();
-    // Unset default on previous plans
-    plans.forEach((p) => { p.isDefault = false; });
+    plans.forEach((p) => {
+      p.isDefault = false;
+    });
     clonedPlan.isDefault = true;
     plans.unshift(clonedPlan);
 
     this.saveSyllabusPlans(plans);
+    this.setActiveSyllabusPlanId(clonedPlan.id);
 
-    authenticatedFetch(`/api/syllabus/templates/${templateId}/clone`, {
+    void this.executeSyllabusMutation({
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ customTitle }),
-    }).catch(() => {});
+      url: `/api/syllabus/templates/${encodeURIComponent(templateId)}/clone`,
+      body: { customTitle, clientRequestId },
+      opKey: `clone:${clientRequestId}`,
+      operation: 'clone_template',
+      previousPlans,
+      replacePlanId: clonedPlan.id,
+    });
 
     return clonedPlan;
   }
@@ -5958,8 +6456,10 @@ class StorageService {
     if (!importedData || !importedData.title || !importedData.title.trim()) return null;
 
     const userId = this.getAuthenticatedUserId() || this.getUser()?.id || 'default';
+    const previousPlans = this.clonePlansSnapshot(this.getSyllabusPlans());
     const now = new Date().toISOString();
     const planId = generateSyllabusId('plan');
+    const clientRequestId = `req_imp_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
 
     // Sanitize subjects, chapters, topics so they are fresh with zero progress
     const subjects: SyllabusSubject[] = (importedData.subjects || []).map((sub, sIdx) => {
@@ -6012,6 +6512,7 @@ class StorageService {
       id: planId,
       userId,
       ownerUserId: userId,
+      clientRequestId,
       title: importedData.title.trim(),
       description: (importedData.description || '').trim(),
       targetExam: (importedData.targetExam || '').trim(),
@@ -6023,16 +6524,23 @@ class StorageService {
     };
 
     const plans = this.getSyllabusPlans();
-    plans.forEach((p) => { p.isDefault = false; });
+    plans.forEach((p) => {
+      p.isDefault = false;
+    });
     plans.unshift(newPlan);
 
     this.saveSyllabusPlans(plans);
+    this.setActiveSyllabusPlanId(newPlan.id);
 
-    authenticatedFetch('/api/syllabus', {
+    void this.executeSyllabusMutation({
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(newPlan),
-    }).catch(() => {});
+      url: '/api/syllabus',
+      body: newPlan,
+      opKey: `plan:create:${newPlan.id}`,
+      operation: 'import_syllabus_plan',
+      previousPlans,
+      replacePlanId: newPlan.id,
+    });
 
     return newPlan;
   }
@@ -6040,17 +6548,23 @@ class StorageService {
   public saveSyllabusPlan(planData: Partial<SyllabusPlan> & { title: string }): SyllabusPlan {
     const userId = this.getAuthenticatedUserId() || this.getUser()?.id || 'default';
     const plans = this.getSyllabusPlans();
+    const previousPlans = this.clonePlansSnapshot(plans);
     const now = new Date().toISOString();
 
     let savedPlan: SyllabusPlan;
+    let isUpdate = false;
+
     if (planData.id) {
       const idx = plans.findIndex((p) => p.id === planData.id);
       if (idx !== -1) {
+        isUpdate = true;
         savedPlan = {
           ...plans[idx],
           ...planData,
           id: planData.id,
           userId,
+          ownerUserId: userId,
+          title: planData.title.trim(),
           updatedAt: now,
         };
         plans[idx] = savedPlan;
@@ -6058,6 +6572,10 @@ class StorageService {
         savedPlan = {
           id: planData.id,
           userId,
+          ownerUserId: userId,
+          clientRequestId:
+            planData.clientRequestId ||
+            `req_plan_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`,
           title: planData.title.trim(),
           description: planData.description || '',
           targetExam: planData.targetExam || '',
@@ -6073,6 +6591,8 @@ class StorageService {
       savedPlan = {
         id: generateSyllabusId('plan'),
         userId,
+        ownerUserId: userId,
+        clientRequestId: `req_plan_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`,
         title: planData.title.trim(),
         description: planData.description || '',
         targetExam: planData.targetExam || '',
@@ -6093,18 +6613,40 @@ class StorageService {
 
     this.saveSyllabusPlans(plans);
 
-    // Sync to backend /api/syllabus
-    authenticatedFetch('/api/syllabus', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(savedPlan),
-    }).catch(() => {});
+    if (isUpdate) {
+      // Editing an existing plan MUST use PUT /api/syllabus/:id (never POST, which would create a duplicate!)
+      void this.executeSyllabusMutation({
+        method: 'PUT',
+        url: `/api/syllabus/${encodeURIComponent(savedPlan.id)}`,
+        body: {
+          title: savedPlan.title,
+          description: savedPlan.description || '',
+          targetExam: savedPlan.targetExam || '',
+          examDate: savedPlan.examDate || null,
+          isDefault: Boolean(savedPlan.isDefault),
+        },
+        opKey: `plan:put:${savedPlan.id}`,
+        operation: 'update_syllabus_plan',
+        previousPlans,
+      });
+    } else {
+      void this.executeSyllabusMutation({
+        method: 'POST',
+        url: '/api/syllabus',
+        body: savedPlan,
+        opKey: `plan:create:${savedPlan.id}`,
+        operation: 'create_syllabus_plan',
+        previousPlans,
+        replacePlanId: savedPlan.id,
+      });
+    }
 
     return savedPlan;
   }
 
   public deleteSyllabusPlan(planId: string): boolean {
     const plans = this.getSyllabusPlans();
+    const previousPlans = this.clonePlansSnapshot(plans);
     const filtered = plans.filter((p) => p.id !== planId);
     if (filtered.length === plans.length) return false;
 
@@ -6115,15 +6657,23 @@ class StorageService {
 
     this.saveSyllabusPlans(filtered);
 
-    authenticatedFetch(`/api/syllabus/${planId}`, {
+    void this.executeSyllabusMutation({
       method: 'DELETE',
-    }).catch(() => {});
+      url: `/api/syllabus/${encodeURIComponent(planId)}`,
+      opKey: `plan:delete:${planId}`,
+      operation: 'delete_syllabus_plan',
+      previousPlans,
+    });
 
     return true;
   }
 
-  public addSubjectToPlan(planId: string, subjectData: { name: string; description?: string; icon?: string; color?: string }): SyllabusSubject | null {
+  public addSubjectToPlan(
+    planId: string,
+    subjectData: { name: string; description?: string; icon?: string; color?: string }
+  ): SyllabusSubject | null {
     const plans = this.getSyllabusPlans();
+    const previousPlans = this.clonePlansSnapshot(plans);
     const plan = plans.find((p) => p.id === planId);
     if (!plan) return null;
 
@@ -6141,17 +6691,27 @@ class StorageService {
     plan.updatedAt = new Date().toISOString();
     this.saveSyllabusPlans(plans);
 
-    authenticatedFetch(`/api/syllabus/${planId}/subjects`, {
+    void this.executeSyllabusMutation({
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(subjectData),
-    }).catch(() => {});
+      url: `/api/syllabus/${encodeURIComponent(planId)}/subjects`,
+      body: {
+        id: newSubject.id,
+        name: newSubject.name,
+        description: newSubject.description,
+        icon: newSubject.icon,
+        color: newSubject.color,
+      },
+      opKey: `subject:create:${planId}:${newSubject.id}`,
+      operation: 'add_subject',
+      previousPlans,
+    });
 
     return newSubject;
   }
 
   public updateSubject(planId: string, subjectId: string, updates: Partial<SyllabusSubject>): SyllabusSubject | null {
     const plans = this.getSyllabusPlans();
+    const previousPlans = this.clonePlansSnapshot(plans);
     const plan = plans.find((p) => p.id === planId);
     if (!plan) return null;
 
@@ -6167,17 +6727,28 @@ class StorageService {
     plan.updatedAt = new Date().toISOString();
     this.saveSyllabusPlans(plans);
 
-    authenticatedFetch(`/api/syllabus/${planId}/subjects/${subjectId}`, {
+    const payload: Record<string, any> = {};
+    if (updates.name !== undefined) payload.name = updates.name;
+    if (updates.description !== undefined) payload.description = updates.description;
+    if (updates.icon !== undefined) payload.icon = updates.icon;
+    if (updates.color !== undefined) payload.color = updates.color;
+    if (updates.order !== undefined) payload.order = updates.order;
+
+    void this.executeSyllabusMutation({
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(updates),
-    }).catch(() => {});
+      url: `/api/syllabus/${encodeURIComponent(planId)}/subjects/${encodeURIComponent(subjectId)}`,
+      body: payload,
+      opKey: `subject:put:${planId}:${subjectId}`,
+      operation: 'update_subject',
+      previousPlans,
+    });
 
     return updated;
   }
 
   public deleteSubject(planId: string, subjectId: string): boolean {
     const plans = this.getSyllabusPlans();
+    const previousPlans = this.clonePlansSnapshot(plans);
     const plan = plans.find((p) => p.id === planId);
     if (!plan) return false;
 
@@ -6185,15 +6756,20 @@ class StorageService {
     plan.updatedAt = new Date().toISOString();
     this.saveSyllabusPlans(plans);
 
-    authenticatedFetch(`/api/syllabus/${planId}/subjects/${subjectId}`, {
+    void this.executeSyllabusMutation({
       method: 'DELETE',
-    }).catch(() => {});
+      url: `/api/syllabus/${encodeURIComponent(planId)}/subjects/${encodeURIComponent(subjectId)}`,
+      opKey: `subject:delete:${planId}:${subjectId}`,
+      operation: 'delete_subject',
+      previousPlans,
+    });
 
     return true;
   }
 
   public reorderSubjects(planId: string, subjectIds: string[]): boolean {
     const plans = this.getSyllabusPlans();
+    const previousPlans = this.clonePlansSnapshot(plans);
     const plan = plans.find((p) => p.id === planId);
     if (!plan) return false;
 
@@ -6217,17 +6793,25 @@ class StorageService {
     plan.updatedAt = new Date().toISOString();
     this.saveSyllabusPlans(plans);
 
-    authenticatedFetch(`/api/syllabus/${planId}`, {
+    void this.executeSyllabusMutation({
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ subjects: reordered }),
-    }).catch(() => {});
+      url: `/api/syllabus/${encodeURIComponent(planId)}`,
+      body: { subjectIds: reordered.map((s) => s.id) },
+      opKey: `plan:reorder_subjects:${planId}`,
+      operation: 'reorder_subjects',
+      previousPlans,
+    });
 
     return true;
   }
 
-  public addChapterToSubject(planId: string, subjectId: string, chapterData: { name: string; description?: string }): SyllabusChapter | null {
+  public addChapterToSubject(
+    planId: string,
+    subjectId: string,
+    chapterData: { name: string; description?: string }
+  ): SyllabusChapter | null {
     const plans = this.getSyllabusPlans();
+    const previousPlans = this.clonePlansSnapshot(plans);
     const plan = plans.find((p) => p.id === planId);
     if (!plan) return null;
 
@@ -6246,17 +6830,30 @@ class StorageService {
     plan.updatedAt = new Date().toISOString();
     this.saveSyllabusPlans(plans);
 
-    authenticatedFetch(`/api/syllabus/${planId}/subjects/${subjectId}/chapters`, {
+    void this.executeSyllabusMutation({
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(chapterData),
-    }).catch(() => {});
+      url: `/api/syllabus/${encodeURIComponent(planId)}/subjects/${encodeURIComponent(subjectId)}/chapters`,
+      body: {
+        id: newChapter.id,
+        name: newChapter.name,
+        description: newChapter.description,
+      },
+      opKey: `chapter:create:${planId}:${subjectId}:${newChapter.id}`,
+      operation: 'add_chapter',
+      previousPlans,
+    });
 
     return newChapter;
   }
 
-  public updateChapter(planId: string, subjectId: string, chapterId: string, updates: Partial<SyllabusChapter>): SyllabusChapter | null {
+  public updateChapter(
+    planId: string,
+    subjectId: string,
+    chapterId: string,
+    updates: Partial<SyllabusChapter>
+  ): SyllabusChapter | null {
     const plans = this.getSyllabusPlans();
+    const previousPlans = this.clonePlansSnapshot(plans);
     const plan = plans.find((p) => p.id === planId);
     if (!plan) return null;
 
@@ -6275,17 +6872,26 @@ class StorageService {
     plan.updatedAt = new Date().toISOString();
     this.saveSyllabusPlans(plans);
 
-    authenticatedFetch(`/api/syllabus/${planId}/subjects/${subjectId}/chapters/${chapterId}`, {
+    const payload: Record<string, any> = {};
+    if (updates.name !== undefined) payload.name = updates.name;
+    if (updates.description !== undefined) payload.description = updates.description;
+    if (updates.order !== undefined) payload.order = updates.order;
+
+    void this.executeSyllabusMutation({
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(updates),
-    }).catch(() => {});
+      url: `/api/syllabus/${encodeURIComponent(planId)}/subjects/${encodeURIComponent(subjectId)}/chapters/${encodeURIComponent(chapterId)}`,
+      body: payload,
+      opKey: `chapter:put:${planId}:${subjectId}:${chapterId}`,
+      operation: 'update_chapter',
+      previousPlans,
+    });
 
     return updated;
   }
 
   public deleteChapter(planId: string, subjectId: string, chapterId: string): boolean {
     const plans = this.getSyllabusPlans();
+    const previousPlans = this.clonePlansSnapshot(plans);
     const plan = plans.find((p) => p.id === planId);
     if (!plan) return false;
 
@@ -6296,9 +6902,13 @@ class StorageService {
     plan.updatedAt = new Date().toISOString();
     this.saveSyllabusPlans(plans);
 
-    authenticatedFetch(`/api/syllabus/${planId}/subjects/${subjectId}/chapters/${chapterId}`, {
+    void this.executeSyllabusMutation({
       method: 'DELETE',
-    }).catch(() => {});
+      url: `/api/syllabus/${encodeURIComponent(planId)}/subjects/${encodeURIComponent(subjectId)}/chapters/${encodeURIComponent(chapterId)}`,
+      opKey: `chapter:delete:${planId}:${subjectId}:${chapterId}`,
+      operation: 'delete_chapter',
+      previousPlans,
+    });
 
     return true;
   }
@@ -6317,6 +6927,7 @@ class StorageService {
     }
   ): SyllabusTopic | null {
     const plans = this.getSyllabusPlans();
+    const previousPlans = this.clonePlansSnapshot(plans);
     const plan = plans.find((p) => p.id === planId);
     if (!plan) return null;
 
@@ -6339,6 +6950,7 @@ class StorageService {
       revision1: { completed: false },
       revision2: { completed: false },
       revision3: { completed: false },
+      completedAt: topicData.status === 'completed' ? now : null,
       createdAt: now,
       updatedAt: now,
     };
@@ -6347,11 +6959,22 @@ class StorageService {
     plan.updatedAt = now;
     this.saveSyllabusPlans(plans);
 
-    authenticatedFetch(`/api/syllabus/${planId}/subjects/${subjectId}/chapters/${chapterId}/topics`, {
+    void this.executeSyllabusMutation({
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(topicData),
-    }).catch(() => {});
+      url: `/api/syllabus/${encodeURIComponent(planId)}/subjects/${encodeURIComponent(subjectId)}/chapters/${encodeURIComponent(chapterId)}/topics`,
+      body: {
+        id: newTopic.id,
+        name: newTopic.name,
+        status: newTopic.status,
+        difficulty: newTopic.difficulty,
+        notes: newTopic.notes,
+        targetDate: newTopic.targetDate,
+        subtopics: newTopic.subtopics,
+      },
+      opKey: `topic:create:${planId}:${subjectId}:${chapterId}:${newTopic.id}`,
+      operation: 'add_topic',
+      previousPlans,
+    });
 
     return newTopic;
   }
@@ -6364,6 +6987,7 @@ class StorageService {
     updates: Partial<SyllabusTopic>
   ): SyllabusTopic | null {
     const plans = this.getSyllabusPlans();
+    const previousPlans = this.clonePlansSnapshot(plans);
     const plan = plans.find((p) => p.id === planId);
     if (!plan) return null;
 
@@ -6409,20 +7033,24 @@ class StorageService {
     plan.updatedAt = now;
     this.saveSyllabusPlans(plans);
 
-    authenticatedFetch(`/api/syllabus/${planId}/subjects/${subjectId}/chapters/${chapterId}/topics/${topicId}`, {
+    void this.executeSyllabusMutation({
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
+      url: `/api/syllabus/${encodeURIComponent(planId)}/subjects/${encodeURIComponent(subjectId)}/chapters/${encodeURIComponent(chapterId)}/topics/${encodeURIComponent(topicId)}`,
+      body: {
         ...updates,
-        ...(nextRevisionDate ? { nextRevisionDate } : {}),
-      }),
-    }).catch(() => {});
+        ...(nextRevisionDate !== undefined ? { nextRevisionDate } : {}),
+      },
+      opKey: `topic:put:${planId}:${subjectId}:${chapterId}:${topicId}`,
+      operation: 'update_topic',
+      previousPlans,
+    });
 
     return updated;
   }
 
   public deleteTopic(planId: string, subjectId: string, chapterId: string, topicId: string): boolean {
     const plans = this.getSyllabusPlans();
+    const previousPlans = this.clonePlansSnapshot(plans);
     const plan = plans.find((p) => p.id === planId);
     if (!plan) return false;
 
@@ -6436,15 +7064,24 @@ class StorageService {
     plan.updatedAt = new Date().toISOString();
     this.saveSyllabusPlans(plans);
 
-    authenticatedFetch(`/api/syllabus/${planId}/subjects/${subjectId}/chapters/${chapterId}/topics/${topicId}`, {
+    void this.executeSyllabusMutation({
       method: 'DELETE',
-    }).catch(() => {});
+      url: `/api/syllabus/${encodeURIComponent(planId)}/subjects/${encodeURIComponent(subjectId)}/chapters/${encodeURIComponent(chapterId)}/topics/${encodeURIComponent(topicId)}`,
+      opKey: `topic:delete:${planId}:${subjectId}:${chapterId}:${topicId}`,
+      operation: 'delete_topic',
+      previousPlans,
+    });
 
     return true;
   }
 
-  public toggleTopicRevision(planId: string, topicId: string, revisionNumber: 1 | 2 | 3 | 'r1' | 'r2' | 'r3'): SyllabusTopic | null {
+  public toggleTopicRevision(
+    planId: string,
+    topicId: string,
+    revisionNumber: 1 | 2 | 3 | 'r1' | 'r2' | 'r3'
+  ): SyllabusTopic | null {
     const plans = this.getSyllabusPlans();
+    const previousPlans = this.clonePlansSnapshot(plans);
     const plan = plans.find((p) => p.id === planId);
     if (!plan) return null;
 
@@ -6471,7 +7108,8 @@ class StorageService {
 
     const todayIST = getCurrentIST().dateStr;
     const now = new Date().toISOString();
-    const cleanNum = typeof revisionNumber === 'string' ? revisionNumber.replace(/[^1-3]/g, '') : String(revisionNumber);
+    const cleanNum =
+      typeof revisionNumber === 'string' ? revisionNumber.replace(/[^1-3]/g, '') : String(revisionNumber);
     const revNumInt = Math.max(1, Math.min(3, parseInt(cleanNum, 10) || 1));
     const revKey = `revision${revNumInt}` as 'revision1' | 'revision2' | 'revision3';
     const currentRev = targetTopic[revKey] || { completed: false };
@@ -6531,21 +7169,25 @@ class StorageService {
 
     this.saveSyllabusPlans(plans);
 
-    authenticatedFetch(`/api/syllabus/${planId}/subjects/${targetSubId}/chapters/${targetChapId}/topics/${topicId}`, {
+    void this.executeSyllabusMutation({
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
+      url: `/api/syllabus/${encodeURIComponent(planId)}/subjects/${encodeURIComponent(targetSubId)}/chapters/${encodeURIComponent(targetChapId)}/topics/${encodeURIComponent(topicId)}`,
+      body: {
         [revKey]: newRev,
-        lastRevisionDate: targetTopic.lastRevisionDate,
-        nextRevisionDate: targetTopic.nextRevisionDate,
-      }),
-    }).catch(() => {});
+        lastRevisionDate: targetTopic.lastRevisionDate || null,
+        nextRevisionDate: targetTopic.nextRevisionDate || null,
+      },
+      opKey: `topic:put:${planId}:${targetSubId}:${targetChapId}:${topicId}`,
+      operation: 'toggle_topic_revision',
+      previousPlans,
+    });
 
     return targetTopic;
   }
 
   public addStudyTimeToTopic(topicId: string, minutes: number): boolean {
     const plans = this.getSyllabusPlans();
+    const previousPlans = this.clonePlansSnapshot(plans);
     let found = false;
 
     for (const plan of plans) {
@@ -6569,11 +7211,14 @@ class StorageService {
     if (found) {
       this.saveSyllabusPlans(plans);
 
-      authenticatedFetch(`/api/syllabus/topics/${topicId}/study-time`, {
+      void this.executeSyllabusMutation({
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ minutes }),
-      }).catch(() => {});
+        url: `/api/syllabus/topics/${encodeURIComponent(topicId)}/study-time`,
+        body: { minutes },
+        opKey: `topic:study_time:${topicId}:${Date.now()}`,
+        operation: 'add_study_time',
+        previousPlans,
+      });
     }
 
     return found;
@@ -6630,6 +7275,32 @@ class StorageService {
       const timeoutId = abortController ? setTimeout(() => abortController.abort(), timeoutMs) : null;
 
       try {
+        // Flush any pending offline syllabus mutations BEFORE pulling from MongoDB
+        // so unsaved local edits are never overwritten by older server state.
+        if (this.hasPendingSyllabusMutations(requestUserId)) {
+          const flushed = await this.flushPendingSyllabusMutations();
+          if (!flushed) {
+            const errMessage =
+              'Your pending offline syllabus changes have not synced yet. Showing your latest local changes.';
+            this.syllabusLoadState = {
+              status: 'error',
+              hydratedUserId: this.syllabusLoadState.hydratedUserId,
+              error: errMessage,
+              statusCode: 503,
+              lastSyncedAt: this.syllabusLoadState.lastSyncedAt,
+            };
+            this.notifySyllabusStatusListeners();
+            return {
+              success: false,
+              plans: this.getSyllabusPlans(),
+              activePlanId: this.getActiveSyllabusPlan()?.id || null,
+              error: errMessage,
+              statusCode: 503,
+              stale: false,
+            };
+          }
+        }
+
         const fetchOptions: RequestInit = abortController ? { signal: abortController.signal } : {};
         const res = await authenticatedFetch('/api/syllabus', fetchOptions);
 
@@ -6689,8 +7360,22 @@ class StorageService {
           };
         }
 
+        // If a user edit was queued while GET /api/syllabus was in flight, do not overwrite local edits
+        if (this.hasPendingSyllabusMutations(requestUserId)) {
+          return {
+            success: false,
+            plans: this.getSyllabusPlans(),
+            activePlanId: this.getActiveSyllabusPlan()?.id || null,
+            error: 'Pending local syllabus edits are waiting to sync.',
+            statusCode: res.status,
+            stale: true,
+          };
+        }
+
         const sortedPlans = sortSyllabusPlans(json.plans);
-        const preferredPlanId = this.getPreferredSyllabusPlanId() || (typeof json.activePlanId === 'string' ? json.activePlanId : '');
+        const preferredPlanId =
+          this.getPreferredSyllabusPlanId() ||
+          (typeof json.activePlanId === 'string' ? json.activePlanId : '');
         const resolvedActive = selectActiveSyllabusPlan(sortedPlans, preferredPlanId);
         if (resolvedActive) {
           this.setActiveSyllabusPlanId(resolvedActive.id);

@@ -12,6 +12,12 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { setAuthToken } from '../utils/authClient';
+import {
+  isGoogleSignInOriginSupported,
+  loadGoogleIdentityScript,
+  registerGoogleCredentialHandler,
+  renderGoogleSignInButton,
+} from '../utils/googleIdentity';
 import { AppLogo } from './AppLogo';
 
 interface LoginPageProps {
@@ -34,6 +40,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
 
   const googleButtonRef = useRef<HTMLDivElement>(null);
   const googleClientId = (import.meta as any).env?.VITE_GOOGLE_CLIENT_ID as string | undefined;
+  const isGoogleOriginSupported = Boolean(googleClientId) && isGoogleSignInOriginSupported();
 
   const handleGoogleSignIn = useCallback(async (credential: string) => {
     setIsLoading(true);
@@ -64,33 +71,25 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
   }, [onLoginSuccess]);
 
   useEffect(() => {
-    if (!googleClientId || mode !== 'login') return;
-    const initializeGoogleButton = () => {
-      const googleIdentity = (window as any).google?.accounts?.id;
-      if (!googleIdentity || !googleButtonRef.current) return;
-      googleIdentity.initialize({
-        client_id: googleClientId,
-        callback: (response: { credential?: string }) => {
-          if (response.credential) void handleGoogleSignIn(response.credential);
-        },
-      });
-      googleIdentity.renderButton(googleButtonRef.current, {
-        theme: 'outline',
-        size: 'large',
-        shape: 'rectangular',
-        text: 'continue_with',
-        width: 320,
-      });
-    };
+    if (!googleClientId || !isGoogleOriginSupported) return;
+    return registerGoogleCredentialHandler((credential: string) => {
+      void handleGoogleSignIn(credential);
+    });
+  }, [googleClientId, isGoogleOriginSupported, handleGoogleSignIn]);
 
-    const googleScript = document.getElementById('google-identity-service');
-    if ((window as any).google?.accounts?.id) {
-      initializeGoogleButton();
-      return;
-    }
-    googleScript?.addEventListener('load', initializeGoogleButton);
-    return () => googleScript?.removeEventListener('load', initializeGoogleButton);
-  }, [googleClientId, handleGoogleSignIn, mode]);
+  useEffect(() => {
+    if (!googleClientId || !isGoogleOriginSupported || mode !== 'login') return;
+    let cancelled = false;
+
+    void loadGoogleIdentityScript().then((loaded) => {
+      if (cancelled || !loaded || !googleButtonRef.current) return;
+      renderGoogleSignInButton(googleClientId, googleButtonRef.current);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [googleClientId, isGoogleOriginSupported, mode]);
 
   // Active countdown timer when rate limit cooldown is active
   useEffect(() => {
@@ -486,8 +485,27 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
                 <span>OR CONTINUE WITH</span>
                 <span className="h-px flex-1 bg-stone-200 dark:bg-stone-800" />
               </div>
-              {googleClientId ? (
+              {isGoogleOriginSupported ? (
                 <div ref={googleButtonRef} className="flex justify-center min-h-10" />
+              ) : googleClientId ? (
+                <div className="text-center">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setErrorMessage(
+                        'Google sign-in is only available on your authorized production domain. Please sign in with your email and password here.'
+                      )
+                    }
+                    className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-200 text-sm font-medium hover:bg-stone-50 dark:hover:bg-stone-750 cursor-pointer shadow-2xs"
+                    title="Use email & password in preview or open your deployed domain for Google sign-in"
+                  >
+                    <span className="font-bold text-base">G</span>
+                    Continue with Google
+                  </button>
+                  <p className="mt-2 text-[11px] text-stone-400 dark:text-stone-500">
+                    Google sign-in activates automatically on your deployed domain.
+                  </p>
+                </div>
               ) : (
                 <div className="text-center">
                   <button

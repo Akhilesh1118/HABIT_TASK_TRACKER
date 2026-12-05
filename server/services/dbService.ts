@@ -1999,7 +1999,7 @@ export class DbService {
     if (!this.data.syllabusPlans) {
       this.data.syllabusPlans = [];
     }
-    return this.data.syllabusPlans.filter((p) => p.userId === userId);
+    return this.data.syllabusPlans.filter((p) => p.userId === userId || p.ownerUserId === userId);
   }
 
   public saveSyllabusPlan(userId: string, plan: SyllabusPlan): SyllabusPlan {
@@ -2007,12 +2007,22 @@ export class DbService {
     if (!this.data.syllabusPlans) {
       this.data.syllabusPlans = [];
     }
-    const idx = this.data.syllabusPlans.findIndex((p) => p.id === plan.id && p.userId === userId);
+    const idx = this.data.syllabusPlans.findIndex(
+      (p) => p.id === plan.id && (p.userId === userId || p.ownerUserId === userId)
+    );
     const updatedPlan: SyllabusPlan = {
       ...plan,
       userId,
-      updatedAt: new Date().toISOString(),
+      ownerUserId: userId,
+      updatedAt: plan.updatedAt || new Date().toISOString(),
     };
+    if (updatedPlan.isDefault) {
+      for (const existing of this.data.syllabusPlans) {
+        if (existing.id !== updatedPlan.id && (existing.userId === userId || existing.ownerUserId === userId)) {
+          existing.isDefault = false;
+        }
+      }
+    }
     if (idx !== -1) {
       this.data.syllabusPlans[idx] = updatedPlan;
     } else {
@@ -2026,7 +2036,9 @@ export class DbService {
     this.reloadIfDiskExists();
     if (!this.data.syllabusPlans) return false;
     const initialLen = this.data.syllabusPlans.length;
-    this.data.syllabusPlans = this.data.syllabusPlans.filter((p) => !(p.id === planId && p.userId === userId));
+    this.data.syllabusPlans = this.data.syllabusPlans.filter(
+      (p) => !(p.id === planId && (p.userId === userId || p.ownerUserId === userId))
+    );
     const deleted = this.data.syllabusPlans.length < initialLen;
     if (deleted) {
       this.persistData();
@@ -2039,7 +2051,7 @@ export class DbService {
     if (!this.data.syllabusPlans) return false;
     let found = false;
     for (const plan of this.data.syllabusPlans) {
-      if (plan.userId !== userId) continue;
+      if (plan.userId !== userId && plan.ownerUserId !== userId) continue;
       for (const subject of plan.subjects || []) {
         for (const chapter of subject.chapters || []) {
           for (const topic of chapter.topics || []) {
@@ -2049,6 +2061,7 @@ export class DbService {
                 topic.status = 'in_progress';
               }
               topic.updatedAt = new Date().toISOString();
+              plan.updatedAt = topic.updatedAt;
               found = true;
             }
           }

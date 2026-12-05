@@ -37,7 +37,11 @@ import type {
   TopicDifficulty,
   DailySummaryItem,
 } from '../../types';
-import { storageService, type SyllabusLoadState } from '../../services/storageService';
+import {
+  storageService,
+  type SyllabusLoadState,
+  type SyllabusMutationErrorInfo,
+} from '../../services/storageService';
 import {
   calculateSyllabusStats,
   getTopicsRequiringRevision,
@@ -89,6 +93,11 @@ export const SyllabusDashboard: React.FC<SyllabusDashboardProps> = ({
   );
   const [syncRevisionNonce, setSyncRevisionNonce] = useState(0);
   const [revisionToast, setRevisionToast] = useState<string | null>(null);
+  const [mutationError, setMutationError] = useState<SyllabusMutationErrorInfo | null>(null);
+  const [pendingSyllabusOpsCount, setPendingSyllabusOpsCount] = useState<number>(() =>
+    storageService.getPendingSyllabusMutations().length
+  );
+  const [isRetryingPendingSync, setIsRetryingPendingSync] = useState(false);
   const [isEditingExamDate, setIsEditingExamDate] = useState(false);
   const [inlineExamDate, setInlineExamDate] = useState('');
   const [pendingConfirm, setPendingConfirm] = useState<{
@@ -168,11 +177,31 @@ export const SyllabusDashboard: React.FC<SyllabusDashboardProps> = ({
 
     const handleLiveRefresh = () => {
       syncPlansFromStorage();
+      setPendingSyllabusOpsCount(storageService.getPendingSyllabusMutations().length);
+    };
+    const handleMutationError = (event: Event) => {
+      const detail = (event as CustomEvent<SyllabusMutationErrorInfo>)?.detail;
+      if (detail?.error) {
+        setMutationError(detail);
+      }
+      setPendingSyllabusOpsCount(storageService.getPendingSyllabusMutations().length);
+    };
+    const handlePendingChanged = (event: Event) => {
+      const detail = (event as CustomEvent<{ count?: number }>)?.detail;
+      const count = typeof detail?.count === 'number'
+        ? detail.count
+        : storageService.getPendingSyllabusMutations().length;
+      setPendingSyllabusOpsCount(count);
+      if (count === 0) {
+        setMutationError((prev) => (prev?.retryable ? null : prev));
+      }
     };
     const handleUserChanged = (event: Event) => {
       const detail = (event as CustomEvent)?.detail;
       setExpandedSubjects({});
       setExpandedChapters({});
+      setMutationError(null);
+      setPendingSyllabusOpsCount(storageService.getPendingSyllabusMutations().length);
       syncPlansFromStorage('');
       if (detail?.userId) {
         void storageService.syncSyllabusFromServer({ force: true });
@@ -180,12 +209,16 @@ export const SyllabusDashboard: React.FC<SyllabusDashboardProps> = ({
     };
 
     window.addEventListener('habits:syllabus_updated', handleLiveRefresh);
+    window.addEventListener('habits:syllabus_mutation_error', handleMutationError);
+    window.addEventListener('habits:syllabus_pending_changed', handlePendingChanged);
     window.addEventListener('habits:revision_schedules_updated', handleLiveRefresh);
     window.addEventListener('tracker:mock_tests_updated', handleLiveRefresh);
     window.addEventListener('habits:user_changed', handleUserChanged);
     return () => {
       unsubStatus();
       window.removeEventListener('habits:syllabus_updated', handleLiveRefresh);
+      window.removeEventListener('habits:syllabus_mutation_error', handleMutationError);
+      window.removeEventListener('habits:syllabus_pending_changed', handlePendingChanged);
       window.removeEventListener('habits:revision_schedules_updated', handleLiveRefresh);
       window.removeEventListener('tracker:mock_tests_updated', handleLiveRefresh);
       window.removeEventListener('habits:user_changed', handleUserChanged);
@@ -437,11 +470,42 @@ export const SyllabusDashboard: React.FC<SyllabusDashboardProps> = ({
     refreshPlans();
   };
 
-  const handleSelectTemplate = (templateId: string, customTitle?: string) => {
-    const newPlan = storageService.cloneTemplateIntoPlan(templateId, customTitle);
+  const handleSelectTemplate = async (
+    templateId: string,
+    customTitle?: string,
+    options?: { clientRequestId: string }
+  ): Promise<{ success: boolean; error?: string | null }> => {
+    const result = await storageService.cloneTemplateIntoPlanAsync(templateId, customTitle, options);
+    if (!result.success || !result.plan) {
+      return {
+        success: false,
+        error: result.error || 'Failed to save syllabus template to your account.',
+      };
+    }
+
     refreshPlans();
-    if (newPlan) {
-      handleSelectActivePlan(newPlan.id);
+    handleSelectActivePlan(result.plan.id);
+    setMutationError(null);
+    showRevisionFeedback(`Created "${result.plan.title}" and saved to your account.`);
+    return { success: true };
+  };
+
+  const handleRetryPendingSync = async () => {
+    if (isRetryingPendingSync) return;
+    setIsRetryingPendingSync(true);
+    try {
+      const flushed = await storageService.flushPendingSyllabusMutations();
+      if (flushed) {
+        const res = await storageService.syncSyllabusFromServer({ force: true });
+        if (res.success) {
+          setMutationError(null);
+          refreshPlans();
+          showRevisionFeedback('Syllabus synced with your account.');
+        }
+      }
+    } finally {
+      setPendingSyllabusOpsCount(storageService.getPendingSyllabusMutations().length);
+      setIsRetryingPendingSync(false);
     }
   };
 
@@ -952,6 +1016,54 @@ export const SyllabusDashboard: React.FC<SyllabusDashboardProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Non-blocking mutation error / pending offline sync banner */}
+      {(mutationError || pendingSyllabusOpsCount > 0) && (
+        <div
+          role="alert"
+          className={`flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-2xl border text-xs font-medium ${
+            mutationError && !mutationError.retryable
+              ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800 text-rose-900 dark:text-rose-200'
+              : 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200'
+          }`}
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <AlertCircle
+              className={`w-4 h-4 shrink-0 ${
+                mutationError && !mutationError.retryable
+                  ? 'text-rose-600 dark:text-rose-400'
+                  : 'text-amber-600 dark:text-amber-400'
+              }`}
+            />
+            <span>
+              {mutationError?.error ||
+                `${pendingSyllabusOpsCount} syllabus update${pendingSyllabusOpsCount === 1 ? '' : 's'} waiting to sync to the database.`}
+            </span>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            {pendingSyllabusOpsCount > 0 && (
+              <button
+                type="button"
+                disabled={isRetryingPendingSync}
+                onClick={() => void handleRetryPendingSync()}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs transition-colors cursor-pointer disabled:opacity-60"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isRetryingPendingSync ? 'animate-spin' : ''}`} />
+                <span>{isRetryingPendingSync ? 'Syncing...' : 'Retry Sync'}</span>
+              </button>
+            )}
+            {mutationError && (
+              <button
+                type="button"
+                onClick={() => setMutationError(null)}
+                className="px-2.5 py-1 rounded-lg text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+              >
+                Dismiss
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Non-blocking refresh error banner when cached syllabus is visible */}
       {plans.length > 0 && syllabusLoadState.status === 'error' && (

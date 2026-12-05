@@ -19,7 +19,6 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
-    <script id="google-identity-service" src="https://accounts.google.com/gsi/client" async defer></script>
     <script>
       (function() {
         try {
@@ -53,7 +52,13 @@
             });
           }).catch(function() {});
         }
-        if ('serviceWorker' in navigator) {
+        var isEmbeddedFrame = false;
+        try {
+          isEmbeddedFrame = window.self !== window.top;
+        } catch (e) {
+          isEmbeddedFrame = true;
+        }
+        if ('serviceWorker' in navigator && !isEmbeddedFrame) {
           window.addEventListener('load', function() {
             navigator.serviceWorker.register('/sw.js', { scope: '/' }).then(function(registration) {
               console.info('[PWA] Workbox Service Worker registered with scope:', registration.scope);

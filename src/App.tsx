@@ -81,6 +81,43 @@ const LazyViewFallback: React.FC = () => (
   </div>
 );
 
+interface SessionMeResponse {
+  status: number;
+  ok: boolean;
+  data: any;
+}
+
+// Deduplicates the startup /api/auth/me check across React StrictMode double-mounts
+// so the first mount's cleanup does not abort the request with net::ERR_ABORTED.
+let inFlightSessionCheck: { nonce: number; promise: Promise<SessionMeResponse> } | null = null;
+
+function fetchSessionMeDeduped(nonce: number, timeoutMs = 8000): Promise<SessionMeResponse> {
+  if (inFlightSessionCheck && inFlightSessionCheck.nonce === nonce) {
+    return inFlightSessionCheck.promise;
+  }
+
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timeoutId = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+
+  const promise = authenticatedFetch(
+    '/api/auth/me',
+    controller ? { signal: controller.signal } : {}
+  )
+    .then(async (res) => {
+      const data = res.ok ? await res.json().catch(() => null) : null;
+      return { status: res.status, ok: res.ok, data };
+    })
+    .finally(() => {
+      if (timeoutId) clearTimeout(timeoutId);
+      if (inFlightSessionCheck?.promise === promise) {
+        inFlightSessionCheck = null;
+      }
+    });
+
+  inFlightSessionCheck = { nonce, promise };
+  return promise;
+}
+
 export default function App() {
   const { theme, toggleTheme } = useTheme();
 
@@ -301,10 +338,6 @@ export default function App() {
   useEffect(() => {
     let isMounted = true;
     const SESSION_CHECK_TIMEOUT_MS = 8000;
-    const abortController = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    const timeoutId = abortController
-      ? setTimeout(() => abortController.abort(), SESSION_CHECK_TIMEOUT_MS)
-      : null;
 
     const enterOfflineOrCachedDashboard = (): boolean => {
       const hasSession = hasActiveSessionMarker();
@@ -329,10 +362,7 @@ export default function App() {
     async function checkSession() {
       setSessionCheckError(null);
       try {
-        const res = await authenticatedFetch(
-          '/api/auth/me',
-          abortController ? { signal: abortController.signal } : {}
-        );
+        const res = await fetchSessionMeDeduped(sessionRetryNonce, SESSION_CHECK_TIMEOUT_MS);
 
         if (!isMounted) return;
 
@@ -364,7 +394,7 @@ export default function App() {
           return;
         }
 
-        const data = await res.json();
+        const data = res.data;
         if (!isMounted) return;
 
         if (data?.authenticated && data?.user) {
@@ -416,8 +446,6 @@ export default function App() {
               : 'Unable to reach the server right now. Check your connection and retry.'
           );
         }
-      } finally {
-        if (timeoutId) clearTimeout(timeoutId);
       }
     }
     void checkSession();
@@ -434,8 +462,6 @@ export default function App() {
 
     return () => {
       isMounted = false;
-      if (timeoutId) clearTimeout(timeoutId);
-      abortController?.abort();
       window.removeEventListener('auth:session_expired', handleSessionExpired);
     };
   }, [sessionRetryNonce]);

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   X,
   Plus,
@@ -14,6 +14,8 @@ import {
   ArrowRight,
   Copy,
   Check,
+  Loader2,
+  AlertCircle,
 } from 'lucide-react';
 import { SYLLABUS_TEMPLATES, type SyllabusTemplate } from '../../utils/syllabusTemplates';
 import type {
@@ -867,7 +869,15 @@ export const ScheduleTopicModal: React.FC<ScheduleTopicModalProps> = ({
 interface TemplatePickerModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSelectTemplate: (templateId: string, customTitle?: string) => void;
+  onSelectTemplate: (
+    templateId: string,
+    customTitle?: string,
+    options?: { clientRequestId: string }
+  ) => Promise<{ success: boolean; error?: string | null } | void> | void;
+}
+
+function createTemplateRequestId(templateId: string): string {
+  return `req_tpl_${templateId}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
 }
 
 export const TemplatePickerModal: React.FC<TemplatePickerModalProps> = ({
@@ -877,15 +887,63 @@ export const TemplatePickerModal: React.FC<TemplatePickerModalProps> = ({
 }) => {
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>(SYLLABUS_TEMPLATES[0]?.id || '');
   const [customTitle, setCustomTitle] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const requestIdRef = useRef<string>(createTemplateRequestId(SYLLABUS_TEMPLATES[0]?.id || 'default'));
+
+  useEffect(() => {
+    if (isOpen) {
+      setIsSubmitting(false);
+      setSubmitError(null);
+      requestIdRef.current = createTemplateRequestId(selectedTemplateId || SYLLABUS_TEMPLATES[0]?.id || 'default');
+    }
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
   const activeTemplate = SYLLABUS_TEMPLATES.find((t) => t.id === selectedTemplateId) || SYLLABUS_TEMPLATES[0];
 
-  const handleApply = () => {
-    if (!activeTemplate) return;
-    onSelectTemplate(activeTemplate.id, customTitle.trim() || undefined);
-    onClose();
+  const handleTemplateSelect = (tplId: string, tplTitle: string) => {
+    if (isSubmitting) return;
+    setSelectedTemplateId(tplId);
+    setCustomTitle(tplTitle);
+    setSubmitError(null);
+    requestIdRef.current = createTemplateRequestId(tplId);
+  };
+
+  const handleTitleChange = (value: string) => {
+    setCustomTitle(value);
+    setSubmitError(null);
+    requestIdRef.current = createTemplateRequestId(activeTemplate?.id || 'default');
+  };
+
+  const handleApply = async () => {
+    if (!activeTemplate || isSubmitting) return;
+    setIsSubmitting(true);
+    setSubmitError(null);
+    try {
+      const result = await onSelectTemplate(
+        activeTemplate.id,
+        customTitle.trim() || undefined,
+        { clientRequestId: requestIdRef.current }
+      );
+      if (result && typeof result === 'object' && 'success' in result) {
+        if (result.success) {
+          onClose();
+        } else {
+          // Keep modal open and preserve requestIdRef so retrying deduplicates safely on the server
+          setSubmitError(
+            result.error || 'Unable to save this syllabus template right now. Please try again.'
+          );
+        }
+      } else {
+        onClose();
+      }
+    } catch (err: any) {
+      setSubmitError(err?.message || 'Unable to save this syllabus template right now. Please try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -907,8 +965,10 @@ export const TemplatePickerModal: React.FC<TemplatePickerModalProps> = ({
             </div>
           </div>
           <button
+            type="button"
+            disabled={isSubmitting}
             onClick={onClose}
-            className="p-1.5 rounded-xl hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 cursor-pointer"
+            className="p-1.5 rounded-xl hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 cursor-pointer disabled:opacity-50"
           >
             <X className="w-5 h-5" />
           </button>
@@ -916,21 +976,28 @@ export const TemplatePickerModal: React.FC<TemplatePickerModalProps> = ({
 
         {/* Templates Grid */}
         <div className="flex-1 overflow-y-auto pr-1 space-y-3">
+          {submitError && (
+            <div
+              role="alert"
+              className="flex items-start gap-2.5 p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs font-medium text-rose-800 dark:text-rose-200"
+            >
+              <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
+              <span>{submitError}</span>
+            </div>
+          )}
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {SYLLABUS_TEMPLATES.map((tpl) => {
               const isSelected = tpl.id === selectedTemplateId;
               return (
                 <div
                   key={tpl.id}
-                  onClick={() => {
-                    setSelectedTemplateId(tpl.id);
-                    setCustomTitle(tpl.title);
-                  }}
+                  onClick={() => handleTemplateSelect(tpl.id, tpl.title)}
                   className={`p-4 rounded-2xl border text-left cursor-pointer transition-all duration-150 ${
                     isSelected
                       ? 'border-emerald-500 bg-emerald-500/5 ring-2 ring-emerald-500/20 shadow-xs'
                       : 'border-stone-200/90 dark:border-stone-800 hover:border-stone-300 dark:hover:border-stone-700 bg-stone-50/50 dark:bg-stone-850/50'
-                  }`}
+                  } ${isSubmitting ? 'pointer-events-none opacity-75' : ''}`}
                 >
                   <div className="flex items-center justify-between mb-2">
                     <span className="text-2xl">{tpl.icon}</span>
@@ -963,10 +1030,11 @@ export const TemplatePickerModal: React.FC<TemplatePickerModalProps> = ({
                 </label>
                 <input
                   type="text"
+                  disabled={isSubmitting}
                   value={customTitle || activeTemplate.title}
-                  onChange={(e) => setCustomTitle(e.target.value)}
+                  onChange={(e) => handleTitleChange(e.target.value)}
                   placeholder={activeTemplate.title}
-                  className="w-full px-3 py-2 rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-sm font-semibold focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                  className="w-full px-3 py-2 rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-sm font-semibold focus:outline-hidden focus:ring-2 focus:ring-emerald-500 disabled:opacity-60"
                 />
               </div>
 
@@ -998,18 +1066,29 @@ export const TemplatePickerModal: React.FC<TemplatePickerModalProps> = ({
         <div className="flex items-center justify-end space-x-2 pt-3 border-t border-stone-100 dark:border-stone-800 shrink-0">
           <button
             type="button"
+            disabled={isSubmitting}
             onClick={onClose}
-            className="px-4 py-2 rounded-xl text-stone-600 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800 font-semibold cursor-pointer"
+            className="px-4 py-2 rounded-xl text-stone-600 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800 font-semibold cursor-pointer disabled:opacity-50"
           >
             Cancel
           </button>
           <button
             type="button"
-            onClick={handleApply}
-            className="px-5 py-2.5 rounded-xl font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-md shadow-emerald-950/20 active:scale-95 transition-all cursor-pointer flex items-center space-x-1.5 text-xs"
+            disabled={isSubmitting}
+            onClick={() => void handleApply()}
+            className="px-5 py-2.5 rounded-xl font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-md shadow-emerald-950/20 active:scale-95 transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed flex items-center space-x-1.5 text-xs"
           >
-            <Sparkles className="w-4 h-4" />
-            <span>Use This Template</span>
+            {isSubmitting ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span>Saving Template...</span>
+              </>
+            ) : (
+              <>
+                <Sparkles className="w-4 h-4" />
+                <span>Use This Template</span>
+              </>
+            )}
           </button>
         </div>
       </div>

@@ -72,6 +72,7 @@ const SyllabusPlanSchema = new Schema(
     id: { type: String, required: true, index: true },
     userId: { type: String, required: true, index: true },
     ownerUserId: { type: String, index: true },
+    clientRequestId: { type: String, default: undefined },
     title: { type: String, required: true },
     description: { type: String, default: '' },
     targetExam: { type: String, default: '' },
@@ -81,11 +82,12 @@ const SyllabusPlanSchema = new Schema(
     createdAt: { type: String, required: true },
     updatedAt: { type: String, required: true },
   },
-  { timestamps: true, strict: false }
+  { timestamps: false, strict: false }
 );
 
 SyllabusPlanSchema.index({ userId: 1, id: 1 }, { unique: true });
 SyllabusPlanSchema.index({ userId: 1, isDefault: 1 });
+SyllabusPlanSchema.index({ userId: 1, clientRequestId: 1 });
 
 export const SyllabusPlanModel: mongoose.Model<ISyllabusPlanDocument> =
   (mongoose.models.SyllabusPlan as mongoose.Model<ISyllabusPlanDocument>) ||

@@ -22,12 +22,32 @@ export function buildContentSecurityPolicy(isProduction: boolean): string {
     connectSources.push('ws:', 'wss:', 'http://localhost:*', 'http://127.0.0.1:*');
   }
 
+  const isEmbeddedPreview = !isProduction && Boolean(process.env.CSP_HEADER_VALUE);
+  const scriptSources = [
+    "'self'",
+    "'unsafe-inline'",
+    'https://accounts.google.com',
+    'https://apis.google.com',
+    'https://storage.googleapis.com',
+  ];
+  const imgSources = [
+    "'self'",
+    'data:',
+    'blob:',
+    'https://*.googleusercontent.com',
+    'https://accounts.google.com',
+  ];
+  if (isEmbeddedPreview) {
+    scriptSources.push('https://cdn.jsdelivr.net');
+    imgSources.push('https://fonts.gstatic.com');
+  }
+
   const directives = [
     "default-src 'self'",
-    "script-src 'self' 'unsafe-inline' https://accounts.google.com https://apis.google.com https://storage.googleapis.com",
+    `script-src ${scriptSources.join(' ')}`,
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com",
     "font-src 'self' https://fonts.gstatic.com data:",
-    "img-src 'self' data: blob: https://*.googleusercontent.com https://accounts.google.com",
+    `img-src ${imgSources.join(' ')}`,
     `connect-src ${connectSources.join(' ')}`,
     "frame-src 'self' https://accounts.google.com",
     "worker-src 'self' blob:",
@@ -63,6 +83,13 @@ export function getBaselineSecurityHeaders(isProduction: boolean): Record<string
 export function securityHeadersMiddleware(req: Request, res: Response, next: NextFunction): void {
   const isProduction = process.env.NODE_ENV === 'production';
   const headers = getBaselineSecurityHeaders(isProduction);
+  const reqPath = typeof req?.path === 'string' ? req.path : typeof req?.url === 'string' ? req.url : '';
+  const isApiRequest = reqPath.startsWith('/api');
+  // In non-production embedded preview environments (where frame-ancestors is explicitly managed via
+  // CSP_HEADER_VALUE), omit X-Frame-Options on non-API document responses so the preview iframe loads.
+  if (!isProduction && !isApiRequest && Boolean(process.env.CSP_HEADER_VALUE)) {
+    delete headers['X-Frame-Options'];
+  }
   for (const [name, value] of Object.entries(headers)) {
     res.setHeader(name, value);
   }

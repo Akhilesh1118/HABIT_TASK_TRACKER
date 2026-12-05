@@ -217,9 +217,12 @@ class OfflineSyncService {
         navigator.serviceWorker.controller.postMessage({ type: 'TRIGGER_OFFLINE_SYNC' });
       }
 
-      // Step 1: Push current local state to server and verify durable persistence
-      const pushed = await storageService.flushSyncToServer();
-      if (!pushed) {
+      // Step 1: Push current local state & queued syllabus mutations to server and verify durable persistence
+      const [pushed, syllabusFlushed] = await Promise.all([
+        storageService.flushSyncToServer(),
+        storageService.flushPendingSyllabusMutations(),
+      ]);
+      if (!pushed || !syllabusFlushed) {
         if (!this.hasPendingChanges()) {
           this.markPendingChanges();
         }
@@ -228,7 +231,7 @@ class OfflineSyncService {
         return false;
       }
 
-      // Step 2: Only pull authoritative data from server after local push succeeded
+      // Step 2: Only pull authoritative data from server after local pushes succeeded
       // so unsaved offline edits are never overwritten by stale server state.
       const loaded = await storageService.loadFromServer({ timeoutMs: 15000, force: true });
       if (!loaded) {
@@ -236,6 +239,9 @@ class OfflineSyncService {
         this.notify();
         return false;
       }
+
+      // Refresh authoritative syllabus state after pending syllabus edits have flushed cleanly
+      await storageService.syncSyllabusFromServer({ force: true, timeoutMs: 15000 }).catch(() => {});
 
       this.clearPendingChanges();
       this.recordSyncTimestamp();

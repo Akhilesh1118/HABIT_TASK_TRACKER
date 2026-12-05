@@ -758,6 +758,7 @@ export interface SyllabusPlan {
   id: string;
   userId: string;
   ownerUserId?: string;
+  clientRequestId?: string;
   title: string;
   description?: string;
   targetExam?: string;

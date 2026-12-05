@@ -38,6 +38,17 @@ function getAllowedOriginHosts(): Set<string> {
     const host = extractHost(item);
     if (host) hosts.add(host);
   }
+  const appUrlHost = process.env.APP_URL ? extractHost(process.env.APP_URL.trim()) : null;
+  if (appUrlHost) {
+    hosts.add(appUrlHost);
+  }
+  const proxyHosts = (process.env.NG_ALLOWED_HOSTS || '')
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter((s) => /^[a-z0-9.-]+(?::\d+)?$/i.test(s));
+  for (const host of proxyHosts) {
+    hosts.add(host);
+  }
   return hosts;
 }
 

@@ -5,7 +5,7 @@ import type {
   SyllabusTopic,
   SyllabusStats,
   TopicStatus,
-} from '../src/types';
+} from '../src/types.ts';
 
 /**
  * Calculates accurate aggregated statistics across a syllabus plan

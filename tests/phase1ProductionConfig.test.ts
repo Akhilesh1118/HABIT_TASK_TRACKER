@@ -298,22 +298,72 @@ test('Express securityHeadersMiddleware sets baseline headers and environment-ap
   assert.ok(devCsp.includes('ws: wss:'), 'Dev CSP must allow Vite HMR WebSockets');
   assert.equal(devCsp.includes("frame-ancestors 'self'"), false, 'Dev CSP allows preview iframe embedding');
 
-  const applied: Record<string, string> = {};
-  let nextCalled = false;
-  securityHeadersMiddleware(
-    {} as any,
-    {
-      setHeader(name: string, value: string) {
-        applied[name] = value;
-      },
-    } as any,
-    () => {
-      nextCalled = true;
+  const prevNodeEnv = process.env.NODE_ENV;
+  const prevCspHeader = process.env.CSP_HEADER_VALUE;
+  try {
+    process.env.NODE_ENV = 'development';
+    process.env.CSP_HEADER_VALUE = "frame-ancestors 'self' https://aistudio.google.com;";
+    const appliedPreviewDoc: Record<string, string> = {};
+    let devNextCalled = false;
+    securityHeadersMiddleware(
+      { path: '/' } as any,
+      {
+        setHeader(name: string, value: string) {
+          appliedPreviewDoc[name] = value;
+        },
+      } as any,
+      () => {
+        devNextCalled = true;
+      }
+    );
+    assert.equal(devNextCalled, true);
+    assert.equal(appliedPreviewDoc['X-Content-Type-Options'], 'nosniff');
+    assert.equal(appliedPreviewDoc['X-Frame-Options'], undefined, 'Dev preview document omits X-Frame-Options for iframe embedding');
+    assert.equal(appliedPreviewDoc['Referrer-Policy'], 'strict-origin-when-cross-origin');
+    assert.ok(appliedPreviewDoc['Content-Security-Policy'].includes("default-src 'self'"));
+
+    const appliedDevApi: Record<string, string> = {};
+    securityHeadersMiddleware(
+      { path: '/api/auth/me' } as any,
+      {
+        setHeader(name: string, value: string) {
+          appliedDevApi[name] = value;
+        },
+      } as any,
+      () => {}
+    );
+    assert.equal(appliedDevApi['X-Frame-Options'], 'SAMEORIGIN');
+
+    process.env.NODE_ENV = 'production';
+    const appliedProd: Record<string, string> = {};
+    let prodNextCalled = false;
+    securityHeadersMiddleware(
+      { path: '/' } as any,
+      {
+        setHeader(name: string, value: string) {
+          appliedProd[name] = value;
+        },
+      } as any,
+      () => {
+        prodNextCalled = true;
+      }
+    );
+    assert.equal(prodNextCalled, true);
+    assert.equal(appliedProd['X-Content-Type-Options'], 'nosniff');
+    assert.equal(appliedProd['X-Frame-Options'], 'SAMEORIGIN');
+    assert.equal(appliedProd['Referrer-Policy'], 'strict-origin-when-cross-origin');
+    assert.ok(appliedProd['Content-Security-Policy'].includes("frame-ancestors 'self'"));
+    assert.ok(appliedProd['Strict-Transport-Security'].includes('max-age='));
+  } finally {
+    if (prevNodeEnv === undefined) {
+      delete process.env.NODE_ENV;
+    } else {
+      process.env.NODE_ENV = prevNodeEnv;
     }
-  );
-  assert.equal(nextCalled, true);
-  assert.equal(applied['X-Content-Type-Options'], 'nosniff');
-  assert.equal(applied['X-Frame-Options'], 'SAMEORIGIN');
-  assert.equal(applied['Referrer-Policy'], 'strict-origin-when-cross-origin');
-  assert.ok(applied['Content-Security-Policy'].includes("default-src 'self'"));
+    if (prevCspHeader === undefined) {
+      delete process.env.CSP_HEADER_VALUE;
+    } else {
+      process.env.CSP_HEADER_VALUE = prevCspHeader;
+    }
+  }
 });
