@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Habit &amp; Task Tracker</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2" />
+    <link rel="manifest" href="/manifest.json" />
+    <meta name="theme-color" content="#0c0a09" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="TaskTracker" />
+    <meta name="description" content="Personal daily task, study tracker, weekly productivity review, and AI Productivity Coach with GitHub-style activity grid, streak metrics, and spaced revision system." />
+    <meta property="og:title" content="Habit &amp; Task Tracker" />
+    <meta property="og:description" content="Personal daily task, study tracker, weekly productivity review, and AI Productivity Coach with GitHub-style activity grid, streak metrics, and spaced revision system." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+    <script>
+      (function() {
+        try {
+          var stored = localStorage.getItem('app_theme');
+          var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          if (stored === 'dark' || (!stored && prefersDark)) {
+            document.documentElement.classList.add('dark');
+            document.documentElement.style.colorScheme = 'dark';
+          } else {
+            document.documentElement.classList.remove('dark');
+            document.documentElement.style.colorScheme = 'light';
+          }
+        } catch (e) {}
+      })();
+    </script>
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <script>
+      (function() {
+        // Purge outdated v3-workbox static caches and legacy private API sync cache (never wipe active workbox-precache)
+        if ('caches' in window) {
+          caches.keys().then(function(keys) {
+            keys.forEach(function(key) {
+              if (
+                key.indexOf('v3-workbox') !== -1 ||
+                key === 'api-sync-cache' ||
+                key.indexOf('api-sync') !== -1
+              ) {
+                caches.delete(key);
+              }
+            });
+          }).catch(function() {});
+        }
+        var isEmbeddedFrame = false;
+        try {
+          isEmbeddedFrame = window.self !== window.top;
+        } catch (e) {
+          isEmbeddedFrame = true;
+        }
+        if ('serviceWorker' in navigator && !isEmbeddedFrame) {
+          window.__PWA_SW_REGISTERED__ = true;
+          window.addEventListener('load', function() {
+            navigator.serviceWorker.register('/sw.js', { scope: '/' }).then(function(registration) {
+              console.info('[PWA] Workbox Service Worker registered with scope:', registration.scope);
+              registration.update().catch(function() {});
+              
+              // Handle updates if waiting worker exists
+              if (registration.waiting) {
+                registration.waiting.postMessage({ type: 'SKIP_WAITING' });
+              }
+
+              registration.addEventListener('updatefound', function() {
+                var newWorker = registration.installing;
+                if (newWorker) {
+                  newWorker.addEventListener('statechange', function() {
+                    if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                      console.info('[PWA] New version ready - will refresh on reload.');
+                    }
+                  });
+                }
+              });
+            }).catch(function(err) {
+              console.warn('[PWA] Service Worker registration failed:', err);
+            });
+          });
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+

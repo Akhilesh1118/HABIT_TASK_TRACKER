@@ -1,0 +1,329 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-stone-150: #eeedeb;
+  --color-stone-250: #dedcd9;
+  --color-stone-750: #36322f;
+  --color-stone-850: #221f1d;
+  --color-emerald-850: #065640;
+}
+
+@layer base {
+  :root {
+    --app-header-offset: calc(4rem + env(safe-area-inset-top, 0px));
+  }
+
+  @media (min-width: 640px) and (max-width: 767px) {
+    :root {
+      /* 72px sticky header + ~52px horizontal sub-navigation strip */
+      --app-header-offset: calc(8rem + env(safe-area-inset-top, 0px));
+    }
+  }
+
+  @media (min-width: 768px) {
+    :root {
+      --app-header-offset: calc(5rem + env(safe-area-inset-top, 0px));
+    }
+  }
+
+  html {
+    scroll-behavior: smooth;
+    scroll-padding-top: var(--app-header-offset);
+  }
+
+  /* Use overflow-x: clip (not hidden) so ancestors do not become scroll containers and break position: sticky */
+  html,
+  body,
+  #root {
+    overflow-x: clip;
+    width: 100%;
+    max-width: 100vw;
+    min-height: 100%;
+  }
+
+  main,
+  main section[id],
+  main [data-scroll-section] {
+    scroll-margin-top: var(--app-header-offset);
+  }
+
+  body {
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: #1c1917;
+    background-color: #fafaf9;
+    -webkit-tap-highlight-color: transparent;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  html.dark {
+    color-scheme: dark;
+  }
+
+  html.dark body {
+    color: #f5f5f4;
+    background-color: #0c0a09;
+  }
+
+  /* Ensure native browser dropdown options and form controls follow the active theme */
+  select option,
+  select optgroup {
+    background-color: #ffffff;
+    color: #1c1917;
+  }
+
+  html.dark input,
+  html.dark select,
+  html.dark textarea {
+    color-scheme: dark;
+  }
+
+  html.dark select option,
+  html.dark select optgroup {
+    background-color: #1c1917;
+    color: #f5f5f4;
+  }
+
+  button,
+  [role="button"] {
+    touch-action: manipulation;
+  }
+
+  /* Crisp keyboard focus rings for WCAG AA navigation */
+  a:focus-visible,
+  button:focus-visible,
+  [role="button"]:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  [tabindex]:not([tabindex="-1"]):focus-visible {
+    outline: 2px solid #10b981;
+    outline-offset: 2px;
+  }
+
+  /* Monospace font styling for tabular digits, times, metrics */
+  code,
+  kbd,
+  samp,
+  pre,
+  .font-mono {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-feature-settings: "tnum" 1;
+  }
+
+  /* Ensure browser autofill preserves readable contrast on Login / Create Account inputs */
+  .login-auth-input:-webkit-autofill,
+  .login-auth-input:-webkit-autofill:hover,
+  .login-auth-input:-webkit-autofill:focus {
+    -webkit-text-fill-color: #1f2937;
+    caret-color: #1f2937;
+    -webkit-box-shadow: 0 0 0 1000px #ffffff inset;
+    box-shadow: 0 0 0 1000px #ffffff inset;
+    transition: background-color 9999s ease-in-out 0s;
+  }
+
+  html.dark .login-auth-input:-webkit-autofill,
+  html.dark .login-auth-input:-webkit-autofill:hover,
+  html.dark .login-auth-input:-webkit-autofill:focus {
+    -webkit-text-fill-color: #f5f5f4;
+    caret-color: #f5f5f4;
+    -webkit-box-shadow: 0 0 0 1000px #292524 inset;
+    box-shadow: 0 0 0 1000px #292524 inset;
+    transition: background-color 9999s ease-in-out 0s;
+  }
+}
+
+/* Linear & Notion subtle sleek scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(120, 113, 108, 0.25);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(120, 113, 108, 0.45);
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: rgba(168, 162, 158, 0.2);
+}
+
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: rgba(168, 162, 158, 0.35);
+}
+
+/* Utilities for smooth horizontal touch strips */
+.scrollbar-none {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+
+/* Premium Content Shimmer Animation (Linear/Notion-grade) */
+@keyframes skeleton-shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.animate-skeleton-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+
+.animate-skeleton-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.45) 50%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  animation: skeleton-shimmer 1.8s infinite ease-in-out;
+  pointer-events: none;
+}
+
+.dark .animate-skeleton-shimmer::after {
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.08) 50%,
+    rgba(255, 255, 255, 0) 100%
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto !important;
+  }
+
+  button:active,
+  [role="button"]:active {
+    scale: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  .animate-skeleton-shimmer::after {
+    animation: none !important;
+    display: none !important;
+  }
+
+  .animate-pulse {
+    animation: none !important;
+  }
+}
+
+/* ========================================================
+   Mobile Landscape Focus Mode Media Query
+   Active when device is rotated to landscape with low height
+   ======================================================== */
+@media (max-height: 540px) and (orientation: landscape) {
+  .landscape-compact-container {
+    padding-top: max(0.5rem, env(safe-area-inset-top, 8px)) !important;
+    padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 8px)) !important;
+    padding-left: max(0.75rem, env(safe-area-inset-left, 12px)) !important;
+    padding-right: max(0.75rem, env(safe-area-inset-right, 12px)) !important;
+    overflow-y: auto !important;
+    justify-content: flex-start !important;
+  }
+
+  .landscape-header-bar {
+    margin-bottom: 0.25rem !important;
+  }
+
+  .landscape-split-grid {
+    display: grid !important;
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr) !important;
+    align-items: center !important;
+    gap: 0.875rem !important;
+    width: 100% !important;
+    max-width: 960px !important;
+    margin: auto !important;
+    min-height: 0 !important;
+    flex: 1 1 auto !important;
+  }
+
+  .landscape-timer-digits {
+    font-size: clamp(2.75rem, 18vh, 4.5rem) !important;
+    line-height: 1 !important;
+  }
+
+  .landscape-progress-bar {
+    margin-top: 0.5rem !important;
+    width: min(14rem, 100%) !important;
+    height: 4px !important;
+  }
+
+  .landscape-metrics-text {
+    margin-top: 0.35rem !important;
+    font-size: 11px !important;
+  }
+
+  .landscape-extenders-row {
+    margin-top: 0.5rem !important;
+  }
+
+  .landscape-actions-panel {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 0.5rem !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .landscape-actions-dock {
+    width: 100% !important;
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 0.45rem !important;
+    padding: 0 !important;
+  }
+
+  .landscape-primary-btn {
+    height: 44px !important;
+    font-size: 13px !important;
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+    padding-left: 0.875rem !important;
+    padding-right: 0.875rem !important;
+    border-radius: 0.875rem !important;
+    flex: 0 1 auto !important;
+  }
+
+  .landscape-icon-btn {
+    width: 44px !important;
+    height: 44px !important;
+    padding: 0 !important;
+    border-radius: 0.875rem !important;
+  }
+
+  .zen-keyboard-hints {
+    display: none !important;
+  }
+}
