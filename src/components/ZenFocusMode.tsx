@@ -20,6 +20,7 @@ import {
   History,
   Trash2,
   PictureInPicture2,
+  SkipForward,
 } from 'lucide-react';
 import {
   ActiveFocusTimerState,
@@ -255,19 +256,82 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
 
   // Minimal distraction-free fullscreen state
   const [isMinimalFullscreen, setIsMinimalFullscreen] = useState<boolean>(initialMinimalFullscreen);
+  const [fullscreenFallbackNotice, setFullscreenFallbackNotice] = useState<string | null>(null);
+  const isMinimalFullscreenRef = useRef<boolean>(initialMinimalFullscreen);
+  const nativeFullscreenActiveRef = useRef<boolean>(false);
 
-  // Minimal distraction-free fullscreen timer handlers
+  useEffect(() => {
+    isMinimalFullscreenRef.current = isMinimalFullscreen;
+  }, [isMinimalFullscreen]);
+
+  // Minimal distraction-free fullscreen timer handlers (never resets timer state)
   const handleEnterMinimalFullscreen = useCallback(() => {
     setIsMinimalFullscreen(true);
-    if (typeof document !== 'undefined' && !document.fullscreenElement) {
-      document.documentElement.requestFullscreen().catch(() => {});
+    setFullscreenFallbackNotice(null);
+    if (typeof document === 'undefined') return;
+    const doc = document as Document & {
+      webkitFullscreenElement?: Element | null;
+      webkitExitFullscreen?: () => Promise<void> | void;
+    };
+    const rootEl = document.documentElement as HTMLElement & {
+      webkitRequestFullscreen?: () => Promise<void> | void;
+    };
+    const existingFs = doc.fullscreenElement || doc.webkitFullscreenElement;
+    if (existingFs) {
+      nativeFullscreenActiveRef.current = true;
+      return;
+    }
+
+    const requestFn = rootEl.requestFullscreen || rootEl.webkitRequestFullscreen;
+    if (typeof requestFn !== 'function') {
+      nativeFullscreenActiveRef.current = false;
+      setFullscreenFallbackNotice('Browser fullscreen is unavailable here — using distraction-free viewport mode.');
+      return;
+    }
+
+    try {
+      const maybePromise = requestFn.call(rootEl);
+      if (maybePromise && typeof (maybePromise as Promise<void>).then === 'function') {
+        (maybePromise as Promise<void>)
+          .then(() => {
+            nativeFullscreenActiveRef.current = true;
+            setFullscreenFallbackNotice(null);
+          })
+          .catch(() => {
+            nativeFullscreenActiveRef.current = false;
+            setFullscreenFallbackNotice('Browser fullscreen was blocked — using distraction-free viewport mode.');
+          });
+      } else {
+        nativeFullscreenActiveRef.current = true;
+      }
+    } catch {
+      nativeFullscreenActiveRef.current = false;
+      setFullscreenFallbackNotice('Browser fullscreen was blocked — using distraction-free viewport mode.');
     }
   }, []);
 
   const handleExitMinimalFullscreen = useCallback(() => {
     setIsMinimalFullscreen(false);
-    if (typeof document !== 'undefined' && document.fullscreenElement) {
-      document.exitFullscreen().catch(() => {});
+    setFullscreenFallbackNotice(null);
+    nativeFullscreenActiveRef.current = false;
+    if (typeof document === 'undefined') return;
+    const doc = document as Document & {
+      webkitFullscreenElement?: Element | null;
+      webkitExitFullscreen?: () => Promise<void> | void;
+    };
+    const existingFs = doc.fullscreenElement || doc.webkitFullscreenElement;
+    if (existingFs) {
+      const exitFn = doc.exitFullscreen || doc.webkitExitFullscreen;
+      if (typeof exitFn === 'function') {
+        try {
+          const maybePromise = exitFn.call(doc);
+          if (maybePromise && typeof (maybePromise as Promise<void>).catch === 'function') {
+            (maybePromise as Promise<void>).catch(() => {});
+          }
+        } catch {
+          // Ignore exit errors
+        }
+      }
     }
   }, []);
 
@@ -289,19 +353,27 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
     [timerState.status, handleExitMinimalFullscreen, onComplete, markTaskCompleteCheckbox]
   );
 
+  // Single deduplicated fullscreenchange listener (uses refs to avoid re-subscribing)
   useEffect(() => {
     if (typeof document === 'undefined') return;
+    const doc = document as Document & { webkitFullscreenElement?: Element | null };
     const handleFullscreenChange = () => {
-      const hasFs = !!document.fullscreenElement;
-      if (!hasFs && isMinimalFullscreen) {
+      const hasFs = Boolean(doc.fullscreenElement || doc.webkitFullscreenElement);
+      if (hasFs) {
+        nativeFullscreenActiveRef.current = true;
+        setFullscreenFallbackNotice(null);
+      } else if (nativeFullscreenActiveRef.current && isMinimalFullscreenRef.current) {
+        nativeFullscreenActiveRef.current = false;
         setIsMinimalFullscreen(false);
       }
     };
     document.addEventListener('fullscreenchange', handleFullscreenChange);
+    document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
     return () => {
       document.removeEventListener('fullscreenchange', handleFullscreenChange);
+      document.removeEventListener('webkitfullscreenchange', handleFullscreenChange);
     };
-  }, [isMinimalFullscreen]);
+  }, []);
 
   // Screen Wake Lock
   useEffect(() => {
@@ -390,13 +462,23 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
     return () => clearInterval(interval);
   }, [isOpen, showBreathingGuide]);
 
-  // Keyboard shortcut listener
+  // Single deduplicated keyboard shortcut listener
   useEffect(() => {
     if (!isOpen) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Don't trigger if typing in inputs
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
+      // Ignore keyboard shortcuts when typing in inputs, textareas, selects, or contentEditable
+      const target = e.target as HTMLElement | null;
+      if (
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target instanceof HTMLSelectElement ||
+        target?.isContentEditable
+      ) {
+        return;
+      }
+
+      if (e.metaKey || e.ctrlKey || e.altKey) {
         return;
       }
 
@@ -411,11 +493,18 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
         }
       } else if (e.key === 'Escape') {
         e.preventDefault();
-        if (isMinimalFullscreen) {
+        if (showStopConfirm) {
+          setShowStopConfirm(false);
+        } else if (showCustomModal) {
+          setShowCustomModal(false);
+        } else if (isMinimalFullscreen) {
           handleExitMinimalFullscreen();
         } else {
           onClose();
         }
+      } else if ((e.key === 's' || e.key === 'S') && timerState.isBreakPhase && onResumeFocus) {
+        e.preventDefault();
+        onResumeFocus();
       } else if (e.key === 'b' || e.key === 'B') {
         e.preventDefault();
         setShowBreathingGuide((prev) => !prev);
@@ -444,12 +533,16 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
   }, [
     isOpen,
     timerState.status,
+    timerState.isBreakPhase,
     onPause,
     onResume,
     onStart,
+    onResumeFocus,
     onClose,
     ambientSound,
     isMinimalFullscreen,
+    showStopConfirm,
+    showCustomModal,
     handleSelectAmbient,
     handleEnterMinimalFullscreen,
     handleExitMinimalFullscreen,
@@ -457,16 +550,32 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
 
   if (!isOpen) return null;
 
-  // Format timer
+  // Format timer (HH:MM:SS or MM:SS)
   const formatTime = (totalSeconds: number) => {
-    const hrs = Math.floor(totalSeconds / 3600);
-    const mins = Math.floor((totalSeconds % 3600) / 60);
-    const secs = totalSeconds % 60;
+    const safeSeconds = Math.max(0, Math.floor(totalSeconds));
+    const hrs = Math.floor(safeSeconds / 3600);
+    const mins = Math.floor((safeSeconds % 3600) / 60);
+    const secs = safeSeconds % 60;
 
     if (hrs > 0) {
       return `${hrs}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
     }
     return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  };
+
+  // Format compact human-readable duration (e.g. "50m", "20m 15s", "45s")
+  const formatCompactDuration = (totalSeconds: number) => {
+    const safe = Math.max(0, Math.floor(totalSeconds));
+    const hrs = Math.floor(safe / 3600);
+    const mins = Math.floor((safe % 3600) / 60);
+    const secs = safe % 60;
+    if (hrs > 0) {
+      return mins > 0 ? `${hrs}h ${mins}m` : `${hrs}h`;
+    }
+    if (mins > 0) {
+      return secs > 0 && mins < 10 ? `${mins}m ${secs}s` : `${mins}m`;
+    }
+    return `${secs}s`;
   };
 
   // Progress percentage
@@ -478,6 +587,52 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
   const currentTheme = THEME_STYLES[theme];
   const isRunning = timerState.status === 'running';
   const isBreak = timerState.isBreakPhase;
+
+  // Accurate session breakdown metrics (break duration is NEVER counted as focus time)
+  const originalFocusSeconds = Math.max(
+    60,
+    timerState.originalFocusSeconds ?? timerState.focusMinutes * 60
+  );
+  const completedFocusSeconds = Math.max(
+    0,
+    (timerState.accumulatedFocusSeconds || 0) + (!isBreak ? timerState.elapsedSeconds : 0)
+  );
+  const remainingFocusSeconds = isBreak
+    ? Math.max(0, timerState.savedRemainingFocusSeconds ?? Math.max(0, originalFocusSeconds - completedFocusSeconds))
+    : Math.max(0, timerState.remainingSeconds);
+  const scheduledBreakSeconds = Math.max(
+    60,
+    timerState.scheduledBreakSeconds ?? (isBreak ? timerState.totalSeconds : timerState.breakMinutes * 60)
+  );
+  const actualBreakSeconds = Math.max(
+    0,
+    (timerState.actualBreakSeconds || 0) +
+      (isBreak && timerState.status !== 'completed' ? timerState.elapsedSeconds : 0)
+  );
+
+  const sessionStatusLabel = isBreak
+    ? timerState.status === 'running'
+      ? 'On Break'
+      : timerState.status === 'paused'
+      ? 'Break Paused'
+      : timerState.status === 'completed'
+      ? 'Break Complete'
+      : 'Break Ready'
+    : timerState.status === 'running'
+    ? 'Focusing'
+    : timerState.status === 'paused'
+    ? 'Focus Paused'
+    : timerState.status === 'completed'
+    ? 'Completed'
+    : 'Ready';
+
+  const handleSkipBreakAndResume = () => {
+    if (onResumeFocus) {
+      onResumeFocus();
+    } else {
+      onResume();
+    }
+  };
 
   // Breathing guide label
   const breathLabels: Record<typeof breathPhase, { text: string; scale: string }> = {
@@ -509,7 +664,7 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
     setShowTaskMenu(false);
   };
 
-  // Dedicated Minimal Distraction-Free Fullscreen View (Countdown + [Pause/Resume] [Take Break/Resume Focus] [Complete] + Fixed Top-Right Exit X)
+  // Dedicated Minimal Distraction-Free Fullscreen View
   if (isMinimalFullscreen) {
     const hasHours = timerState.remainingSeconds >= 3600;
     return (
@@ -519,12 +674,50 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
         role="region"
         aria-label="Distraction-free fullscreen timer"
       >
+        {/* Top-Left Audio Controls (remain accessible inside fullscreen) */}
+        <div
+          className="fixed z-50 flex items-center gap-2"
+          style={{
+            top: 'max(1rem, env(safe-area-inset-top, 1rem))',
+            left: 'max(1rem, env(safe-area-inset-left, 1rem))',
+          }}
+        >
+          <button
+            id="fullscreen-ambient-toggle-btn"
+            type="button"
+            onClick={() => handleSelectAmbient(ambientSound === 'off' ? 'flute' : 'off')}
+            className={`w-11 h-11 sm:w-12 sm:h-12 rounded-full border transition-all duration-150 ease-out flex items-center justify-center cursor-pointer shadow-lg active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 ${
+              ambientSound !== 'off'
+                ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-300'
+                : 'bg-stone-900/80 hover:bg-stone-800 border-stone-800 text-stone-400 hover:text-white'
+            }`}
+            title={ambientSound !== 'off' ? 'Mute Ambient Sound (M)' : 'Play Ambient Sound (M)'}
+            aria-label={ambientSound !== 'off' ? 'Mute Ambient Sound' : 'Play Ambient Sound'}
+          >
+            <Headphones className="w-5 h-5" />
+          </button>
+          <button
+            id="fullscreen-sound-toggle-btn"
+            type="button"
+            onClick={onToggleSound}
+            className={`w-11 h-11 sm:w-12 sm:h-12 rounded-full border transition-all duration-150 ease-out flex items-center justify-center cursor-pointer shadow-lg active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 ${
+              soundEnabled
+                ? 'bg-stone-900/80 hover:bg-stone-800 border-stone-800 text-stone-200'
+                : 'bg-stone-900/60 border-stone-800/70 text-stone-500 hover:text-stone-300'
+            }`}
+            title={soundEnabled ? 'Mute Timer Chime' : 'Enable Timer Chime'}
+            aria-label={soundEnabled ? 'Mute Timer Chime' : 'Enable Timer Chime'}
+          >
+            {soundEnabled ? <Volume2 className="w-5 h-5" /> : <VolumeX className="w-5 h-5" />}
+          </button>
+        </div>
+
         {/* Top-Right Exit Fullscreen X Button (Fixed, 44-56px touch target, safe-area insets) */}
         <button
           id="fullscreen-exit-btn"
           type="button"
           onClick={handleExitMinimalFullscreen}
-          className="fixed z-50 w-11 h-11 sm:w-12 sm:h-12 rounded-full lg:w-14 lg:h-14 bg-stone-900/80 hover:bg-stone-800 text-stone-400 hover:text-white border border-stone-800 transition-all duration-150 ease-out flex items-center justify-center cursor-pointer shadow-lg active:scale-95"
+          className="fixed z-50 w-11 h-11 sm:w-12 sm:h-12 rounded-full lg:w-14 lg:h-14 bg-stone-900/80 hover:bg-stone-800 text-stone-400 hover:text-white border border-stone-800 transition-all duration-150 ease-out flex items-center justify-center cursor-pointer shadow-lg active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
           style={{
             top: 'max(1rem, env(safe-area-inset-top, 1rem))',
             right: 'max(1rem, env(safe-area-inset-right, 1rem))',
@@ -535,7 +728,41 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
           <X className="w-5 h-5 lg:w-6 lg:h-6" />
         </button>
 
-        <div className="w-full max-w-5xl max-h-full flex flex-col items-center justify-center gap-6 sm:gap-9 lg:gap-12 xl:gap-14">
+        {/* Browser fullscreen restriction fallback notice */}
+        {fullscreenFallbackNotice && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="fixed z-50 left-1/2 -translate-x-1/2 px-3.5 py-1.5 rounded-xl bg-stone-900/95 border border-stone-700/80 text-stone-300 text-xs flex items-center gap-2 shadow-xl max-w-[90vw]"
+            style={{ top: 'max(4.5rem, calc(env(safe-area-inset-top, 1rem) + 3.5rem))' }}
+          >
+            <span className="truncate">{fullscreenFallbackNotice}</span>
+            <button
+              type="button"
+              onClick={() => setFullscreenFallbackNotice(null)}
+              className="text-stone-400 hover:text-white cursor-pointer shrink-0"
+              aria-label="Dismiss fullscreen notice"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
+        <div className="w-full max-w-5xl max-h-full flex flex-col items-center justify-center gap-4 sm:gap-7 lg:gap-10">
+          {/* Task Title & Phase Status */}
+          <div className="flex flex-col items-center gap-1.5 text-center px-14 sm:px-20">
+            <span
+              className={`text-[11px] sm:text-xs font-semibold uppercase tracking-[0.18em] ${
+                isBreak ? 'text-sky-300' : 'text-emerald-400'
+              }`}
+            >
+              {sessionStatusLabel}
+            </span>
+            <p className="text-sm sm:text-base lg:text-lg font-medium text-stone-300 truncate max-w-[80vw] sm:max-w-xl">
+              {timerState.taskTitle || 'Deep Focus Session'}
+            </p>
+          </div>
+
           {/* Centered Viewport-Responsive Countdown */}
           <div
             id="fullscreen-timer-digits"
@@ -548,7 +775,31 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
             {formatTime(timerState.remainingSeconds)}
           </div>
 
-          {/* Action Buttons Row directly below countdown: [ Pause / Resume ] [ Take Break / Resume Focus ] [ Complete ] */}
+          {/* Compact Focus / Break Preservation Readout */}
+          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs sm:text-sm font-mono tabular-nums text-stone-400 px-2">
+            <span>
+              Original: <strong className="text-stone-200">{formatCompactDuration(originalFocusSeconds)}</strong>
+            </span>
+            <span>
+              Focused: <strong className="text-emerald-300">{formatCompactDuration(completedFocusSeconds)}</strong>
+            </span>
+            <span>
+              Remaining Focus:{' '}
+              <strong className={isBreak ? 'text-amber-300' : 'text-stone-200'}>
+                {formatTime(remainingFocusSeconds)}
+              </strong>
+            </span>
+            {(isBreak || actualBreakSeconds > 0) && (
+              <span>
+                Break:{' '}
+                <strong className="text-sky-300">
+                  {formatCompactDuration(actualBreakSeconds)} / {formatCompactDuration(scheduledBreakSeconds)}
+                </strong>
+              </span>
+            )}
+          </div>
+
+          {/* Action Buttons Row directly below countdown: [ Pause/Resume ] [ Take Break / Resume Focus (Skip Break) ] [ Complete ] */}
           <div
             id="fullscreen-timer-controls"
             className="grid grid-cols-3 items-stretch gap-2.5 sm:gap-4 lg:gap-6 w-full max-w-md sm:max-w-xl lg:max-w-3xl px-1 sm:px-4"
@@ -566,8 +817,17 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
                   onStart();
                 }
               }}
-              className="min-h-[48px] sm:min-h-[56px] lg:min-h-[64px] xl:min-h-[72px] py-3 sm:py-3.5 lg:py-4 xl:py-5 px-2.5 sm:px-5 lg:px-7 rounded-2xl lg:rounded-3xl font-semibold text-xs sm:text-base lg:text-lg xl:text-xl whitespace-nowrap bg-stone-900/90 hover:bg-stone-850 text-stone-200 border border-stone-700/80 hover:border-stone-600 transition-all duration-150 ease-out active:scale-95 cursor-pointer flex items-center justify-center shadow-lg shadow-stone-950/40"
+              className="min-h-[48px] sm:min-h-[56px] lg:min-h-[64px] xl:min-h-[72px] py-3 sm:py-3.5 lg:py-4 xl:py-5 px-2.5 sm:px-5 lg:px-7 rounded-2xl lg:rounded-3xl font-semibold text-xs sm:text-base lg:text-lg xl:text-xl whitespace-nowrap bg-stone-900/90 hover:bg-stone-800 text-stone-200 border border-stone-700/80 hover:border-stone-600 transition-all duration-150 ease-out active:scale-95 cursor-pointer flex items-center justify-center shadow-lg shadow-stone-950/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
               aria-label={isRunning ? 'Pause' : 'Resume'}
+              title={
+                isRunning
+                  ? isBreak
+                    ? 'Pause Break (Space)'
+                    : 'Pause Focus (Space)'
+                  : isBreak
+                  ? 'Resume Break (Space)'
+                  : 'Resume Focus (Space)'
+              }
             >
               {isRunning ? (
                 <>
@@ -582,27 +842,24 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
               )}
             </button>
 
-            {/* Button 2: Take Break / Resume Focus */}
+            {/* Button 2: Take Break / Skip Break & Resume Focus */}
             <button
               id="fullscreen-break-toggle-btn"
               type="button"
               onClick={() => {
                 if (isBreak) {
-                  if (onResumeFocus) {
-                    onResumeFocus();
-                  } else {
-                    onResume();
-                  }
+                  handleSkipBreakAndResume();
                 } else {
                   onStartBreak();
                 }
               }}
-              className={`min-h-[48px] sm:min-h-[56px] lg:min-h-[64px] xl:min-h-[72px] py-3 sm:py-3.5 lg:py-4 xl:py-5 px-2.5 sm:px-5 lg:px-7 rounded-2xl lg:rounded-3xl font-semibold text-xs sm:text-base lg:text-lg xl:text-xl whitespace-nowrap transition-all duration-150 ease-out active:scale-95 cursor-pointer flex items-center justify-center shadow-lg ${
+              className={`min-h-[48px] sm:min-h-[56px] lg:min-h-[64px] xl:min-h-[72px] py-3 sm:py-3.5 lg:py-4 xl:py-5 px-2.5 sm:px-5 lg:px-7 rounded-2xl lg:rounded-3xl font-semibold text-xs sm:text-base lg:text-lg xl:text-xl whitespace-nowrap transition-all duration-150 ease-out active:scale-95 cursor-pointer flex items-center justify-center shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 ${
                 isBreak
-                  ? 'bg-sky-500/20 hover:bg-sky-500/30 text-sky-200 border border-sky-400/40 shadow-sky-950/40'
+                  ? 'bg-emerald-500 hover:bg-emerald-400 text-stone-950 border border-emerald-300 shadow-emerald-950/50'
                   : 'bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 shadow-amber-950/40'
               }`}
               aria-label={isBreak ? 'Resume Focus' : 'Take Break'}
+              title={isBreak ? 'Skip Break & Resume Focus (S)' : 'Take a Restorative Break'}
             >
               {isBreak ? 'Resume Focus' : 'Take Break'}
             </button>
@@ -615,12 +872,18 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
               onClick={() => {
                 void handleCompleteAction(true);
               }}
-              className="min-h-[48px] sm:min-h-[56px] lg:min-h-[64px] xl:min-h-[72px] py-3 sm:py-3.5 lg:py-4 xl:py-5 px-2.5 sm:px-5 lg:px-7 rounded-2xl lg:rounded-3xl font-bold text-xs sm:text-base lg:text-lg xl:text-xl whitespace-nowrap bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 disabled:cursor-not-allowed text-stone-950 border border-emerald-400/80 transition-all duration-150 ease-out active:scale-95 cursor-pointer flex items-center justify-center shadow-lg shadow-emerald-950/50"
+              className="min-h-[48px] sm:min-h-[56px] lg:min-h-[64px] xl:min-h-[72px] py-3 sm:py-3.5 lg:py-4 xl:py-5 px-2.5 sm:px-5 lg:px-7 rounded-2xl lg:rounded-3xl font-bold text-xs sm:text-base lg:text-lg xl:text-xl whitespace-nowrap bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 disabled:cursor-not-allowed text-stone-950 border border-emerald-400/80 transition-all duration-150 ease-out active:scale-95 cursor-pointer flex items-center justify-center shadow-lg shadow-emerald-950/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
               aria-label="Complete Session"
             >
               {isCompleting ? 'Saving...' : 'Complete'}
             </button>
           </div>
+
+          {isBreak && (
+            <p className="text-xs font-mono text-emerald-300/90">
+              Press <kbd className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30">S</kbd> or click Resume Focus to skip break &amp; continue remaining {formatTime(remainingFocusSeconds)}
+            </p>
+          )}
         </div>
       </div>
     );
@@ -1382,21 +1645,75 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
               />
             </div>
 
-            {/* Metrics */}
+            {/* Metrics & Structured Session Breakdown */}
             <div className="flex items-center space-x-2 sm:space-x-3 text-[11px] sm:text-xs text-stone-400 mt-2.5 font-mono tabular-nums landscape-metrics-text">
+              <span className={isBreak ? 'text-sky-300 font-semibold' : 'text-emerald-300 font-semibold'}>
+                {sessionStatusLabel}
+              </span>
+              <span className="text-stone-600">·</span>
               <span className="text-stone-300">{progressPercent}% Complete</span>
               <span className="text-stone-600">·</span>
               <span>{Math.floor(timerState.elapsedSeconds / 60)}m Elapsed</span>
             </div>
 
+            {/* Session Duration Breakdown Strip (Original, Focused, Remaining Focus, Break) */}
+            <div
+              id="zen-session-breakdown"
+              className="mt-3 flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 px-3.5 py-2 rounded-xl bg-white/[0.03] border border-white/[0.07] text-[11px] sm:text-xs font-mono tabular-nums text-stone-400 max-w-xl"
+            >
+              <span>
+                Original:{' '}
+                <strong className="text-stone-200">{formatCompactDuration(originalFocusSeconds)}</strong>
+              </span>
+              <span className="text-stone-700">|</span>
+              <span>
+                Focused:{' '}
+                <strong className="text-emerald-300">{formatCompactDuration(completedFocusSeconds)}</strong>
+              </span>
+              <span className="text-stone-700">|</span>
+              <span>
+                Remaining Focus:{' '}
+                <strong className={isBreak ? 'text-amber-300' : 'text-stone-200'}>
+                  {formatTime(remainingFocusSeconds)}
+                </strong>
+              </span>
+              {(isBreak || actualBreakSeconds > 0) && (
+                <>
+                  <span className="text-stone-700">|</span>
+                  <span>
+                    Break:{' '}
+                    <strong className="text-sky-300">
+                      {formatCompactDuration(actualBreakSeconds)} / {formatCompactDuration(scheduledBreakSeconds)}
+                    </strong>
+                  </span>
+                </>
+              )}
+            </div>
+
+            {/* Prominent Skip Break & Resume Focus Banner during Break Phase */}
+            {isBreak && (
+              <div className="mt-3.5 sm:mt-4 flex flex-col items-center gap-1.5">
+                <button
+                  id="zen-skip-break-resume-btn"
+                  type="button"
+                  onClick={handleSkipBreakAndResume}
+                  className="min-h-[44px] px-5 sm:px-7 py-2.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-semibold text-xs sm:text-sm shadow-[0_14px_38px_-10px_rgba(16,185,129,0.55)] transition-all duration-150 ease-out active:scale-95 flex items-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"
+                  title="End break early and resume remaining focus time (S)"
+                >
+                  <SkipForward className="w-4 h-4 shrink-0" />
+                  <span>Skip Break &amp; Resume Focus ({formatTime(remainingFocusSeconds)} left)</span>
+                </button>
+              </div>
+            )}
+
             {/* Quick Session Extenders (+5 min, +10 min) */}
             {onAddTime && (
-              <div className="flex items-center space-x-2.5 mt-3.5 sm:mt-5 landscape-extenders-row">
+              <div className="flex items-center space-x-2.5 mt-3.5 sm:mt-4 landscape-extenders-row">
                 <button
                   type="button"
                   onClick={() => onAddTime(5)}
                   className="min-h-[38px] px-4 py-1.5 rounded-full text-xs font-mono bg-white/[0.035] hover:bg-white/[0.09] border border-white/[0.09] hover:border-emerald-400/35 text-stone-300 hover:text-white transition-all duration-150 ease-out flex items-center space-x-1 cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
-                  title="Add 5 minutes to this focus session"
+                  title={isBreak ? 'Extend break by 5 minutes (focus time remains preserved)' : 'Add 5 minutes to this focus session'}
                 >
                   <Plus className="w-3.5 h-3.5 text-emerald-400" />
                   <span>+5 min</span>
@@ -1405,7 +1722,7 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
                   type="button"
                   onClick={() => onAddTime(10)}
                   className="min-h-[38px] px-4 py-1.5 rounded-full text-xs font-mono bg-white/[0.035] hover:bg-white/[0.09] border border-white/[0.09] hover:border-emerald-400/35 text-stone-300 hover:text-white transition-all duration-150 ease-out flex items-center space-x-1 cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
-                  title="Add 10 minutes to this focus session"
+                  title={isBreak ? 'Extend break by 10 minutes (focus time remains preserved)' : 'Add 10 minutes to this focus session'}
                 >
                   <Plus className="w-3.5 h-3.5 text-emerald-400" />
                   <span>+10 min</span>
@@ -1445,21 +1762,33 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
                 type="button"
                 onClick={onPause}
                 className="flex-1 md:flex-none h-12 md:h-auto px-5 md:px-10 md:py-4 landscape-primary-btn rounded-2xl md:rounded-3xl bg-white/[0.09] hover:bg-white/[0.14] border border-white/[0.16] text-stone-100 font-semibold text-sm md:text-lg shadow-[0_14px_38px_-12px_rgba(0,0,0,0.8)] transition-all duration-150 ease-out active:scale-95 flex items-center justify-center space-x-2 md:space-x-3 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
-                title="Pause session (Space)"
+                title={isBreak ? 'Pause break (Space)' : 'Pause focus session (Space)'}
               >
                 <Pause className="w-5 h-5 md:w-6 md:h-6 shrink-0" />
-                <span>Pause Focus</span>
+                <span>{isBreak ? 'Pause Break' : 'Pause Focus'}</span>
               </button>
             ) : (
               <button
                 id="zen-primary-action-btn"
                 type="button"
                 onClick={timerState.status === 'paused' ? onResume : onStart}
-                className={`flex-1 md:flex-none h-12 md:h-auto px-5 md:px-10 md:py-4 landscape-primary-btn rounded-2xl md:rounded-3xl font-semibold text-sm md:text-lg transition-all duration-150 ease-out active:scale-95 flex items-center justify-center space-x-2 md:space-x-3 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 ${currentTheme.accent}`}
+                className={`flex-1 md:flex-none h-12 md:h-auto px-5 md:px-10 md:py-4 landscape-primary-btn rounded-2xl md:rounded-3xl font-semibold text-sm md:text-lg transition-all duration-150 ease-out active:scale-95 flex items-center justify-center space-x-2 md:space-x-3 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 ${
+                  isBreak
+                    ? 'bg-sky-500/25 hover:bg-sky-500/35 border border-sky-400/40 text-sky-100'
+                    : currentTheme.accent
+                }`}
                 title="Start or resume session (Space)"
               >
                 <Play className="w-5 h-5 md:w-6 md:h-6 fill-current shrink-0" />
-                <span>{timerState.status === 'paused' ? 'Resume Focus' : 'Begin Deep Work'}</span>
+                <span>
+                  {isBreak
+                    ? timerState.status === 'paused'
+                      ? 'Resume Break'
+                      : 'Start Break'
+                    : timerState.status === 'paused'
+                    ? 'Resume Focus'
+                    : 'Begin Deep Work'}
+                </span>
               </button>
             )}
 
@@ -1478,8 +1807,8 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
               <CheckCircle2 className="w-5 h-5" />
             </button>
 
-            {/* Break Button (if not already on break) */}
-            {!isBreak && (
+            {/* Break Button (when focusing) OR Quick Skip Break Icon Button (when on break) */}
+            {!isBreak ? (
               <button
                 id="zen-break-btn"
                 type="button"
@@ -1489,6 +1818,17 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
                 aria-label="Switch to Restorative Break"
               >
                 <Coffee className="w-5 h-5" />
+              </button>
+            ) : (
+              <button
+                id="zen-skip-break-icon-btn"
+                type="button"
+                onClick={handleSkipBreakAndResume}
+                className="w-12 h-12 rounded-2xl md:w-auto md:h-auto md:p-3.5 landscape-icon-btn bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/45 text-emerald-300 hover:text-emerald-200 transition-all duration-150 ease-out flex items-center justify-center shrink-0 active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
+                title="Skip Break & Resume Focus (S)"
+                aria-label="Skip Break & Resume Focus"
+              >
+                <SkipForward className="w-5 h-5" />
               </button>
             )}
           </div>
@@ -1515,6 +1855,19 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
             <span>
               <kbd className="px-1.5 py-0.5 rounded-md bg-white/[0.04] border border-white/[0.09] text-stone-400">Space</kbd>{' '}
               Play/Pause
+            </span>
+            {isBreak && (
+              <>
+                <span className="text-stone-700">·</span>
+                <span className="text-emerald-400/90">
+                  <kbd className="px-1.5 py-0.5 rounded-md bg-emerald-500/10 border border-emerald-500/30 text-emerald-300">S</kbd>{' '}
+                  Skip Break
+                </span>
+              </>
+            )}
+            <span className="text-stone-700">·</span>
+            <span>
+              <kbd className="px-1.5 py-0.5 rounded-md bg-white/[0.04] border border-white/[0.09] text-stone-400">F</kbd> Fullscreen
             </span>
             <span className="text-stone-700">·</span>
             <span>

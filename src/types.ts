@@ -303,6 +303,8 @@ export type FocusSessionEntityType = 'task' | 'habit' | 'revision' | 'syllabus' 
 export interface FocusSession {
   id: string;
   userId?: string;
+  parentSessionId?: string;
+  segmentIndex?: number;
   entityType?: FocusSessionEntityType;
   taskId?: string;
   habitId?: string;
@@ -317,6 +319,8 @@ export interface FocusSession {
   mode: FocusPresetMode;
   targetFocusMinutes: number;
   actualSecondsSpent: number;
+  actualBreakSeconds?: number;
+  scheduledBreakSeconds?: number;
   date: string; // YYYY-MM-DD
   startedAt: string; // ISO string
   completedAt: string; // ISO string
@@ -326,6 +330,7 @@ export interface FocusSession {
 
 export interface ActiveFocusTimerState {
   sessionId: string;
+  parentSessionId?: string;
   entityType?: FocusSessionEntityType;
   taskId?: string;
   habitId?: string;
@@ -351,6 +356,13 @@ export interface ActiveFocusTimerState {
   startedAt: string;
   accumulatedFocusSeconds?: number; // Total focus seconds accumulated across prior focus intervals before breaks
   savedRemainingFocusSeconds?: number; // Remaining focus seconds saved when pausing to take a break
+  originalFocusSeconds?: number; // Original planned focus duration in seconds for this logical session
+  actualBreakSeconds?: number; // Accumulated actual break seconds elapsed across breaks in this session
+  scheduledBreakSeconds?: number; // Planned/extended duration of the current break in seconds
+  breakStartedAtMs?: number | null; // Wall-clock timestamp (ms) when active running break interval started
+  activeFocusIntervalStartMs?: number | null; // Wall-clock timestamp (ms) when current running focus interval started
+  focusIntervals?: Array<{ startMs: number; endMs: number }>; // Completed running focus intervals (excludes pauses & breaks)
+  midnightPersistedDates?: string[]; // IST dates already flushed via automatic midnight split
 }
 
 export interface ProductivityFactor {

@@ -22,6 +22,7 @@ import {
 import { DailySummaryItem, Task, TaskCategory, StreakStatusInfo } from '../types';
 import { CATEGORY_DETAILS, formatFriendlyDate } from '../utils/calendarUtils';
 import { storageService } from '../services/storageService';
+import { deduplicateCategories } from '../../shared/categoryUtils';
 import {
   formatTime12Hour,
   getCurrentIST,
@@ -97,11 +98,13 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = React.memo(({
   }, []);
 
   // User-specific categories state (attach listener once, never teardown on item toggles)
-  const [userCategories, setUserCategories] = useState(() => storageService.getCategories());
+  const [userCategories, setUserCategories] = useState(() =>
+    deduplicateCategories(storageService.getCategories())
+  );
 
   useEffect(() => {
     const handleCategoriesUpdated = (e?: any) => {
-      const updated = e?.detail || storageService.getCategories();
+      const updated = deduplicateCategories(e?.detail || storageService.getCategories());
       setUserCategories(updated);
     };
     window.addEventListener('habits:categories_updated', handleCategoriesUpdated);

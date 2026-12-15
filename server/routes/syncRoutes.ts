@@ -27,6 +27,7 @@ import {
   type RevisionScheduleReconciliationResult,
 } from '../utils/studySyncValidation.ts';
 import { dbService, getTodayISTStr } from '../services/dbService.ts';
+import { deduplicateCategories } from '../../shared/categoryUtils.ts';
 import {
   DatabasePersistenceError,
   classifyMongoPersistenceError,
@@ -296,13 +297,15 @@ syncRouter.get('/', requireAuth, async (req: Request, res: Response) => {
         mockTests = mMocks as any[];
         revisionSchedules = mRevs as any[];
         if (mCategories && mCategories.length > 0) {
-          categories = (mCategories as any[]).map((c) => ({
-            id: c.id,
-            name: c.name,
-            icon: c.icon || '🏷️',
-            color: c.color || '#7c3aed',
-            isDefault: Boolean(c.isDefault),
-          }));
+          categories = deduplicateCategories(
+            (mCategories as any[]).map((c) => ({
+              id: c.id,
+              name: c.name,
+              icon: c.icon || '🏷️',
+              color: c.color || '#7c3aed',
+              isDefault: Boolean(c.isDefault),
+            }))
+          );
         } else {
           // No categories in UserCategoryModel: check if user has tasks/habits (older user)
           const entityCats = new Set<string>();
@@ -599,7 +602,7 @@ syncRouter.post('/', requireAuth, async (req: Request, res: Response) => {
         hasTasks || hasTaskCompletions
           ? (mongoReady
               ? (TaskModel.find({ userId })
-                  .select('id date scheduledDate completed status completedAt updatedAt recurringSchedule isRevisionTask revisionScheduleId revisionStepIndex')
+                  .select('id date scheduledDate completed status completedAt createdAt updatedAt recurringSchedule isRevisionTask revisionScheduleId revisionStepIndex')
                   .lean() as Promise<any[]>)
               : Promise.resolve(dbService.getTasks(userId)))
           : Promise.resolve([] as any[]),
@@ -630,10 +633,32 @@ syncRouter.post('/', requireAuth, async (req: Request, res: Response) => {
       ? reconcileStaleRevisionTasks(tasks, existingTasksForValidation, todayIST)
       : undefined;
 
-    if (!validateTaskCompletionSync(reconciledTasks, existingTasksForValidation, todayIST) ||
-        !validateSyncCompletionDates(hasCompletions ? habitCompletions : undefined, existingHabitCompletions, (c: HabitCompletion) => `${c.habitId}_${c.date}`, todayIST) ||
-        !validateSyncCompletionDates(hasTaskCompletions ? taskCompletions : undefined, existingTaskCompletions, (c: TaskCompletion) => `${c.taskId}_${c.date}`, todayIST)) {
-      return res.status(400).json({ success: false, error: 'Sync cannot add or change completion records outside today.' });
+    const tasksValid = validateTaskCompletionSync(reconciledTasks, existingTasksForValidation, todayIST);
+    const habitCompletionsValid = validateSyncCompletionDates(
+      hasCompletions ? habitCompletions : undefined,
+      existingHabitCompletions,
+      (c: HabitCompletion) => `${c.habitId}_${c.date}`,
+      todayIST
+    );
+    const taskCompletionsValid = validateSyncCompletionDates(
+      hasTaskCompletions ? taskCompletions : undefined,
+      existingTaskCompletions,
+      (c: TaskCompletion) => `${c.taskId}_${c.date}`,
+      todayIST
+    );
+
+    if (!tasksValid || !habitCompletionsValid || !taskCompletionsValid) {
+      const failedScopes = [
+        !tasksValid ? 'tasks' : null,
+        !habitCompletionsValid ? 'habitCompletions' : null,
+        !taskCompletionsValid ? 'taskCompletions' : null,
+      ].filter(Boolean);
+      return res.status(400).json({
+        success: false,
+        code: 'COMPLETION_DATE_VALIDATION_FAILED',
+        scopes: failedScopes,
+        error: 'Sync cannot add or change completion records outside today.',
+      });
     }
 
     let revisionReconciliation: RevisionScheduleReconciliationResult | null = null;
@@ -829,22 +854,58 @@ syncRouter.post('/', requireAuth, async (req: Request, res: Response) => {
           }
         }
 
-        // Categories - Authoritative replace of user's categories in MongoDB
+        // Categories - Idempotent deduplicated bulkWrite upsert + safe duplicate/removed-ID cleanup
+        // (Eliminates the non-atomic deleteMany + insertMany race condition that created duplicate categories)
         if (hasCategories) {
+          const dedupedCategories = deduplicateCategories(categories);
           writePromises.push(
             (async () => {
-              await UserCategoryModel.deleteMany({ userId });
-              if (categories.length > 0) {
-                await UserCategoryModel.insertMany(
-                  categories.map((c: any) => ({
-                    id: c.id,
-                    userId,
-                    name: c.name,
-                    icon: c.icon || '🏷️',
-                    color: c.color || '#7c3aed',
-                    isDefault: Boolean(c.isDefault),
-                  }))
-                );
+              const validIds = dedupedCategories.map((c) => c.id);
+              if (dedupedCategories.length > 0) {
+                const catOps = dedupedCategories.map((c) => ({
+                  updateOne: {
+                    filter: { userId, id: c.id },
+                    update: {
+                      $set: {
+                        id: c.id,
+                        userId,
+                        name: c.name,
+                        icon: c.icon || '🏷️',
+                        color: c.color || '#7c3aed',
+                        isDefault: Boolean(c.isDefault),
+                      },
+                    },
+                    upsert: true,
+                  },
+                }));
+                await (UserCategoryModel as any).bulkWrite(catOps, { ordered: false });
+              }
+
+              // Prune categories no longer present in the authoritative deduplicated list
+              await UserCategoryModel.deleteMany({ userId, id: { $nin: validIds } });
+
+              // Self-heal any pre-existing legacy duplicate MongoDB documents sharing the same (userId, id) or normalized name
+              const currentDocs = (await UserCategoryModel.find({ userId })
+                .select('_id id name')
+                .sort({ createdAt: 1, _id: 1 })
+                .lean()) as Array<{ _id: any; id?: string; name?: string }>;
+              if (currentDocs.length > dedupedCategories.length) {
+                const seenIds = new Set<string>();
+                const seenNames = new Set<string>();
+                const duplicateObjectIds: any[] = [];
+                for (const doc of currentDocs) {
+                  const idKey = String(doc.id || '').trim();
+                  const nameKey = String(doc.name || '').trim().replace(/\s+/g, ' ').toLowerCase();
+                  if ((idKey && seenIds.has(idKey)) || (nameKey && seenNames.has(nameKey))) {
+                    duplicateObjectIds.push(doc._id);
+                  } else {
+                    if (idKey) seenIds.add(idKey);
+                    if (nameKey) seenNames.add(nameKey);
+                  }
+                }
+                if (duplicateObjectIds.length > 0) {
+                  await UserCategoryModel.deleteMany({ _id: { $in: duplicateObjectIds } });
+                }
               }
             })()
           );
@@ -995,11 +1056,13 @@ syncRouter.post('/', requireAuth, async (req: Request, res: Response) => {
         dbService.syncFocusSessions(focusSessions, userId);
       }
       if (hasCategories) {
-        dbService.saveCategories(userId, categories);
+        dbService.saveCategories(userId, deduplicateCategories(categories));
       }
 
       return dbService.syncData(syncPayload, userId);
     });
+
+    const authoritativeCategories = dbService.getCategories(userId);
 
     return res.status(200).json({
       success: true,
@@ -1014,11 +1077,11 @@ syncRouter.post('/', requireAuth, async (req: Request, res: Response) => {
         habitCompletions: result.completionsCount,
         taskCompletions: result.taskCompletionsCount,
         focusSessions: hasFocus ? focusSessions.length : 0,
-        categories: hasCategories ? categories.length : undefined,
+        categories: hasCategories ? authoritativeCategories.length : undefined,
         mockTests: hasMockTests ? sanitizedMockTests.length : undefined,
         revisionSchedules: hasRevisionSchedules ? sanitizedRevisionSchedules.length : undefined,
       },
-      categories: dbService.getCategories(userId),
+      categories: authoritativeCategories,
       ...(hasRevisionSchedules ? { revisionSchedules: sanitizedRevisionSchedules } : {}),
       ...(hasStreakProtection && sanitizedStreakProtection ? { streakProtection: sanitizedStreakProtection } : {}),
     });

@@ -102,7 +102,7 @@ interface SessionMeResponse {
 // so the first mount's cleanup does not abort the request with net::ERR_ABORTED.
 let inFlightSessionCheck: { nonce: number; promise: Promise<SessionMeResponse> } | null = null;
 
-function fetchSessionMeDeduped(nonce: number, timeoutMs = 8000): Promise<SessionMeResponse> {
+function fetchSessionMeDeduped(nonce: number, timeoutMs = 15000): Promise<SessionMeResponse> {
   if (inFlightSessionCheck && inFlightSessionCheck.nonce === nonce) {
     return inFlightSessionCheck.promise;
   }
@@ -386,7 +386,7 @@ export default function App() {
   // Check personal session on startup (timeout-bounded hydration + transient 503/offline recovery)
   useEffect(() => {
     let isMounted = true;
-    const SESSION_CHECK_TIMEOUT_MS = 8000;
+    const SESSION_CHECK_TIMEOUT_MS = 15000;
 
     const enterOfflineOrCachedDashboard = (): boolean => {
       const hasSession = hasActiveSessionMarker();
@@ -1585,7 +1585,7 @@ export default function App() {
               );
             }}
             onStartBreak={focusTimer.startBreak}
-            onResumeFocus={focusTimer.resumeFocus}
+            onResumeFocus={focusTimer.skipBreakAndResumeFocus}
             onAddTime={focusTimer.addMinutes}
             onSelectMode={focusTimer.setMode}
             onSelectTask={focusTimer.setTask}

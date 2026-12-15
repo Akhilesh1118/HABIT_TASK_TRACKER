@@ -85,6 +85,12 @@ focusRouter.post('/', requireAuth, async (req: Request, res: Response) => {
     const session: FocusSession = {
       id: sessionData.id.trim(),
       userId,
+      ...(typeof sessionData.parentSessionId === 'string' && sessionData.parentSessionId.trim()
+        ? { parentSessionId: sessionData.parentSessionId.trim() }
+        : {}),
+      ...(typeof sessionData.segmentIndex === 'number' && Number.isFinite(sessionData.segmentIndex)
+        ? { segmentIndex: sessionData.segmentIndex }
+        : {}),
       ...(normalizedEntityType ? { entityType: normalizedEntityType } : {}),
       ...(typeof sessionData.taskId === 'string' && sessionData.taskId.trim()
         ? { taskId: sessionData.taskId.trim() }
@@ -113,6 +119,16 @@ focusRouter.post('/', requireAuth, async (req: Request, res: Response) => {
       mode: sessionData.mode || '50/10',
       targetFocusMinutes: sessionData.targetFocusMinutes || 25,
       actualSecondsSpent: sessionData.actualSecondsSpent,
+      ...(typeof sessionData.actualBreakSeconds === 'number' &&
+      Number.isFinite(sessionData.actualBreakSeconds) &&
+      sessionData.actualBreakSeconds >= 0
+        ? { actualBreakSeconds: Math.round(sessionData.actualBreakSeconds) }
+        : {}),
+      ...(typeof sessionData.scheduledBreakSeconds === 'number' &&
+      Number.isFinite(sessionData.scheduledBreakSeconds) &&
+      sessionData.scheduledBreakSeconds >= 0
+        ? { scheduledBreakSeconds: Math.round(sessionData.scheduledBreakSeconds) }
+        : {}),
       date: sessionData.date,
       startedAt: sessionData.startedAt || new Date().toISOString(),
       completedAt: sessionData.completedAt || new Date().toISOString(),

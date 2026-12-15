@@ -43,6 +43,17 @@ export function normalizeNullableCompletionTimestamp(value: unknown): string | n
   return String(value);
 }
 
+function areTimestampsEquivalent(a: string | null, b: string | null): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  const msA = Date.parse(a);
+  const msB = Date.parse(b);
+  if (Number.isFinite(msA) && Number.isFinite(msB)) {
+    return msA === msB;
+  }
+  return false;
+}
+
 export function validateSyncCompletionDates<T extends { date?: unknown }>(
   records: Array<T & { completed?: boolean; completedAt?: string | null }> | undefined,
   existingRecords: Array<T & { completed?: boolean; completedAt?: string | null }>,
@@ -56,13 +67,20 @@ export function validateSyncCompletionDates<T extends { date?: unknown }>(
     if (record.date === today) return true;
     const old = existing.get(keyFor(record));
     // Full-state syncs resend history. Permit only idempotent historical rows;
-    // a new row or a completion-state change is a mutation and must be rejected.
+    // a new completed row or a completion-state change is a mutation and must be rejected.
+    if (!old) {
+      // A non-existent historical row with completed === false is a harmless no-op
+      return record.completed === false;
+    }
+    if (Boolean(old.completed) !== Boolean(record.completed)) {
+      return false;
+    }
     const normalizedIncoming = normalizeNullableCompletionTimestamp(record.completedAt);
-    const normalizedOld = normalizeNullableCompletionTimestamp(old?.completedAt);
-    return Boolean(
-      old &&
-        old.completed === record.completed &&
-        (record.completedAt === undefined || normalizedIncoming === normalizedOld)
+    const normalizedOld = normalizeNullableCompletionTimestamp(old.completedAt);
+    return (
+      record.completedAt === undefined ||
+      areTimestampsEquivalent(normalizedIncoming, normalizedOld) ||
+      (normalizedOld === null && !old.completed)
     );
   });
 }
@@ -79,8 +97,24 @@ export function getISTDateKeyFromTimestamp(value: unknown): string | null {
 }
 
 export function validateTaskCompletionSync(
-  tasks: Array<{ id?: string; date?: string; scheduledDate?: string; completed?: boolean; status?: string; completedAt?: string | null }> | undefined,
-  existingTasks: Array<{ id?: string; date?: string; scheduledDate?: string; completed?: boolean; status?: string; completedAt?: string | null }>,
+  tasks: Array<{
+    id?: string;
+    date?: string;
+    scheduledDate?: string;
+    completed?: boolean;
+    status?: string;
+    completedAt?: string | null;
+  }> | undefined,
+  existingTasks: Array<{
+    id?: string;
+    date?: string;
+    scheduledDate?: string;
+    completed?: boolean;
+    status?: string;
+    completedAt?: string | null;
+    updatedAt?: string | Date | null;
+    createdAt?: string | Date | null;
+  }>,
   today: string
 ): boolean {
   if (!tasks) return true;
@@ -95,10 +129,29 @@ export function validateTaskCompletionSync(
     const normalizedOldCompletedAt = normalizeNullableCompletionTimestamp(old?.completedAt);
     const scheduledDate = task.scheduledDate || task.date;
 
+    // GET /api/sync historically synthesized `completedAt = updatedAt || createdAt` when
+    // MongoDB had `completedAt: null` on a completed task. Treat that synthesized timestamp
+    // as an unchanged historical record rather than rejecting every subsequent POST /api/sync with HTTP 400.
+    const matchesLegacySynthesizedCompletedAt =
+      Boolean(old) &&
+      incomingCompleted &&
+      oldCompleted &&
+      normalizedOldCompletedAt === null &&
+      normalizedIncomingCompletedAt !== null &&
+      (areTimestampsEquivalent(
+        normalizedIncomingCompletedAt,
+        normalizeNullableCompletionTimestamp(old?.updatedAt)
+      ) ||
+        areTimestampsEquivalent(
+          normalizedIncomingCompletedAt,
+          normalizeNullableCompletionTimestamp(old?.createdAt)
+        ));
+
     if (
       incomingCompleted === oldCompleted &&
-      (normalizedIncomingCompletedAt === normalizedOldCompletedAt ||
-        (Boolean(old) && task.completedAt === undefined))
+      (areTimestampsEquivalent(normalizedIncomingCompletedAt, normalizedOldCompletedAt) ||
+        (Boolean(old) && task.completedAt === undefined) ||
+        matchesLegacySynthesizedCompletedAt)
     ) {
       // For brand-new incomplete tasks, still require a valid scheduled/date key when provided
       if (!old && !incomingCompleted && scheduledDate !== undefined && !isValidDateKey(scheduledDate)) {

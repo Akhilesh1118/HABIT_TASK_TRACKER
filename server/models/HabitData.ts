@@ -171,6 +171,8 @@ const FocusSessionSchema: Schema = new Schema(
   {
     id: { type: String, required: true, index: true },
     userId: { type: String, required: true, index: true },
+    parentSessionId: { type: String, index: true },
+    segmentIndex: { type: Number },
     entityType: { type: String },
     taskId: { type: String, index: true },
     habitId: { type: String, index: true },
@@ -185,6 +187,8 @@ const FocusSessionSchema: Schema = new Schema(
     mode: { type: String, default: '50/10' },
     targetFocusMinutes: { type: Number, default: 25 },
     actualSecondsSpent: { type: Number, required: true },
+    actualBreakSeconds: { type: Number },
+    scheduledBreakSeconds: { type: Number },
     date: { type: String, required: true, index: true }, // YYYY-MM-DD in IST
     startedAt: { type: String, required: true },
     completedAt: { type: String, required: true },
@@ -250,6 +254,7 @@ const UserCategorySchema: Schema = new Schema(
   { timestamps: true, strict: false }
 );
 
+UserCategorySchema.index({ userId: 1, id: 1 });
 UserCategorySchema.index({ userId: 1, name: 1 });
 
 export const UserCategoryModel: mongoose.Model<IUserCategoryDocument> =

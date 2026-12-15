@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Check,
   Plus,
@@ -24,6 +24,7 @@ import { DailySummaryItem, Task, TaskCategory, StreakStatusInfo } from '../types
 import { CATEGORY_DETAILS, formatFriendlyDate } from '../utils/calendarUtils';
 import { formatTime12Hour } from '../utils/timeUtils';
 import { storageService } from '../services/storageService';
+import { deduplicateCategories } from '../../shared/categoryUtils';
 import { MorningCarryForwardBanner } from './MorningCarryForwardBanner';
 import { getItemDisplayStudyTime } from '../utils/focusSessionAggregation';
 
@@ -99,10 +100,26 @@ export const TodayTasksPage: React.FC<TodayTasksPageProps> = React.memo(({
       .slice(0, 3);
   }, [safeItems]);
 
-  // Categories present in today's items
-  const userCategories = useMemo(() => {
-    return storageService.getCategories();
-  }, [safeItems]);
+  // Deduplicated categories synced live with user category changes
+  const [userCategories, setUserCategories] = useState(() =>
+    deduplicateCategories(storageService.getCategories())
+  );
+
+  useEffect(() => {
+    const handleCategoriesUpdated = (e?: any) => {
+      setUserCategories(deduplicateCategories(e?.detail || storageService.getCategories()));
+    };
+    window.addEventListener('habits:categories_updated', handleCategoriesUpdated);
+    return () => {
+      window.removeEventListener('habits:categories_updated', handleCategoriesUpdated);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (categoryFilter !== 'all' && !userCategories.some((c) => c.name === categoryFilter)) {
+      setCategoryFilter('all');
+    }
+  }, [userCategories, categoryFilter]);
 
   // Filtered and sorted items based on status, category, search query, and sort order
   const filteredItems = useMemo(() => {

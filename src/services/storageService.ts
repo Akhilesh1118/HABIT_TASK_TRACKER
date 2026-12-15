@@ -57,6 +57,8 @@ import {
   resolveFocusSessionEntityType,
   secondsToTrackedMinutes,
 } from '../utils/focusSessionAggregation';
+import { deduplicateCategories, normalizeCategoryName } from '../../shared/categoryUtils';
+import { computeCanonicalStreak, shiftDateKey } from '../utils/streakEngine';
 
 export type SyllabusLoadStatus = 'idle' | 'loading' | 'loaded' | 'error';
 
@@ -548,8 +550,18 @@ class StorageService {
       try {
         const parsed = JSON.parse(data);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          this.categoriesCache = { key, raw: data, value: parsed };
-          return parsed.slice();
+          const deduped = deduplicateCategories(parsed);
+          if (deduped.length > 0) {
+            if (deduped.length !== parsed.length) {
+              // Self-heal duplicate entries stored in localStorage without wiping user metadata
+              const cleanedRaw = JSON.stringify(deduped);
+              localStorage.setItem(key, cleanedRaw);
+              this.categoriesCache = { key, raw: cleanedRaw, value: deduped };
+            } else {
+              this.categoriesCache = { key, raw: data, value: deduped };
+            }
+            return deduped.slice();
+          }
         }
       } catch {}
     }
@@ -573,40 +585,51 @@ class StorageService {
       });
 
       entityCats.forEach((name) => {
-        const norm = name.toLowerCase().trim();
-        if (!catMap.has(norm)) {
+        const norm = normalizeCategoryName(name);
+        if (norm && !catMap.has(norm)) {
           catMap.set(norm, {
             id: 'cat_' + norm.replace(/[^a-z0-9]/g, '_'),
-            name: name,
+            name: name.trim(),
             icon: getSuggestedCategoryIcon(name),
             color: getSuggestedCategoryColor(name),
             isDefault: false,
           });
         }
       });
-      const resolved = Array.from(catMap.values());
-      localStorage.setItem(key, JSON.stringify(resolved));
-      return resolved;
+      const resolved = deduplicateCategories(Array.from(catMap.values()));
+      const serialized = JSON.stringify(resolved);
+      localStorage.setItem(key, serialized);
+      this.categoriesCache = { key, raw: serialized, value: resolved };
+      return resolved.slice();
     }
 
     // New user with no data: ONLY Personal Learning
-    localStorage.setItem(key, JSON.stringify(DEFAULT_CATEGORIES));
-    return DEFAULT_CATEGORIES;
+    const serializedDefaults = JSON.stringify(DEFAULT_CATEGORIES);
+    localStorage.setItem(key, serializedDefaults);
+    this.categoriesCache = { key, raw: serializedDefaults, value: DEFAULT_CATEGORIES };
+    return DEFAULT_CATEGORIES.slice();
   }
 
   public saveCategories(categories: CategoryItem[]): void {
     if (typeof window === 'undefined') return;
+    const deduped = deduplicateCategories(categories);
+    const safeCategories = deduped.length > 0 ? deduped : DEFAULT_CATEGORIES.slice();
     const key = this.getCategoryStorageKey();
-    localStorage.setItem(key, JSON.stringify(categories));
+    const serialized = JSON.stringify(safeCategories);
+    localStorage.setItem(key, serialized);
+    this.categoriesCache = { key, raw: serialized, value: safeCategories };
     // Broadcast event so DailyTaskPanel, CategorySelector, etc. immediately refresh
-    window.dispatchEvent(new CustomEvent('habits:categories_updated', { detail: categories }));
+    if (typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+      window.dispatchEvent(new CustomEvent('habits:categories_updated', { detail: safeCategories.slice() }));
+    }
     this.syncWithServer(false);
   }
 
   public addCategory(cat: { name: string; icon?: string; color?: string }): CategoryItem {
     const categories = this.getCategories();
-    const cleanName = cat.name.trim();
-    const existing = categories.find((c) => c.name.toLowerCase() === cleanName.toLowerCase());
+    const cleanName = cat.name.trim().replace(/\s+/g, ' ');
+    const norm = normalizeCategoryName(cleanName);
+    const existing = categories.find((c) => normalizeCategoryName(c.name) === norm);
     if (existing) {
       return existing;
     }
@@ -617,9 +640,18 @@ class StorageService {
       color: cat.color || '#0284c7',
       isDefault: false,
     };
-    const updated = [...categories, newCat];
+    const updated = deduplicateCategories([...categories, newCat]);
     this.saveCategories(updated);
     return newCat;
+  }
+
+  private isCompletedHistoricalTask(task: Task, todayIST: string): boolean {
+    const isRecurring = Boolean(task.recurringSchedule && task.recurringSchedule !== 'none');
+    if (isRecurring) return false;
+    const isCompleted = Boolean(task.completed || task.status === 'completed');
+    if (!isCompleted) return false;
+    const compDate = this.getTaskCompletionDate(task) || task.scheduledDate || task.date;
+    return Boolean(compDate && compDate < todayIST);
   }
 
   public updateCategory(
@@ -631,7 +663,18 @@ class StorageService {
     if (index === -1) return null;
 
     const oldName = categories[index].name;
-    const newName = updates.name ? updates.name.trim() : oldName;
+    const newName = updates.name ? updates.name.trim().replace(/\s+/g, ' ') : oldName;
+    if (!newName) return null;
+
+    // Prevent renaming into an existing duplicate category name (case-insensitive)
+    const normNew = normalizeCategoryName(newName);
+    const duplicateConflict = categories.find(
+      (c, i) => i !== index && normalizeCategoryName(c.name) === normNew
+    );
+    if (duplicateConflict) {
+      return null;
+    }
+
     const updatedCat: CategoryItem = {
       ...categories[index],
       name: newName,
@@ -639,15 +682,14 @@ class StorageService {
       color: updates.color || categories[index].color,
     };
 
-    categories[index] = updatedCat;
-    this.saveCategories(categories);
-
-    // If the category name changed, cascade update to existing tasks and habits
+    // Update active/non-historical tasks & active habits BEFORE saving categories so one sync carries both cleanly.
+    // STRICT DATA INTEGRITY: Never mutate completed status, completedAt, dates, or study time!
     if (oldName !== newName) {
+      const todayIST = getCurrentIST().dateStr;
       const tasks = this.getTasks();
       let tasksChanged = false;
       const updatedTasks = tasks.map((t) => {
-        if (t.category === oldName) {
+        if (t.category === oldName && !this.isCompletedHistoricalTask(t, todayIST)) {
           tasksChanged = true;
           return { ...t, category: newName };
         }
@@ -671,6 +713,9 @@ class StorageService {
       }
     }
 
+    categories[index] = updatedCat;
+    this.saveCategories(categories);
+
     return updatedCat;
   }
 
@@ -686,16 +731,20 @@ class StorageService {
     const updatedCategories = categories.filter((c) => c.id !== id);
 
     // Resolve fallback category: ensure it exists in remaining categories or pick the first one
-    const fallbackExists = updatedCategories.find((c) => c.name === fallbackCategory);
+    const fallbackExists = updatedCategories.find(
+      (c) => normalizeCategoryName(c.name) === normalizeCategoryName(fallbackCategory)
+    );
     const resolvedFallback = fallbackExists ? fallbackExists.name : updatedCategories[0].name;
 
-    this.saveCategories(updatedCategories);
-
-    // Cascade migration of tasks and habits that had this deleted category
+    // STRICT HISTORICAL PROTECTION:
+    // Reassign active/pending tasks and habits BEFORE saving categories (single atomic sync),
+    // while strictly preserving completed historical tasks (their category snapshot, completion
+    // status, dates, completedAt, and associated FocusSessions remain completely untouched).
+    const todayIST = getCurrentIST().dateStr;
     const tasks = this.getTasks();
     let tasksChanged = false;
     const updatedTasks = tasks.map((t) => {
-      if (t.category === targetName) {
+      if (t.category === targetName && !this.isCompletedHistoricalTask(t, todayIST)) {
         tasksChanged = true;
         return { ...t, category: resolvedFallback };
       }
@@ -717,6 +766,8 @@ class StorageService {
     if (habitsChanged && typeof window !== 'undefined') {
       localStorage.setItem(STORAGE_KEYS.HABITS, JSON.stringify(updatedHabits));
     }
+
+    this.saveCategories(updatedCategories);
 
     return true;
   }
@@ -3289,7 +3340,7 @@ class StorageService {
     const overallCompletionPercentage =
       totalThisMonth > 0 ? Math.round((completedThisMonth / totalThisMonth) * 100) : 0;
 
-    // 4. Streak Calculation
+    // 4. Canonical Streak Calculation (single source of truth via streakEngine)
     // A day qualifies as active if it has >= 1 completed task or habit
     const activeDateSet = new Set<string>();
 
@@ -3316,109 +3367,14 @@ class StorageService {
     });
 
     const streakState = this.getStreakProtectionState();
-    const frozenSet = new Set(streakState.frozenDates);
-    const recoveredSet = new Set(streakState.recoveredDates);
-
-    // Current Streak calculation with 1-day miss grace period:
-    // - 1 missed day (yesterday) does NOT break the streak (danger grace period)
-    // - 2 consecutive missed days breaks the streak and resets to 0
-    const yesterdayDate = new Date(todayObj);
-    yesterdayDate.setDate(yesterdayDate.getDate() - 1);
-    const yesterdayStr = formatDateKey(yesterdayDate);
-    const yesterdayActive = activeDateSet.has(yesterdayStr) || frozenSet.has(yesterdayStr) || recoveredSet.has(yesterdayStr);
-
-    const dayBeforeYesterdayDate = new Date(yesterdayDate);
-    dayBeforeYesterdayDate.setDate(dayBeforeYesterdayDate.getDate() - 1);
-    const dayBeforeYesterdayStr = formatDateKey(dayBeforeYesterdayDate);
-    const dayBeforeYesterdayActive = activeDateSet.has(dayBeforeYesterdayStr) || frozenSet.has(dayBeforeYesterdayStr) || recoveredSet.has(dayBeforeYesterdayStr);
-
-    let currentStreak = 0;
-    const todayActive = activeDateSet.has(todayStr);
-
-    if (todayActive) {
-      currentStreak++;
-      const checkDate = new Date(yesterdayDate);
-      let allowedGraceGap = true;
-      while (true) {
-        const dKey = formatDateKey(checkDate);
-        if (activeDateSet.has(dKey) || recoveredSet.has(dKey)) {
-          currentStreak++;
-        } else if (frozenSet.has(dKey)) {
-          // Protected by streak freeze
-        } else if (allowedGraceGap) {
-          // 1-Day Miss Grace Period: allows bridging 1 missed day when today is active
-          allowedGraceGap = false;
-        } else {
-          break;
-        }
-        checkDate.setDate(checkDate.getDate() - 1);
-      }
-    } else {
-      if (yesterdayActive) {
-        // Yesterday active: streak continues intact
-        const checkDate = new Date(yesterdayDate);
-        while (true) {
-          const dKey = formatDateKey(checkDate);
-          if (activeDateSet.has(dKey) || recoveredSet.has(dKey)) {
-            currentStreak++;
-          } else if (frozenSet.has(dKey)) {
-            // Protected
-          } else {
-            break;
-          }
-          checkDate.setDate(checkDate.getDate() - 1);
-        }
-      } else if (dayBeforeYesterdayActive) {
-        // 1-Day Miss Grace Period: preserve streak from day before yesterday!
-        const checkDate = new Date(dayBeforeYesterdayDate);
-        while (true) {
-          const dKey = formatDateKey(checkDate);
-          if (activeDateSet.has(dKey) || recoveredSet.has(dKey)) {
-            currentStreak++;
-          } else if (frozenSet.has(dKey)) {
-            // Protected
-          } else {
-            break;
-          }
-          checkDate.setDate(checkDate.getDate() - 1);
-        }
-      } else {
-        // 2 consecutive days missed: streak breaks and starts from zero
-        currentStreak = 0;
-      }
-    }
-
-    // Longest Streak calculation
-    let longestStreak = 0;
-    const allKnownDates = new Set([...activeDateSet, ...recoveredSet, ...frozenSet]);
-    if (allKnownDates.size > 0) {
-      const sortedDates = Array.from(allKnownDates).sort();
-      let tempStreak = 0;
-      let prevDate: Date | null = null;
-
-      for (const dStr of sortedDates) {
-        const dObj = parseDateKey(dStr);
-        if (!prevDate) {
-          tempStreak = (activeDateSet.has(dStr) || recoveredSet.has(dStr)) ? 1 : 0;
-        } else {
-          const diffDays = Math.round((dObj.getTime() - prevDate.getTime()) / (1000 * 60 * 60 * 24));
-          if (diffDays === 1) {
-            if (activeDateSet.has(dStr) || recoveredSet.has(dStr)) {
-              tempStreak++;
-            }
-          } else if (diffDays > 1) {
-            tempStreak = (activeDateSet.has(dStr) || recoveredSet.has(dStr)) ? 1 : 0;
-          }
-        }
-        prevDate = dObj;
-        if (tempStreak > longestStreak) {
-          longestStreak = tempStreak;
-        }
-      }
-    }
-    if (currentStreak > longestStreak) {
-      longestStreak = currentStreak;
-    }
+    const canonicalStreak = computeCanonicalStreak({
+      todayStr,
+      activeDates: activeDateSet,
+      streakState,
+      todayCompletedCount: completedToday,
+    });
+    const currentStreak = canonicalStreak.currentStreak;
+    const longestStreak = canonicalStreak.longestStreak;
 
     // NOTE: calculateStats() is strictly pure / read-only (no localStorage or server sync side effects
     // during React render or useMemo). Freeze rewards and milestone unlocks are persisted exclusively in
@@ -3751,136 +3707,34 @@ class StorageService {
       if (c.completed && c.date) activeDateSet.add(c.date);
     });
 
-    const isTodayActive = activeDateSet.has(todayStr);
-    const isTodayFrozen = streakState.activeFreezeDate === todayStr || streakState.frozenDates.includes(todayStr);
+    const todayItems = this.getDayItems(todayStr);
+    const todayCompletedCount = todayItems.filter((i) => i.completed).length;
 
-    // Consecutive missed days & 1-day grace period detection
-    const yesterdayDate = parseDateKey(todayStr);
-    yesterdayDate.setDate(yesterdayDate.getDate() - 1);
-    const yesterdayStr = formatDateKey(yesterdayDate);
-    const isYesterdayActive = activeDateSet.has(yesterdayStr);
-    const isYesterdayFrozen = streakState.frozenDates.includes(yesterdayStr);
-    const isYesterdayRecovered = streakState.recoveredDates.includes(yesterdayStr);
-    const wasYesterdayCompleted = isYesterdayActive || isYesterdayFrozen || isYesterdayRecovered;
+    const canonical = computeCanonicalStreak({
+      todayStr,
+      activeDates: activeDateSet,
+      streakState,
+      todayCompletedCount,
+    });
 
-    const dayBeforeYesterdayDate = new Date(yesterdayDate);
-    dayBeforeYesterdayDate.setDate(dayBeforeYesterdayDate.getDate() - 1);
-    const dayBeforeYesterdayStr = formatDateKey(dayBeforeYesterdayDate);
-    const isDayBeforeYesterdayActive = activeDateSet.has(dayBeforeYesterdayStr);
-    const isDayBeforeYesterdayFrozen = streakState.frozenDates.includes(dayBeforeYesterdayStr);
-    const isDayBeforeYesterdayRecovered = streakState.recoveredDates.includes(dayBeforeYesterdayStr);
-    const wasDayBeforeYesterdayCompleted = isDayBeforeYesterdayActive || isDayBeforeYesterdayFrozen || isDayBeforeYesterdayRecovered;
-
-    let currentStreak = passedCurrentStreak;
-    let longestStreak = passedLongestStreak;
-    let consecutiveMissedDays = 0;
-    let isInGracePeriod = false;
-
-    if (currentStreak === undefined || longestStreak === undefined) {
-      let streak = 0;
-      if (isTodayActive) {
-        streak++;
-        const checkDate = new Date(yesterdayDate);
-        let allowedGraceGap = true;
-        while (true) {
-          const dKey = formatDateKey(checkDate);
-          if (activeDateSet.has(dKey) || streakState.recoveredDates.includes(dKey)) {
-            streak++;
-          } else if (streakState.frozenDates.includes(dKey)) {
-            // Protected by freeze
-          } else if (allowedGraceGap) {
-            // 1-Day Miss Grace Period: allows bridging 1 missed day when today is active
-            allowedGraceGap = false;
-          } else {
-            break;
-          }
-          checkDate.setDate(checkDate.getDate() - 1);
-        }
-      } else {
-        if (wasYesterdayCompleted) {
-          consecutiveMissedDays = 0;
-          const checkDate = new Date(yesterdayDate);
-          while (true) {
-            const dKey = formatDateKey(checkDate);
-            if (activeDateSet.has(dKey) || streakState.recoveredDates.includes(dKey)) {
-              streak++;
-            } else if (streakState.frozenDates.includes(dKey)) {
-              // Protected
-            } else {
-              break;
-            }
-            checkDate.setDate(checkDate.getDate() - 1);
-          }
-        } else if (wasDayBeforeYesterdayCompleted) {
-          // 1-Day Miss Grace Period: preserve streak from day before yesterday!
-          consecutiveMissedDays = isTodayFrozen ? 0 : 1;
-          isInGracePeriod = !isTodayFrozen;
-          const checkDate = new Date(dayBeforeYesterdayDate);
-          while (true) {
-            const dKey = formatDateKey(checkDate);
-            if (activeDateSet.has(dKey) || streakState.recoveredDates.includes(dKey)) {
-              streak++;
-            } else if (streakState.frozenDates.includes(dKey)) {
-              // Protected
-            } else {
-              break;
-            }
-            checkDate.setDate(checkDate.getDate() - 1);
-          }
-        } else {
-          // 2 consecutive days missed: streak breaks and starts from zero
-          consecutiveMissedDays = 2;
-          streak = 0;
-          isInGracePeriod = false;
-        }
-      }
-
-      // Compute real all-time longest streak across all historical active/recovered/frozen dates
-      const frozenSet = new Set(streakState.frozenDates || []);
-      const recoveredSet = new Set(streakState.recoveredDates || []);
-      const allKnownDates = new Set([...activeDateSet, ...recoveredSet, ...frozenSet]);
-      let computedLongest = 0;
-      if (allKnownDates.size > 0) {
-        const sortedDates = Array.from(allKnownDates).sort();
-        let tempStreak = 0;
-        let prevDate: Date | null = null;
-        for (const dStr of sortedDates) {
-          const dObj = parseDateKey(dStr);
-          if (!prevDate) {
-            tempStreak = activeDateSet.has(dStr) || recoveredSet.has(dStr) ? 1 : 0;
-          } else {
-            const diffDays = Math.round((dObj.getTime() - prevDate.getTime()) / (1000 * 60 * 60 * 24));
-            if (diffDays === 1) {
-              if (activeDateSet.has(dStr) || recoveredSet.has(dStr)) {
-                tempStreak++;
-              }
-            } else if (diffDays > 1) {
-              tempStreak = activeDateSet.has(dStr) || recoveredSet.has(dStr) ? 1 : 0;
-            }
-          }
-          prevDate = dObj;
-          if (tempStreak > computedLongest) {
-            computedLongest = tempStreak;
-          }
-        }
-      }
-
-      currentStreak = streak;
-      longestStreak = Math.max(computedLongest, streak);
-    } else {
-      if (!isTodayActive && !isTodayFrozen) {
-        if (!wasYesterdayCompleted && wasDayBeforeYesterdayCompleted && currentStreak > 0) {
-          consecutiveMissedDays = 1;
-          isInGracePeriod = true;
-        } else if (!wasYesterdayCompleted && !wasDayBeforeYesterdayCompleted) {
-          consecutiveMissedDays = 2;
-        }
-      }
-    }
-
-    // Streak is at risk if active from yesterday, but today has 0 items and is not frozen
-    const isAtRisk = !isTodayActive && !isTodayFrozen && currentStreak > 0 && !isInGracePeriod;
-    const isInDanger = isInGracePeriod || isAtRisk;
+    const currentStreak = passedCurrentStreak !== undefined ? passedCurrentStreak : canonical.currentStreak;
+    const longestStreak = passedLongestStreak !== undefined ? Math.max(passedLongestStreak, currentStreak) : canonical.longestStreak;
+    const {
+      isTodayActive,
+      isTodayFrozen,
+      isInGracePeriod,
+      isAtRisk,
+      isInDanger,
+      consecutiveMissedDays,
+      isBrokenStreakDetected,
+      brokenStreakDays,
+      missedDateToRecover,
+      requiredCompletedCount,
+      recoveryRequirementsMet,
+      recoveryCooldownRemainingDays,
+      canRecover,
+      reasonNotRecoverable,
+    } = canonical;
 
     let dangerMessage: string | undefined;
     let riskMessage = '';
@@ -3902,71 +3756,6 @@ class StorageService {
     // Target Milestones (7, 15, 30 Days)
     const targets = buildStreakTargetMilestones(currentStreak, longestStreak, streakState.unlockedMilestones);
     const completedTargetsCount = targets.filter((t) => t.isCompleted).length;
-
-    // Broken streak & recovery detection (when >= 2 days missed)
-    let isBrokenStreakDetected = false;
-    let brokenStreakDays = 0;
-    let missedDateToRecover: string | null = null;
-
-    if (consecutiveMissedDays >= 2) {
-      // Calculate what streak existed ending on 2 days ago (day before yesterday)
-      const dayBeforeYesterdayStr = addDaysToDateKey(todayStr, -2);
-      let priorCount = 0;
-      const checkDate = parseDateKey(dayBeforeYesterdayStr);
-
-      while (true) {
-        const dKey = formatDateKey(checkDate);
-        if (activeDateSet.has(dKey) || streakState.recoveredDates.includes(dKey)) {
-          priorCount++;
-        } else if (streakState.frozenDates.includes(dKey)) {
-          // Protected
-        } else {
-          break;
-        }
-        checkDate.setDate(checkDate.getDate() - 1);
-      }
-
-      if (priorCount >= 2) {
-        isBrokenStreakDetected = true;
-        brokenStreakDays = priorCount;
-        missedDateToRecover = yesterdayStr;
-      }
-    }
-
-    // Anti-abuse cooldown check (14 days between recoveries)
-    let recoveryCooldownRemainingDays = 0;
-    if (streakState.lastRecoveryAt) {
-      const daysSinceRecovery = Math.floor(
-        (Date.now() - new Date(streakState.lastRecoveryAt).getTime()) / (1000 * 60 * 60 * 24)
-      );
-      if (daysSinceRecovery < streakState.recoveryCooldownDays) {
-        recoveryCooldownRemainingDays = streakState.recoveryCooldownDays - daysSinceRecovery;
-      }
-    }
-
-    // Real work requirement: must complete >= 2 tasks today
-    const todayItems = this.getDayItems(todayStr);
-    const todayCompletedCount = todayItems.filter((i) => i.completed).length;
-    const requiredCompletedCount = 2;
-    const recoveryRequirementsMet = todayCompletedCount >= requiredCompletedCount;
-
-    let canRecover = false;
-    let reasonNotRecoverable: string | undefined;
-
-    if (!isBrokenStreakDetected) {
-      canRecover = false;
-      reasonNotRecoverable = 'No recently broken streak detected. Your streak is intact!';
-    } else if (recoveryCooldownRemainingDays > 0) {
-      canRecover = false;
-      reasonNotRecoverable = `Recovery on cooldown (${recoveryCooldownRemainingDays} day${
-        recoveryCooldownRemainingDays === 1 ? '' : 's'
-      } remaining). Limited to once every 14 days to prevent abuse.`;
-    } else if (!recoveryRequirementsMet) {
-      canRecover = false;
-      reasonNotRecoverable = `Complete at least ${requiredCompletedCount} tasks/habits today to unlock streak recovery (${todayCompletedCount}/${requiredCompletedCount} completed).`;
-    } else {
-      canRecover = true;
-    }
 
     return {
       currentStreak,
@@ -4015,9 +3804,12 @@ class StorageService {
       };
     }
 
-    // Bridge yesterday
-    if (!state.recoveredDates.includes(status.missedDateToRecover)) {
-      state.recoveredDates.push(status.missedDateToRecover);
+    // Bridge the 2-day missed gap (day-before-yesterday and yesterday) without fabricating completed days
+    const gapDatesToBridge = [shiftDateKey(todayStr, -2), status.missedDateToRecover];
+    for (const gapDate of gapDatesToBridge) {
+      if (!state.recoveredDates.includes(gapDate)) {
+        state.recoveredDates.push(gapDate);
+      }
     }
     state.lastRecoveryAt = new Date().toISOString();
 
@@ -4033,7 +3825,7 @@ class StorageService {
     };
     state.recoveredHistory.unshift(record);
 
-    this.saveStreakProtectionState(state);
+    this.saveStreakProtectionState(state, true);
 
     return {
       success: true,
@@ -5703,7 +5495,7 @@ class StorageService {
   }
 
   public async loadFromServer(options: { timeoutMs?: number; force?: boolean } = {}): Promise<boolean> {
-    const { timeoutMs = 8000, force = false } = options;
+    const { timeoutMs = 15000, force = false } = options;
 
     if (typeof window === 'undefined') return false;
 
@@ -5921,11 +5713,16 @@ class StorageService {
               void this.syncAllDailyNotesToServer(userId);
             }
           }
-          // Save user categories sent from authoritative database for this user
+          // Save deduplicated user categories sent from authoritative database for this user
           if (Array.isArray(data.categories) && data.categories.length > 0) {
-            const catKey = this.getCategoryStorageKey();
-            localStorage.setItem(catKey, JSON.stringify(data.categories));
-            window.dispatchEvent(new CustomEvent('habits:categories_updated', { detail: data.categories }));
+            const dedupedCategories = deduplicateCategories(data.categories);
+            if (dedupedCategories.length > 0) {
+              const catKey = this.getCategoryStorageKey();
+              const serializedCats = JSON.stringify(dedupedCategories);
+              localStorage.setItem(catKey, serializedCats);
+              this.categoriesCache = { key: catKey, raw: serializedCats, value: dedupedCategories };
+              window.dispatchEvent(new CustomEvent('habits:categories_updated', { detail: dedupedCategories }));
+            }
           }
 
           // Clean out any legacy mock spaced revisions from localStorage first
@@ -6190,6 +5987,14 @@ class StorageService {
       clearTimeout(this.syncDebounceTimer);
       this.syncDebounceTimer = null;
     }
+    if (this.syncRetryTimer) {
+      clearTimeout(this.syncRetryTimer);
+      this.syncRetryTimer = null;
+    }
+    this.syncRetryAttempt = 0;
+    this.syncInFlight = false;
+    this.syncPendingAgain = false;
+    this.syncPendingImmediate = false;
     this.sessionEpoch += 1;
     this.loadRequestSeq += 1;
     this.activeLoadPromise = null;
@@ -6267,6 +6072,11 @@ class StorageService {
 
   // --- SERVER SYNCHRONIZATION ---
   private syncDebounceTimer: any = null;
+  private syncRetryTimer: any = null;
+  private syncRetryAttempt: number = 0;
+  private syncInFlight: boolean = false;
+  private syncPendingAgain: boolean = false;
+  private syncPendingImmediate: boolean = false;
   private lastSyncedPayloadHash: string = '';
   private hasUnsyncedSnapshot: boolean = false;
   private syncRequestQueue: Promise<void> = Promise.resolve();
@@ -6378,6 +6188,117 @@ class StorageService {
     }
   }
 
+  /**
+   * Builds a strictly sanitized, deduplicated snapshot payload for POST /api/sync so
+   * corrupt local entries (duplicate categories, >3 priorities, invalid keys) never
+   * poison synchronization with HTTP 400.
+   */
+  private buildSanitizedSyncPayload() {
+    const rawPriorities = this.getAllDailyPriorities();
+    const sanitizedPriorities: Record<string, string[]> = {};
+    if (rawPriorities && typeof rawPriorities === 'object' && !Array.isArray(rawPriorities)) {
+      for (const [dateKey, ids] of Object.entries(rawPriorities)) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey) || !Array.isArray(ids)) continue;
+        const uniqueIds: string[] = [];
+        const seen = new Set<string>();
+        for (const id of ids) {
+          if (typeof id === 'string' && id.trim() && !seen.has(id.trim())) {
+            seen.add(id.trim());
+            uniqueIds.push(id.trim());
+            if (uniqueIds.length >= 3) break;
+          }
+        }
+        sanitizedPriorities[dateKey] = uniqueIds;
+      }
+    }
+
+    const dedupTasksById = new Map<string, Task>();
+    for (const t of this.getTasks()) {
+      if (t?.id) dedupTasksById.set(t.id, t);
+    }
+
+    const dedupHabitsById = new Map<string, Habit>();
+    for (const h of this.getHabits()) {
+      if (h?.id) dedupHabitsById.set(h.id, h);
+    }
+
+    const dedupHabitComps = new Map<string, HabitCompletion>();
+    for (const hc of this.getHabitCompletions()) {
+      if (hc?.habitId && hc?.date) dedupHabitComps.set(`${hc.habitId}_${hc.date}`, hc);
+    }
+
+    const dedupTaskComps = new Map<string, TaskCompletion>();
+    for (const tc of this.getTaskCompletions()) {
+      if (tc?.taskId && tc?.date) dedupTaskComps.set(`${tc.taskId}_${tc.date}`, tc);
+    }
+
+    return {
+      tasks: Array.from(dedupTasksById.values()),
+      habits: Array.from(dedupHabitsById.values()),
+      habitCompletions: Array.from(dedupHabitComps.values()),
+      taskCompletions: Array.from(dedupTaskComps.values()),
+      focusSessions: deduplicateFocusSessions(this.getFocusSessions()),
+      dailyPriorities: sanitizedPriorities,
+      dailyNotes: this.getAllDailyNotes(this.getAuthenticatedUserId()),
+      categories: deduplicateCategories(this.getCategories()),
+      mockTests: this.getMockTests(),
+      revisionSchedules: this.getRevisionSchedules(),
+      revisionSubjects: this.getRevisionSubjects(),
+      streakProtection: this.getStreakProtectionState(),
+      dailyStudyTargets: this.getAllDailyStudyTargets(),
+    };
+  }
+
+  private async postSyncWithTimeout(serialized: string, timeoutMs: number = 15000): Promise<Response> {
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timeoutId = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+    try {
+      return await authenticatedFetch('/api/sync', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Tracker-Outbox': '1',
+        },
+        body: serialized,
+        ...(controller ? { signal: controller.signal } : {}),
+      });
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId);
+    }
+  }
+
+  private emitSyncFailedEvent(detail: Record<string, any>): void {
+    if (typeof window === 'undefined' || typeof window.dispatchEvent !== 'function') return;
+    const evt =
+      typeof CustomEvent === 'function'
+        ? new CustomEvent('tracker:sync_failed', { detail })
+        : ({ type: 'tracker:sync_failed', detail } as unknown as Event);
+    window.dispatchEvent(evt);
+  }
+
+  private scheduleTransientSyncRetry(startEpoch: number): boolean {
+    const MAX_AUTO_RETRIES = 3;
+    if (this.syncRetryAttempt >= MAX_AUTO_RETRIES) {
+      return false;
+    }
+    this.syncRetryAttempt += 1;
+    const delayMs = Math.min(8000, 1500 * Math.pow(2, this.syncRetryAttempt - 1));
+    if (this.syncRetryTimer) {
+      clearTimeout(this.syncRetryTimer);
+    }
+    this.syncRetryTimer = setTimeout(() => {
+      this.syncRetryTimer = null;
+      if (this.sessionEpoch !== startEpoch) return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        this.hasUnsyncedSnapshot = true;
+        this.notifySyncStatus('offline_pending');
+        return;
+      }
+      this.syncWithServer(true);
+    }, delayMs);
+    return true;
+  }
+
   public syncWithServer(immediate: boolean = false): void {
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       this.hasUnsyncedSnapshot = true;
@@ -6392,8 +6313,19 @@ class StorageService {
 
     const startEpoch = this.sessionEpoch;
     const performSync = () => {
+      // Single-flight coalescing: if a sync is already in-flight, mark a trailing run
+      // instead of stacking redundant overlapping POST /api/sync requests.
+      if (this.syncInFlight) {
+        this.syncPendingAgain = true;
+        if (immediate) {
+          this.syncPendingImmediate = true;
+        }
+        return;
+      }
+
       const runSync = async () => {
         if (this.sessionEpoch !== startEpoch) return;
+        this.syncInFlight = true;
         const requestUserId = this.getAuthenticatedUserId();
         try {
           // Wait for any active task outbox flush to finish before sending a snapshot sync so
@@ -6403,22 +6335,7 @@ class StorageService {
             if (this.sessionEpoch !== startEpoch) return;
           }
 
-          const payload = {
-            tasks: this.getTasks(),
-            habits: this.getHabits(),
-            habitCompletions: this.getHabitCompletions(),
-            taskCompletions: this.getTaskCompletions(),
-            focusSessions: this.getFocusSessions(),
-            dailyPriorities: this.getAllDailyPriorities(),
-            dailyNotes: this.getAllDailyNotes(this.getAuthenticatedUserId()),
-            categories: this.getCategories(),
-            mockTests: this.getMockTests(),
-            revisionSchedules: this.getRevisionSchedules(),
-            revisionSubjects: this.getRevisionSubjects(),
-            streakProtection: this.getStreakProtectionState(),
-            dailyStudyTargets: this.getAllDailyStudyTargets(),
-          };
-
+          const payload = this.buildSanitizedSyncPayload();
           const serialized = JSON.stringify(payload);
           // Dirty-check: if nothing changed since last successful sync and snapshot isn't marked dirty, skip
           if (
@@ -6458,14 +6375,7 @@ class StorageService {
           const syncStartTime = performance.now();
           // NOTE: Never pass `keepalive: true` on full-snapshot POST /api/sync payloads — browsers
           // enforce a hard 64 KiB body limit for keepalive fetches and immediately throw TypeError.
-          const res = await authenticatedFetch('/api/sync', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'X-Tracker-Outbox': '1',
-            },
-            body: serialized,
-          });
+          const res = await this.postSyncWithTimeout(serialized, 15000);
 
           if (this.sessionEpoch !== startEpoch) return;
 
@@ -6485,8 +6395,20 @@ class StorageService {
             if (body?.streakProtection) {
               this.absorbServerStreakProtection(body.streakProtection);
             }
+            if (Array.isArray(body?.categories) && body.categories.length > 0) {
+              const dedupedServerCats = deduplicateCategories(body.categories);
+              const catKey = this.getCategoryStorageKey();
+              const catJson = JSON.stringify(dedupedServerCats);
+              localStorage.setItem(catKey, catJson);
+              this.categoriesCache = { key: catKey, raw: catJson, value: dedupedServerCats };
+            }
             this.lastSyncedPayloadHash = serialized;
             this.hasUnsyncedSnapshot = false;
+            this.syncRetryAttempt = 0;
+            if (this.syncRetryTimer) {
+              clearTimeout(this.syncRetryTimer);
+              this.syncRetryTimer = null;
+            }
             this.notifySyncStatus('synced');
             if (
               !this.hasAnyPendingOutboxMutations(requestUserId) &&
@@ -6510,65 +6432,80 @@ class StorageService {
               res.status !== 401 &&
               res.status !== 408 &&
               res.status !== 429;
+            const isTransientServerError =
+              res.status === 408 || res.status === 429 || res.status >= 500;
+
             this.hasUnsyncedSnapshot = !isPermanentClientError;
-            this.notifySyncStatus('error');
-            if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
-              const evt =
-                typeof CustomEvent === 'function'
-                  ? new CustomEvent('tracker:sync_failed', {
-                      detail: {
-                        source: 'snapshot',
-                        status: res.status,
-                        statusCode: res.status,
-                        authRequired: res.status === 401,
-                        permanent: isPermanentClientError,
-                        error:
-                          (typeof body?.error === 'string' && body.error.trim()) ||
-                          `Sync failed (HTTP ${res.status}).`,
-                      },
-                    })
-                  : ({
-                      type: 'tracker:sync_failed',
-                      detail: {
-                        source: 'snapshot',
-                        status: res.status,
-                        statusCode: res.status,
-                        authRequired: res.status === 401,
-                        permanent: isPermanentClientError,
-                        error:
-                          (typeof body?.error === 'string' && body.error.trim()) ||
-                          `Sync failed (HTTP ${res.status}).`,
-                      },
-                    } as unknown as Event);
-              window.dispatchEvent(evt);
+
+            if (isTransientServerError && this.scheduleTransientSyncRetry(startEpoch)) {
+              this.notifySyncStatus('error');
+              this.emitSyncFailedEvent({
+                source: 'snapshot',
+                status: res.status,
+                statusCode: res.status,
+                code: body?.code,
+                retrying: true,
+                retryAttempt: this.syncRetryAttempt,
+                error:
+                  (typeof body?.error === 'string' && body.error.trim()) ||
+                  `Sync failed (HTTP ${res.status}). Retrying automatically…`,
+              });
+              console.warn(
+                `[StorageService] Transient sync HTTP ${res.status} (${syncDuration}ms); scheduled retry #${this.syncRetryAttempt}.`
+              );
+              return;
             }
+
+            this.notifySyncStatus('error');
+            this.emitSyncFailedEvent({
+              source: 'snapshot',
+              status: res.status,
+              statusCode: res.status,
+              code: body?.code,
+              authRequired: res.status === 401,
+              permanent: isPermanentClientError,
+              error:
+                (typeof body?.error === 'string' && body.error.trim()) ||
+                `Sync failed (HTTP ${res.status}).`,
+            });
             console.warn(`[StorageService] Background sync failed with HTTP ${res.status} (${syncDuration}ms).`);
           }
         } catch (err: any) {
           if (this.sessionEpoch !== startEpoch) return;
+          const isTimeout = err?.name === 'AbortError';
           this.hasUnsyncedSnapshot = true;
-          this.notifySyncStatus('error');
-          if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
-            const evt =
-              typeof CustomEvent === 'function'
-                ? new CustomEvent('tracker:sync_failed', {
-                    detail: {
-                      source: 'snapshot',
-                      statusCode: null,
-                      error: err?.message || 'network_error',
-                    },
-                  })
-                : ({
-                    type: 'tracker:sync_failed',
-                    detail: {
-                      source: 'snapshot',
-                      statusCode: null,
-                      error: err?.message || 'network_error',
-                    },
-                  } as unknown as Event);
-            window.dispatchEvent(evt);
+
+          if (typeof navigator !== 'undefined' && !navigator.onLine) {
+            this.notifySyncStatus('offline_pending');
+            return;
           }
-          console.warn('[StorageService] Background sync network error (handled):', err?.message || err);
+
+          const scheduledRetry = this.scheduleTransientSyncRetry(startEpoch);
+          this.notifySyncStatus('error');
+          this.emitSyncFailedEvent({
+            source: 'snapshot',
+            statusCode: null,
+            timedOut: isTimeout,
+            retrying: scheduledRetry,
+            retryAttempt: scheduledRetry ? this.syncRetryAttempt : undefined,
+            error: isTimeout
+              ? 'Sync timed out. Your changes are saved locally.'
+              : err?.message || 'network_error',
+          });
+          console.warn(
+            `[StorageService] Background sync ${isTimeout ? 'timed out' : 'network error'}${
+              scheduledRetry ? `; scheduled retry #${this.syncRetryAttempt}` : ''
+            }:`,
+            err?.message || err
+          );
+        } finally {
+          this.syncInFlight = false;
+          if (this.syncPendingAgain && this.sessionEpoch === startEpoch) {
+            const runImmediately = this.syncPendingImmediate;
+            this.syncPendingAgain = false;
+            this.syncPendingImmediate = false;
+            this.syncWithServer(runImmediately);
+          }
         }
       };
 
@@ -6578,9 +6515,9 @@ class StorageService {
     };
 
     if (immediate) {
-      setTimeout(performSync, 0);
+      performSync();
     } else {
-      this.syncDebounceTimer = setTimeout(performSync, 800);
+      this.syncDebounceTimer = setTimeout(performSync, 600);
     }
   }
 
@@ -6594,6 +6531,10 @@ class StorageService {
     if (this.syncDebounceTimer) {
       clearTimeout(this.syncDebounceTimer);
       this.syncDebounceTimer = null;
+    }
+    if (this.syncRetryTimer) {
+      clearTimeout(this.syncRetryTimer);
+      this.syncRetryTimer = null;
     }
 
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
@@ -6609,34 +6550,13 @@ class StorageService {
         persisted = false;
         return;
       }
+      this.syncInFlight = true;
       try {
-        const payload = {
-          tasks: this.getTasks(),
-          habits: this.getHabits(),
-          habitCompletions: this.getHabitCompletions(),
-          taskCompletions: this.getTaskCompletions(),
-          focusSessions: this.getFocusSessions(),
-          dailyPriorities: this.getAllDailyPriorities(),
-          dailyNotes: this.getAllDailyNotes(this.getAuthenticatedUserId()),
-          categories: this.getCategories(),
-          mockTests: this.getMockTests(),
-          revisionSchedules: this.getRevisionSchedules(),
-          revisionSubjects: this.getRevisionSubjects(),
-          streakProtection: this.getStreakProtectionState(),
-          dailyStudyTargets: this.getAllDailyStudyTargets(),
-        };
-
+        const payload = this.buildSanitizedSyncPayload();
         const serialized = JSON.stringify(payload);
         this.notifySyncStatus('syncing');
 
-        const res = await authenticatedFetch('/api/sync', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Tracker-Outbox': '1',
-          },
-          body: serialized,
-        });
+        const res = await this.postSyncWithTimeout(serialized, 15000);
 
         if (this.sessionEpoch !== startEpoch) {
           persisted = false;
@@ -6657,6 +6577,9 @@ class StorageService {
           }
           this.lastSyncedPayloadHash = serialized;
           this.hasUnsyncedSnapshot = false;
+          this.syncPendingAgain = false;
+          this.syncPendingImmediate = false;
+          this.syncRetryAttempt = 0;
           this.notifySyncStatus('synced');
           persisted = true;
         } else {
@@ -6669,43 +6592,34 @@ class StorageService {
             res.status !== 429;
           this.hasUnsyncedSnapshot = !isPermanentClientError;
           this.notifySyncStatus(isQueuedOffline ? 'offline_pending' : 'error');
-          if (!isQueuedOffline && typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
-            const evt =
-              typeof CustomEvent === 'function'
-                ? new CustomEvent('tracker:sync_failed', {
-                    detail: {
-                      source: 'snapshot_flush',
-                      status: res.status,
-                      statusCode: res.status,
-                      authRequired: res.status === 401,
-                      permanent: isPermanentClientError,
-                      error:
-                        (typeof body?.error === 'string' && body.error.trim()) ||
-                        `Sync failed (HTTP ${res.status}).`,
-                    },
-                  })
-                : ({
-                    type: 'tracker:sync_failed',
-                    detail: {
-                      source: 'snapshot_flush',
-                      status: res.status,
-                      statusCode: res.status,
-                      authRequired: res.status === 401,
-                      permanent: isPermanentClientError,
-                      error:
-                        (typeof body?.error === 'string' && body.error.trim()) ||
-                        `Sync failed (HTTP ${res.status}).`,
-                    },
-                  } as unknown as Event);
-            window.dispatchEvent(evt);
+          if (!isQueuedOffline) {
+            this.emitSyncFailedEvent({
+              source: 'snapshot_flush',
+              status: res.status,
+              statusCode: res.status,
+              code: body?.code,
+              authRequired: res.status === 401,
+              permanent: isPermanentClientError,
+              error:
+                (typeof body?.error === 'string' && body.error.trim()) ||
+                `Sync failed (HTTP ${res.status}).`,
+            });
           }
           persisted = false;
         }
       } catch (err: any) {
+        const isTimeout = err?.name === 'AbortError';
         this.hasUnsyncedSnapshot = true;
-        this.notifySyncStatus('error');
-        console.warn('[StorageService] Flush sync network error (handled):', err?.message || err);
+        this.notifySyncStatus(
+          typeof navigator !== 'undefined' && !navigator.onLine ? 'offline_pending' : 'error'
+        );
+        console.warn(
+          `[StorageService] Flush sync ${isTimeout ? 'timeout' : 'network error'} (handled):`,
+          err?.message || err
+        );
         persisted = false;
+      } finally {
+        this.syncInFlight = false;
       }
     };
 

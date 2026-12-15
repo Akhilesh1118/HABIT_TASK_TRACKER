@@ -3,6 +3,7 @@ import { Plus, Edit2, Trash2, Check, X, ChevronDown, Sparkles, AlertCircle } fro
 import { CategoryItem } from '../types';
 import { storageService } from '../services/storageService';
 import { CATEGORY_DETAILS } from '../utils/calendarUtils';
+import { deduplicateCategories } from '../../shared/categoryUtils';
 
 interface CategorySelectorProps {
   value: string;
@@ -40,14 +41,14 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
 
   // Load categories from storage
   const refreshCategories = () => {
-    const cats = storageService.getCategories();
+    const cats = deduplicateCategories(storageService.getCategories());
     setCategories(cats);
   };
 
   useEffect(() => {
     refreshCategories();
     const handleUpdated = (e?: any) => {
-      const cats = e?.detail || storageService.getCategories();
+      const cats = deduplicateCategories(e?.detail || storageService.getCategories());
       setCategories(cats);
     };
     window.addEventListener('habits:categories_updated', handleUpdated);
@@ -355,7 +356,7 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
                       <span>Delete "{cat.name}"?</span>
                     </p>
                     <p className="text-[10px] text-rose-600 dark:text-rose-300">
-                      Associated tasks & habits will be moved to 'Other'.
+                      Active tasks &amp; habits will move to a fallback category. Completed historical records remain untouched.
                     </p>
                     <div className="flex items-center justify-end space-x-1.5 pt-1">
                       <button

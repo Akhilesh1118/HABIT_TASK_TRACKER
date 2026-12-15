@@ -27,6 +27,7 @@ import { isMongoConnected } from './mongoService.ts';
 import { getISTDateKeyFromTimestamp } from '../utils/dateValidation.ts';
 import { mergeDailyPriorities } from '../utils/dailyPriorities.ts';
 import { scopeRecordsToUser } from '../utils/userScoping.ts';
+import { deduplicateCategories } from '../../shared/categoryUtils.ts';
 import {
   HabitModel,
   TaskModel,
@@ -1345,7 +1346,7 @@ export class DbService {
     const userCats = list.filter((c) => c.userId === userId);
 
     if (userCats.length > 0) {
-      return userCats.map(({ userId: _, ...cat }) => cat);
+      return deduplicateCategories(userCats.map(({ userId: _, ...cat }) => cat));
     }
 
     // Check if user has tasks or habits in database (older user with data)
@@ -1376,7 +1377,7 @@ export class DbService {
           });
         }
       });
-      return Array.from(catMap.values());
+      return deduplicateCategories(Array.from(catMap.values()));
     }
 
     // Brand new user: ONLY Personal Learning
@@ -1390,9 +1391,10 @@ export class DbService {
     if (!this.data.categories) {
       this.data.categories = [];
     }
+    const deduped = deduplicateCategories(categories);
     // Only modify this specific user's categories; leave other users' data completely intact
     const otherUsersCats = this.data.categories.filter((c) => c.userId !== userId);
-    const updatedUserCats = categories.map((c) => ({ ...c, userId }));
+    const updatedUserCats = deduped.map((c) => ({ ...c, userId }));
     this.data.categories = [...otherUsersCats, ...updatedUserCats];
     this.persistData();
   }
