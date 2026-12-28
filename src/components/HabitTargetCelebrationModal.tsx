@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { Trophy, Flame, Sparkles, Award, X, CheckCircle2 } from 'lucide-react';
 import { fireHabitTargetConfetti, playCelebrationFanfare } from '../utils/celebration';
 
@@ -21,10 +21,30 @@ export const HabitTargetCelebrationModal: React.FC<HabitTargetCelebrationModalPr
   isOpen,
   onClose,
 }) => {
+  const [emblemPulseKey, setEmblemPulseKey] = useState(0);
+  const [isEmblemPulsing, setIsEmblemPulsing] = useState(false);
+
+  const triggerBadgeCelebrate = useCallback(
+    (targetDays: 7 | 15 | 30) => {
+      setIsEmblemPulsing(false);
+      setEmblemPulseKey((k) => k + 1);
+      // Force next frame re-trigger for consecutive clicks
+      if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+        window.requestAnimationFrame(() => setIsEmblemPulsing(true));
+      } else {
+        setIsEmblemPulsing(true);
+      }
+      fireHabitTargetConfetti(targetDays);
+    },
+    []
+  );
+
   useEffect(() => {
     if (isOpen && celebration) {
       fireHabitTargetConfetti(celebration.targetDays);
       playCelebrationFanfare();
+    } else {
+      setIsEmblemPulsing(false);
     }
   }, [isOpen, celebration]);
 
@@ -67,7 +87,7 @@ export const HabitTargetCelebrationModal: React.FC<HabitTargetCelebrationModalPr
   }[celebration.targetDays];
 
   const handleReplayConfetti = () => {
-    fireHabitTargetConfetti(celebration.targetDays);
+    triggerBadgeCelebrate(celebration.targetDays);
     playCelebrationFanfare();
   };
 
@@ -107,24 +127,51 @@ export const HabitTargetCelebrationModal: React.FC<HabitTargetCelebrationModalPr
 
         {/* Emblem Showcase */}
         <div className="relative flex justify-center my-3">
-          <div
-            className={`w-28 h-28 sm:w-32 sm:h-32 rounded-3xl bg-gradient-to-br ${targetConfig.gradient} ${targetConfig.badgeBorder} border-2 flex flex-col items-center justify-center shadow-2xl transition-transform hover:scale-105 duration-300`}
-          >
-            {celebration.targetDays === 30 ? (
-              <Trophy className="w-14 h-14 text-white drop-shadow-md animate-bounce" />
-            ) : celebration.targetDays === 15 ? (
-              <Award className="w-14 h-14 text-white drop-shadow-md" />
-            ) : (
-              <Flame className="w-14 h-14 text-white drop-shadow-md fill-white" />
+          <div className="relative rounded-3xl">
+            {isEmblemPulsing && (
+              <span
+                key={`ring-${emblemPulseKey}`}
+                aria-hidden="true"
+                className={`streak-sparkle-ring ${targetConfig.textColor}`}
+              />
             )}
-            <span className="text-xs font-black uppercase tracking-wider text-white/95 mt-1">
-              {celebration.targetDays} Days
-            </span>
+            <button
+              type="button"
+              onClick={() => triggerBadgeCelebrate(celebration.targetDays)}
+              onAnimationEnd={(e) => {
+                if (e.animationName === 'streak-badge-pop') {
+                  setIsEmblemPulsing(false);
+                }
+              }}
+              aria-label={`Celebrate ${targetConfig.title} badge`}
+              title="Click to celebrate this achievement badge"
+              className={`streak-emblem-interactive cursor-pointer w-28 h-28 sm:w-32 sm:h-32 rounded-3xl bg-gradient-to-br ${targetConfig.gradient} ${targetConfig.badgeBorder} border-2 flex flex-col items-center justify-center shadow-2xl ${
+                isEmblemPulsing ? 'streak-badge-pop' : ''
+              }`}
+            >
+              {celebration.targetDays === 30 ? (
+                <Trophy className="streak-badge-icon w-14 h-14 text-white drop-shadow-md animate-bounce" />
+              ) : celebration.targetDays === 15 ? (
+                <Award className="streak-badge-icon w-14 h-14 text-white drop-shadow-md" />
+              ) : (
+                <Flame className="streak-badge-icon w-14 h-14 text-white drop-shadow-md fill-white" />
+              )}
+              <span className="text-xs font-black uppercase tracking-wider text-white/95 mt-1">
+                {celebration.targetDays} Days
+              </span>
+            </button>
           </div>
 
-          <div className="absolute -bottom-3 px-3 py-1 rounded-full bg-stone-950 border border-stone-800 text-[11px] font-extrabold uppercase tracking-wider text-amber-400 shadow-md">
+          <button
+            type="button"
+            onClick={() => triggerBadgeCelebrate(celebration.targetDays)}
+            aria-label={`Celebrate ${targetConfig.badge} badge`}
+            className={`streak-badge-interactive cursor-pointer absolute -bottom-3 px-3 py-1 rounded-full bg-stone-950 border border-stone-800 hover:border-amber-400/60 text-[11px] font-extrabold uppercase tracking-wider text-amber-400 shadow-md ${
+              isEmblemPulsing ? 'streak-badge-pop' : ''
+            }`}
+          >
             {targetConfig.badge}
-          </div>
+          </button>
         </div>
 
         {/* Text Content */}

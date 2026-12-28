@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   Check,
   Plus,
@@ -20,20 +20,40 @@ import {
   ArrowUpDown,
   X,
 } from 'lucide-react';
-import { DailySummaryItem, Task, TaskCategory, StreakStatusInfo } from '../types';
+import {
+  DailySummaryItem,
+  FocusSession,
+  MockTestRecord,
+  SyllabusPlan,
+  Task,
+  TaskCategory,
+  StreakStatusInfo,
+  TopicRevisionSchedule,
+} from '../types';
 import { CATEGORY_DETAILS, formatFriendlyDate } from '../utils/calendarUtils';
 import { formatTime12Hour } from '../utils/timeUtils';
 import { storageService } from '../services/storageService';
 import { deduplicateCategories } from '../../shared/categoryUtils';
 import { MorningCarryForwardBanner } from './MorningCarryForwardBanner';
 import { getItemDisplayStudyTime } from '../utils/focusSessionAggregation';
+import { TodayQuickCaptureBar } from './today/TodayQuickCaptureBar';
+import { TodayStudyGoalCard } from './today/TodayStudyGoalCard';
+import { TodayExamCountdownCard } from './today/TodayExamCountdownCard';
+import { TodayFocusSessionsPanel } from './today/TodayFocusSessionsPanel';
+import { TodayWeakAreasCard } from './today/TodayWeakAreasCard';
+import { TodayStudyQueueCard } from './today/TodayStudyQueueCard';
 
 export interface TodayTasksPageProps {
   todayDate: string;
   items: DailySummaryItem[];
+  userId?: string;
   userName?: string;
   streakStatus?: StreakStatusInfo;
   focusMinutesToday?: number;
+  activeFocusSeconds?: number;
+  isFocusRunning?: boolean;
+  refreshTrigger?: number;
+  onDataChanged?: () => void;
   onToggleTask: (id: string, isHabit: boolean, habitId?: string) => void;
   onTogglePriority?: (itemId: string) => { success: boolean; error?: string } | void;
   onAddTask: () => void;
@@ -42,6 +62,9 @@ export interface TodayTasksPageProps {
   onStartFocus?: (item: DailySummaryItem) => void;
   onAutoPickTop3?: () => void;
   onOpenFocusModal?: () => void;
+  onOpenMockTests?: () => void;
+  onOpenSyllabus?: () => void;
+  onOpenRevisions?: () => void;
   onSwitchToCalendar: () => void;
   yesterdayDate?: string;
   yesterdayUnfinishedTasks?: Task[];
@@ -52,8 +75,13 @@ export interface TodayTasksPageProps {
 export const TodayTasksPage: React.FC<TodayTasksPageProps> = React.memo(({
   todayDate,
   items,
+  userId,
   streakStatus,
   focusMinutesToday = 0,
+  activeFocusSeconds = 0,
+  isFocusRunning = false,
+  refreshTrigger = 0,
+  onDataChanged,
   onToggleTask,
   onTogglePriority,
   onAddTask,
@@ -62,6 +90,9 @@ export const TodayTasksPage: React.FC<TodayTasksPageProps> = React.memo(({
   onStartFocus,
   onAutoPickTop3,
   onOpenFocusModal,
+  onOpenMockTests,
+  onOpenSyllabus,
+  onOpenRevisions,
   onSwitchToCalendar,
   yesterdayDate,
   yesterdayUnfinishedTasks = [],
@@ -99,6 +130,73 @@ export const TodayTasksPage: React.FC<TodayTasksPageProps> = React.memo(({
       .sort((a, b) => (a.priorityRank || 99) - (b.priorityRank || 99))
       .slice(0, 3);
   }, [safeItems]);
+
+  // Live execution state synced with storageService
+  const [studyTargetHours, setStudyTargetHours] = useState<number>(() =>
+    storageService.getDailyStudyTargetHours(todayDate, userId)
+  );
+  const [todaySessions, setTodaySessions] = useState<FocusSession[]>(() =>
+    storageService.getFocusSessionsForDate(todayDate)
+  );
+  const [loggedSecondsToday, setLoggedSecondsToday] = useState<number>(() => {
+    const stored = storageService.getTotalFocusSecondsForDate(todayDate);
+    return stored > 0 ? stored : Math.max(0, focusMinutesToday * 60);
+  });
+  const [syllabusPlans, setSyllabusPlans] = useState<SyllabusPlan[]>(() =>
+    storageService.getSyllabusPlans()
+  );
+  const [mockTests, setMockTests] = useState<MockTestRecord[]>(() =>
+    storageService.getMockTests(userId)
+  );
+  const [revisionSchedules, setRevisionSchedules] = useState<TopicRevisionSchedule[]>(() =>
+    storageService.getRevisionSchedules()
+  );
+
+  const reloadExecutionState = useCallback(() => {
+    setStudyTargetHours(storageService.getDailyStudyTargetHours(todayDate, userId));
+    setTodaySessions(storageService.getFocusSessionsForDate(todayDate));
+    const storedSecs = storageService.getTotalFocusSecondsForDate(todayDate);
+    setLoggedSecondsToday(storedSecs > 0 ? storedSecs : Math.max(0, focusMinutesToday * 60));
+    setSyllabusPlans(storageService.getSyllabusPlans());
+    setMockTests(storageService.getMockTests(userId));
+    setRevisionSchedules(storageService.getRevisionSchedules());
+  }, [todayDate, userId, focusMinutesToday]);
+
+  useEffect(() => {
+    reloadExecutionState();
+  }, [reloadExecutionState, refreshTrigger]);
+
+  useEffect(() => {
+    const handleStudyTargetSync = () =>
+      setStudyTargetHours(storageService.getDailyStudyTargetHours(todayDate, userId));
+    const handleSessionsSync = () => {
+      setTodaySessions(storageService.getFocusSessionsForDate(todayDate));
+      setLoggedSecondsToday(storageService.getTotalFocusSecondsForDate(todayDate));
+    };
+    const handleSyllabusSync = () => setSyllabusPlans(storageService.getSyllabusPlans());
+    const handleMockTestsSync = (e?: any) =>
+      setMockTests(Array.isArray(e?.detail) ? e.detail : storageService.getMockTests(userId));
+    const handleRevisionsSync = (e?: any) =>
+      setRevisionSchedules(Array.isArray(e?.detail) ? e.detail : storageService.getRevisionSchedules());
+
+    window.addEventListener('habits:study_target_updated', handleStudyTargetSync);
+    window.addEventListener('habits:focus_sessions_updated', handleSessionsSync);
+    window.addEventListener('habits:syllabus_updated', handleSyllabusSync);
+    window.addEventListener('tracker:mock_tests_updated', handleMockTestsSync);
+    window.addEventListener('habits:revision_schedules_updated', handleRevisionsSync);
+    return () => {
+      window.removeEventListener('habits:study_target_updated', handleStudyTargetSync);
+      window.removeEventListener('habits:focus_sessions_updated', handleSessionsSync);
+      window.removeEventListener('habits:syllabus_updated', handleSyllabusSync);
+      window.removeEventListener('tracker:mock_tests_updated', handleMockTestsSync);
+      window.removeEventListener('habits:revision_schedules_updated', handleRevisionsSync);
+    };
+  }, [todayDate, userId]);
+
+  const handleExecutionDataChanged = useCallback(() => {
+    reloadExecutionState();
+    onDataChanged?.();
+  }, [reloadExecutionState, onDataChanged]);
 
   // Deduplicated categories synced live with user category changes
   const [userCategories, setUserCategories] = useState(() =>
@@ -165,9 +263,13 @@ export const TodayTasksPage: React.FC<TodayTasksPageProps> = React.memo(({
     searchQuery.trim().length > 0 || categoryFilter !== 'all' || statusFilter !== 'all';
 
   const formattedDate = formatFriendlyDate(todayDate, todayDate);
+  const displayedFocusMinutes = Math.max(
+    focusMinutesToday,
+    Math.round((loggedSecondsToday + activeFocusSeconds) / 60)
+  );
 
   return (
-    <div className="w-full max-w-4xl mx-auto space-y-5">
+    <div className="w-full max-w-6xl xl:max-w-7xl mx-auto space-y-5">
       {/* Danger Grace Period Warning */}
       {streakStatus?.isInGracePeriod && (
         <div
@@ -253,6 +355,41 @@ export const TodayTasksPage: React.FC<TodayTasksPageProps> = React.memo(({
           />
         )}
 
+      {/* Daily Study Hour Goal & Exam Countdown (Balanced 2-col on tablet/desktop, stacked on phone) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <TodayStudyGoalCard
+          todayDate={todayDate}
+          userId={userId}
+          loggedSeconds={loggedSecondsToday}
+          activeRunningSeconds={activeFocusSeconds}
+          isFocusRunning={isFocusRunning}
+          targetHours={studyTargetHours}
+          onTargetChanged={(next) => {
+            setStudyTargetHours(next);
+            onDataChanged?.();
+          }}
+        />
+        <TodayExamCountdownCard
+          todayDate={todayDate}
+          plans={syllabusPlans}
+          mockTests={mockTests}
+          dailyGoalHours={studyTargetHours}
+          onPlanUpdated={handleExecutionDataChanged}
+          onOpenSyllabus={onOpenSyllabus}
+        />
+      </div>
+
+      {/* Main Responsive Workspace: Single-column mobile, balanced 12-col desktop */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-start">
+        <div className="lg:col-span-7 xl:col-span-8 space-y-5 min-w-0">
+          {/* Unified Quick-Capture Bar (Task / Note) */}
+          <TodayQuickCaptureBar
+            todayDate={todayDate}
+            userId={userId}
+            userCategories={userCategories}
+            onTaskCreated={handleExecutionDataChanged}
+          />
+
       {/* ===================================================================== */}
       {/* 2. Progress & Focus Bar                                               */}
       {/* ===================================================================== */}
@@ -272,8 +409,8 @@ export const TodayTasksPage: React.FC<TodayTasksPageProps> = React.memo(({
                 )}
               </div>
               <p className="text-xs text-stone-500 dark:text-stone-400 tabular-nums">
-                {focusMinutesToday > 0
-                  ? `${focusMinutesToday} minutes logged in Zen Focus today`
+                {displayedFocusMinutes > 0
+                  ? `${displayedFocusMinutes} minutes logged in Zen Focus today`
                   : 'Zero clutter · Laser focus on today’s priorities'}
               </p>
             </div>
@@ -785,6 +922,44 @@ export const TodayTasksPage: React.FC<TodayTasksPageProps> = React.memo(({
           </p>
         </div>
       )}
+        </div>
+
+        {/* Right Execution Column: Action-First Study Queue, Weak Areas & Focus Log */}
+        <div className="lg:col-span-5 xl:col-span-4 space-y-5 min-w-0 lg:self-start">
+          <TodayStudyQueueCard
+            todayDate={todayDate}
+            userId={userId}
+            revisionSchedules={revisionSchedules}
+            syllabusPlans={syllabusPlans}
+            mockTests={mockTests}
+            todayItems={safeItems}
+            userCategories={userCategories}
+            onStartFocus={onStartFocus}
+            onOpenRevisions={onOpenRevisions}
+            onOpenSyllabus={onOpenSyllabus}
+            onOpenMockTests={onOpenMockTests}
+            onQueueUpdated={handleExecutionDataChanged}
+          />
+          <TodayWeakAreasCard
+            todayDate={todayDate}
+            userId={userId}
+            mockTests={mockTests}
+            syllabusPlans={syllabusPlans}
+            todayItems={safeItems}
+            userCategories={userCategories}
+            onOpenMockTests={onOpenMockTests}
+            onStartFocus={onStartFocus}
+            onPracticeTaskAdded={handleExecutionDataChanged}
+          />
+          <TodayFocusSessionsPanel
+            todayDate={todayDate}
+            sessions={todaySessions}
+            todayItems={safeItems}
+            userCategories={userCategories}
+            onSessionsChanged={handleExecutionDataChanged}
+          />
+        </div>
+      </div>
     </div>
   );
 });

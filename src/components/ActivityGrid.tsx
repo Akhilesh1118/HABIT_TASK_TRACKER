@@ -1,5 +1,5 @@
 import React from 'react';
-import { ChevronLeft, ChevronRight, Calendar as CalendarIcon } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Calendar as CalendarIcon, Flame, Snowflake, RotateCcw } from 'lucide-react';
 import { DayActivity } from '../types';
 import { WEEKDAY_NAMES } from '../utils/calendarUtils';
 
@@ -111,17 +111,26 @@ export const ActivityGrid: React.FC<ActivityGridProps> = React.memo(({
     return <ActivityGridSkeleton />;
   }
 
+  const hasRecoveredDays = days.some((d) => Boolean(d.isRecovered && d.date <= todayDate && d.completedItems === 0));
+
   // Map level to styling with high contrast and dark mode support
   const getCellClasses = (day: DayActivity) => {
     const isSel = day.date === selectedDate;
+    const isFuture = Boolean(day.isFuture || day.date > todayDate);
+    const isInStreak = Boolean(!isFuture && day.isInCurrentStreak);
+    const isFrozenOnly = Boolean(!isFuture && day.isFrozen && day.completedItems === 0);
+    const isRecoveredOnly = Boolean(!isFuture && day.isRecovered && day.completedItems === 0 && !day.isFrozen);
 
     let base =
       'relative flex flex-col items-center justify-between rounded-xl transition-all cursor-pointer select-none text-xs ';
 
-    // Selection ring
+    // Selection ring takes top visual priority; current streak days get a subtle orange streak ring
     if (isSel) {
       base +=
         'ring-2 ring-emerald-500 dark:ring-emerald-400 ring-offset-2 ring-offset-white dark:ring-offset-stone-900 z-10 shadow-sm ';
+    } else if (isInStreak) {
+      base +=
+        'ring-2 ring-orange-400/85 dark:ring-orange-400/80 hover:ring-orange-500 dark:hover:ring-orange-300 z-[1] ';
     } else {
       base += 'hover:ring-1 hover:ring-stone-400/80 dark:hover:ring-stone-600 ';
     }
@@ -129,6 +138,21 @@ export const ActivityGrid: React.FC<ActivityGridProps> = React.memo(({
     // Faded if not current month
     if (!day.isCurrentMonth) {
       base += 'opacity-35 hover:opacity-70 ';
+    } else if (isFuture && day.level === 'none') {
+      base += 'opacity-75 ';
+    }
+
+    // Frozen or recovered bridge days (when no completed items) get distinct non-completed styling
+    if (isFrozenOnly) {
+      base +=
+        'bg-sky-50 dark:bg-sky-950/45 text-sky-800 dark:text-sky-200 border border-sky-300 dark:border-sky-700';
+      return base;
+    }
+
+    if (isRecoveredOnly) {
+      base +=
+        'bg-teal-50/70 dark:bg-teal-950/35 text-teal-800 dark:text-teal-200 border border-dashed border-teal-400/80 dark:border-teal-600/80';
+      return base;
     }
 
     // Level colors
@@ -213,10 +237,22 @@ export const ActivityGrid: React.FC<ActivityGridProps> = React.memo(({
       <div className="grid grid-cols-7 gap-0.5 min-[360px]:gap-1 sm:gap-1.5">
         {days.map((day) => {
           const isTod = day.date === todayDate;
-          const tooltipText =
+          const isFuture = Boolean(day.isFuture || day.date > todayDate);
+          const isInStreak = Boolean(!isFuture && day.isInCurrentStreak);
+          const isFrozen = Boolean(!isFuture && day.isFrozen);
+          const isRecovered = Boolean(!isFuture && day.isRecovered && day.completedItems === 0 && !isFrozen);
+
+          const statusTags: string[] = [];
+          if (isInStreak) statusTags.push('Current streak');
+          if (isFrozen) statusTags.push('Streak frozen');
+          if (isRecovered) statusTags.push('Recovered bridge');
+          if (isFuture) statusTags.push('Future');
+
+          const baseTooltip =
             day.totalItems > 0
               ? `${day.date}: ${day.completedItems}/${day.totalItems} tasks completed (${day.percentage}%)`
               : `${day.date}: No tasks scheduled`;
+          const tooltipText = statusTags.length > 0 ? `${baseTooltip} · ${statusTags.join(', ')}` : baseTooltip;
 
           const isSel = day.date === selectedDate;
           return (
@@ -229,12 +265,16 @@ export const ActivityGrid: React.FC<ActivityGridProps> = React.memo(({
               aria-label={tooltipText}
               aria-pressed={isSel}
               aria-current={isTod ? 'date' : undefined}
+              data-in-streak={isInStreak ? 'true' : undefined}
+              data-frozen={isFrozen ? 'true' : undefined}
+              data-recovered={isRecovered ? 'true' : undefined}
+              data-future={isFuture ? 'true' : undefined}
               className={`${getCellClasses(
                 day
               )} min-h-[46px] sm:h-16 lg:h-18 p-1 min-[380px]:p-1.5 sm:p-2 rounded-lg min-[380px]:rounded-xl`}
             >
-              {/* Day Number and Today Marker */}
-              <div className="w-full flex items-center justify-between">
+              {/* Day Number and Today / Streak / Freeze Marker */}
+              <div className="w-full flex items-center justify-between gap-0.5">
                 <span
                   className={`text-[10px] min-[380px]:text-[11px] sm:text-xs leading-none font-mono ${
                     isTod ? 'font-black underline decoration-orange-500 decoration-2' : 'font-medium'
@@ -243,12 +283,38 @@ export const ActivityGrid: React.FC<ActivityGridProps> = React.memo(({
                   {day.dayOfMonth}
                 </span>
 
-                {isTod && (
-                  <span
-                    className="w-1.5 h-1.5 rounded-full bg-orange-500 ring-1 ring-white dark:ring-stone-900 shrink-0"
-                    title="Today"
-                  />
-                )}
+                <span className="flex items-center gap-0.5 shrink-0">
+                  {isInStreak && (
+                    <Flame
+                      className={`w-2.5 h-2.5 sm:w-3 sm:h-3 shrink-0 ${
+                        day.level === 'high'
+                          ? 'text-orange-200 fill-orange-300'
+                          : 'text-orange-500 fill-orange-500'
+                      }`}
+                      aria-hidden="true"
+                    />
+                  )}
+                  {isFrozen && (
+                    <Snowflake
+                      className={`w-2.5 h-2.5 sm:w-3 sm:h-3 shrink-0 ${
+                        day.level === 'high' ? 'text-sky-100' : 'text-sky-600 dark:text-sky-400'
+                      }`}
+                      aria-hidden="true"
+                    />
+                  )}
+                  {isRecovered && (
+                    <RotateCcw
+                      className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-teal-600 dark:text-teal-400 shrink-0"
+                      aria-hidden="true"
+                    />
+                  )}
+                  {isTod && !isInStreak && !isFrozen && (
+                    <span
+                      className="w-1.5 h-1.5 rounded-full bg-orange-500 ring-1 ring-white dark:ring-stone-900 shrink-0"
+                      title="Today"
+                    />
+                  )}
+                </span>
               </div>
 
               {/* Progress summary */}
@@ -266,10 +332,10 @@ export const ActivityGrid: React.FC<ActivityGridProps> = React.memo(({
         })}
       </div>
 
-      {/* Activity Intensity Legend */}
+      {/* Activity Intensity & Streak Legend */}
       <div className="mt-3 sm:mt-3.5 pt-2.5 sm:pt-3 border-t border-stone-100 dark:border-stone-800 flex flex-col min-[420px]:flex-row min-[420px]:items-center justify-between gap-2 text-xs text-stone-500 dark:text-stone-400">
         <span className="font-semibold text-stone-600 dark:text-stone-400 text-[10px] min-[380px]:text-[11px]">
-          Intensity:
+          Legend:
         </span>
         <div className="flex flex-wrap items-center justify-between min-[420px]:justify-start gap-1.5 min-[380px]:gap-2 sm:gap-2.5">
           <div className="flex items-center space-x-1">
@@ -292,6 +358,26 @@ export const ActivityGrid: React.FC<ActivityGridProps> = React.memo(({
             <span className="w-2.5 h-2.5 rounded bg-emerald-600 dark:bg-emerald-500 shrink-0" />
             <span className="text-[9px] min-[380px]:text-[10px]">100%</span>
           </div>
+          <div className="flex items-center space-x-1">
+            <span className="w-2.5 h-2.5 rounded bg-emerald-500/20 ring-1 ring-orange-400 flex items-center justify-center shrink-0">
+              <Flame className="w-2 h-2 text-orange-500 fill-orange-500" aria-hidden="true" />
+            </span>
+            <span className="text-[9px] min-[380px]:text-[10px]">Streak</span>
+          </div>
+          <div className="flex items-center space-x-1">
+            <span className="w-2.5 h-2.5 rounded bg-sky-50 dark:bg-sky-950/60 border border-sky-300 dark:border-sky-700 flex items-center justify-center shrink-0">
+              <Snowflake className="w-2 h-2 text-sky-600 dark:text-sky-400" aria-hidden="true" />
+            </span>
+            <span className="text-[9px] min-[380px]:text-[10px]">Frozen</span>
+          </div>
+          {hasRecoveredDays && (
+            <div className="flex items-center space-x-1">
+              <span className="w-2.5 h-2.5 rounded bg-teal-50 dark:bg-teal-950/40 border border-dashed border-teal-400 flex items-center justify-center shrink-0">
+                <RotateCcw className="w-2 h-2 text-teal-600 dark:text-teal-400" aria-hidden="true" />
+              </span>
+              <span className="text-[9px] min-[380px]:text-[10px]">Recovered</span>
+            </div>
+          )}
         </div>
       </div>
     </div>

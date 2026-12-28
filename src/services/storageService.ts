@@ -58,7 +58,7 @@ import {
   secondsToTrackedMinutes,
 } from '../utils/focusSessionAggregation';
 import { deduplicateCategories, normalizeCategoryName } from '../../shared/categoryUtils';
-import { computeCanonicalStreak, shiftDateKey } from '../utils/streakEngine';
+import { computeCanonicalStreak, isValidCalendarDateKey, shiftDateKey } from '../utils/streakEngine';
 
 export type SyllabusLoadStatus = 'idle' | 'loading' | 'loaded' | 'error';
 
@@ -153,8 +153,17 @@ function toISTDateKey(isoOrDate?: string | null): string | null {
   if (!isoOrDate || typeof isoOrDate !== 'string') return null;
   const trimmed = isoOrDate.trim();
   if (!trimmed) return null;
-  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
-  const parsed = new Date(trimmed);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    return isValidCalendarDateKey(trimmed) ? trimmed : null;
+  }
+  // Bare ISO datetime strings without explicit timezone designator (Z or ±HH:MM/±HHMM)
+  // would otherwise be parsed in the host machine's local timezone and shift by ±1 day.
+  const hasExplicitTz = /(?:[zZ]|[+-]\d{2}:?\d{2})$/.test(trimmed);
+  const candidate =
+    !hasExplicitTz && /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/.test(trimmed)
+      ? `${trimmed.replace(' ', 'T')}+05:30`
+      : trimmed;
+  const parsed = new Date(candidate);
   if (Number.isNaN(parsed.getTime())) return null;
   return getCurrentIST(parsed).dateStr;
 }
@@ -261,11 +270,10 @@ export function parseDateKey(dateStr: string): Date {
   return new Date(year, month - 1, day);
 }
 
-// Helper to add days to date key string
+// Helper to add days to date key string using pure UTC calendar arithmetic (DST- and timezone-safe)
 export function addDaysToDateKey(dateStr: string, days: number): string {
-  const d = parseDateKey(dateStr);
-  d.setDate(d.getDate() + days);
-  return formatDateKey(d);
+  const safeKey = isValidCalendarDateKey(dateStr) ? dateStr : getCurrentIST().dateStr;
+  return shiftDateKey(safeKey, days);
 }
 
 // Helper to get formatted label for revision step offset
@@ -477,6 +485,7 @@ class StorageService {
       this.pendingRevisionSyncCount = 0;
       this.hasUnsyncedSnapshot = false;
       this.resetSyllabusLoadState();
+      this.clearInMemoryCaches();
 
       if (current.id && current.id !== 'usr_default') {
         this.purgePreservedOutboxesForUser(current.id);
@@ -2178,11 +2187,30 @@ class StorageService {
       }
 
       try {
-        const res = await authenticatedFetch(`/api/habits/${encodeURIComponent(normalizedHabitId)}/toggle`, {
+        let res = await authenticatedFetch(`/api/habits/${encodeURIComponent(normalizedHabitId)}/toggle`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ date: targetDate, completed: true }),
         });
+
+        // If the habit was created locally and hasn't synced yet, create it first then retry toggle once
+        if (res.status === 404) {
+          const localHabit = this.getHabits().find((h) => h.id === normalizedHabitId);
+          if (localHabit) {
+            const createRes = await authenticatedFetch('/api/habits', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(localHabit),
+            });
+            if (createRes.ok) {
+              res = await authenticatedFetch(`/api/habits/${encodeURIComponent(normalizedHabitId)}/toggle`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ date: targetDate, completed: true }),
+              });
+            }
+          }
+        }
 
         if (!res.ok) {
           let serverError = 'Failed to save habit completion on the server.';
@@ -2525,43 +2553,37 @@ class StorageService {
    * Calculates consecutive active days and total completed days for a specific habit.
    */
   public getHabitStreak(habitId: string, asOfDate?: string): { currentStreak: number; totalCompletedDays: number } {
-    const todayIST = asOfDate || getCurrentIST().dateStr;
+    const todayIST = isValidCalendarDateKey(asOfDate) ? asOfDate : getCurrentIST().dateStr;
     const completions = this.getHabitCompletions().filter((c) => c.habitId === habitId && c.completed);
-    const dateSet = new Set(completions.map((c) => c.date));
+    const dateSet = new Set<string>();
+    for (const c of completions) {
+      if (isValidCalendarDateKey(c.date) && c.date <= todayIST) {
+        dateSet.add(c.date);
+      }
+    }
     const totalCompletedDays = dateSet.size;
 
-    let currentStreak = 0;
-    const checkDate = parseDateKey(todayIST);
-
-    if (dateSet.has(todayIST)) {
-      currentStreak++;
-      checkDate.setDate(checkDate.getDate() - 1);
-      while (true) {
-        const dKey = formatDateKey(checkDate);
-        if (dateSet.has(dKey)) {
-          currentStreak++;
-          checkDate.setDate(checkDate.getDate() - 1);
+    const countConsecutiveBack = (startKey: string): number => {
+      let count = 0;
+      let cursor = startKey;
+      // Bounded pure UTC stepping prevents DST gaps, skipped/repeated dates, or infinite loops
+      for (let i = 0; i < 3660; i++) {
+        if (dateSet.has(cursor)) {
+          count += 1;
+          cursor = shiftDateKey(cursor, -1);
         } else {
           break;
         }
       }
-    } else {
-      // Check if yesterday was completed
-      checkDate.setDate(checkDate.getDate() - 1);
-      const yesterdayKey = formatDateKey(checkDate);
-      if (dateSet.has(yesterdayKey)) {
-        currentStreak++;
-        checkDate.setDate(checkDate.getDate() - 1);
-        while (true) {
-          const dKey = formatDateKey(checkDate);
-          if (dateSet.has(dKey)) {
-            currentStreak++;
-            checkDate.setDate(checkDate.getDate() - 1);
-          } else {
-            break;
-          }
-        }
-      }
+      return count;
+    };
+
+    const yesterdayKey = shiftDateKey(todayIST, -1);
+    let currentStreak = 0;
+    if (dateSet.has(todayIST)) {
+      currentStreak = countConsecutiveBack(todayIST);
+    } else if (dateSet.has(yesterdayKey)) {
+      currentStreak = countConsecutiveBack(yesterdayKey);
     }
 
     return { currentStreak, totalCompletedDays };
@@ -2643,10 +2665,194 @@ class StorageService {
     this.setDailyNotes(dateStr, notes, userId);
   }
 
+  public appendDailyNote(
+    dateStr: string,
+    entry: string,
+    userId?: string,
+    timestampLabel?: string
+  ): string {
+    const cleaned = (entry || '').trim();
+    const existing = this.getDailyNotes(dateStr, userId);
+    if (!cleaned) return existing;
+    const line = timestampLabel ? `[${timestampLabel}] ${cleaned}` : cleaned;
+    const trimmedExisting = existing.trimEnd();
+    const nextNotes = trimmedExisting ? `${trimmedExisting}\n${line}` : line;
+    this.setDailyNotes(dateStr, nextNotes, userId);
+    const effectiveUserId = userId || this.getAuthenticatedUserId();
+    if (effectiveUserId && effectiveUserId !== 'usr_default') {
+      void this.syncDailyNotesToServer(effectiveUserId, dateStr, nextNotes);
+    }
+    return nextNotes;
+  }
+
   private dailyNotesSyncQueue: Promise<boolean> = Promise.resolve(true);
+  private pendingNotesFlushPromise: Promise<boolean> | null = null;
+
+  private getPendingNoteOpsStorageKey(userId?: string): string {
+    const effective = (userId || this.getAuthenticatedUserId() || 'usr_default').toLowerCase().trim();
+    return `habits_pending_note_ops_${effective}`;
+  }
+
+  public getPendingNoteMutations(userId?: string): Array<{
+    id: string;
+    userId: string;
+    date: string;
+    notes: string;
+    updatedAt: string;
+    attempts: number;
+  }> {
+    if (typeof localStorage === 'undefined') return [];
+    const effective = userId || this.getAuthenticatedUserId();
+    if (!effective || effective === 'usr_default') return [];
+    try {
+      const raw = localStorage.getItem(this.getPendingNoteOpsStorageKey(effective));
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed)
+        ? parsed.filter((op) => op && typeof op.date === 'string' && typeof op.notes === 'string')
+        : [];
+    } catch {
+      return [];
+    }
+  }
+
+  public hasPendingNoteMutations(userId?: string): boolean {
+    return this.getPendingNoteMutations(userId).length > 0;
+  }
+
+  private savePendingNoteMutations(
+    ops: Array<{
+      id: string;
+      userId: string;
+      date: string;
+      notes: string;
+      updatedAt: string;
+      attempts: number;
+    }>,
+    userId?: string
+  ): void {
+    if (typeof localStorage === 'undefined') return;
+    const effective = userId || this.getAuthenticatedUserId();
+    if (!effective || effective === 'usr_default') return;
+    const key = this.getPendingNoteOpsStorageKey(effective);
+    try {
+      if (ops.length === 0) {
+        localStorage.removeItem(key);
+      } else {
+        localStorage.setItem(key, JSON.stringify(ops));
+      }
+    } catch {
+      // ignore storage quota errors
+    }
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('habits:notes_pending_changed', { detail: { count: ops.length } }));
+    }
+  }
+
+  private enqueuePendingNoteMutation(userId: string, dateStr: string, notes: string): void {
+    if (!userId || userId === 'usr_default' || !dateStr) return;
+    const current = this.getPendingNoteMutations(userId);
+    const filtered = current.filter((op) => op.date !== dateStr);
+    filtered.push({
+      id: `note_op_${dateStr}`,
+      userId,
+      date: dateStr,
+      notes,
+      updatedAt: new Date().toISOString(),
+      attempts: 0,
+    });
+    this.savePendingNoteMutations(filtered, userId);
+  }
+
+  private removePendingNoteMutation(userId: string, dateStr: string, expectedUpdatedAt?: string): void {
+    const current = this.getPendingNoteMutations(userId);
+    if (current.length === 0) return;
+    const filtered = current.filter((op) => {
+      if (op.date !== dateStr) return true;
+      // Preserve newer offline edit made while an older request was in flight
+      if (expectedUpdatedAt && op.updatedAt > expectedUpdatedAt) return true;
+      return false;
+    });
+    if (filtered.length !== current.length) {
+      this.savePendingNoteMutations(filtered, userId);
+    }
+  }
+
+  public async flushPendingNoteMutations(): Promise<boolean> {
+    if (typeof window === 'undefined') return true;
+    const userId = this.getAuthenticatedUserId();
+    if (!userId || userId === 'usr_default') return true;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
+    if (this.pendingNotesFlushPromise) return this.pendingNotesFlushPromise;
+
+    const run = async (): Promise<boolean> => {
+      const ops = this.getPendingNoteMutations(userId);
+      if (ops.length === 0) return true;
+
+      let allOk = true;
+      for (const op of ops) {
+        if (this.getAuthenticatedUserId() !== userId) return false;
+        try {
+          const response = await authenticatedFetch('/api/sync', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ dailyNotes: { [op.date]: op.notes } }),
+            keepalive: true,
+          });
+          if (!response.ok) {
+            const isPermanent = response.status >= 400 && response.status < 500 && response.status !== 401 && response.status !== 408 && response.status !== 429;
+            if (isPermanent) {
+              this.removePendingNoteMutation(userId, op.date, op.updatedAt);
+            } else {
+              allOk = false;
+              this.emitSyncFailedEvent({
+                source: 'notes_outbox',
+                status: response.status,
+                statusCode: response.status,
+                authRequired: response.status === 401,
+                error: response.status === 401
+                  ? 'Session expired — sign in again to sync queued daily notes.'
+                  : `Could not sync daily notes (HTTP ${response.status}).`,
+              });
+              break;
+            }
+            continue;
+          }
+          const result = await response.json();
+          if (result?.success && result?.dailyNotesPersisted) {
+            this.removePendingNoteMutation(userId, op.date, op.updatedAt);
+          } else {
+            allOk = false;
+            break;
+          }
+        } catch (err: any) {
+          allOk = false;
+          this.emitSyncFailedEvent({
+            source: 'notes_outbox',
+            error: err?.message || 'Network error while syncing daily notes.',
+          });
+          break;
+        }
+      }
+      return allOk && this.getPendingNoteMutations(userId).length === 0;
+    };
+
+    this.pendingNotesFlushPromise = run().finally(() => {
+      this.pendingNotesFlushPromise = null;
+    });
+    return this.pendingNotesFlushPromise;
+  }
 
   public syncDailyNotesToServer(userId: string, dateStr: string, notes: string): Promise<boolean> {
     if (typeof window === 'undefined' || !userId || userId === 'usr_default') return Promise.resolve(false);
+
+    // Queue immediately so offline/closed-tab edits are never lost
+    this.enqueuePendingNoteMutation(userId, dateStr, notes);
+    const queuedEntry = this.getPendingNoteMutations(userId).find((op) => op.date === dateStr);
+
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      return Promise.resolve(false);
+    }
 
     const save = async (): Promise<boolean> => {
       // Never send notes using a different account's current auth token.
@@ -2660,11 +2866,28 @@ class StorageService {
           body: JSON.stringify({ dailyNotes: { [dateStr]: notes } }),
           keepalive: true,
         });
-        if (!response.ok) return false;
+        if (!response.ok) {
+          this.emitSyncFailedEvent({
+            source: 'notes_sync',
+            status: response.status,
+            statusCode: response.status,
+            authRequired: response.status === 401,
+            error: `Daily note saved locally; sync retry pending (HTTP ${response.status}).`,
+          });
+          return false;
+        }
         const result = await response.json();
-        return Boolean(result.success && result.dailyNotesPersisted);
+        if (result?.success && result?.dailyNotesPersisted) {
+          this.removePendingNoteMutation(userId, dateStr, queuedEntry?.updatedAt);
+          return true;
+        }
+        return false;
       } catch (err: any) {
         console.warn('[StorageService] Quick Notes sync failed:', err?.message || err);
+        this.emitSyncFailedEvent({
+          source: 'notes_sync',
+          error: 'Daily note saved locally; will sync when online.',
+        });
         return false;
       }
     };
@@ -3249,7 +3472,138 @@ class StorageService {
     return combined;
   }
 
-  public getDayActivity(dateStr: string, isToday = false, isSelected = false): DayActivity {
+  private clearInMemoryCaches(): void {
+    this.userCache = { raw: null, value: null };
+    this.tasksCache = { raw: null, value: [] };
+    this.habitsCache = { raw: null, value: [] };
+    this.taskCompletionsCache = { raw: null, todayIST: '', list: [], byKey: new Map() };
+    this.habitCompletionsCache = { raw: null, todayIST: '', list: [], byKey: new Map() };
+    this.focusSessionsCache = { raw: null, userId: '', value: [] };
+    this.syllabusPlansReadonlyCache = { key: '', raw: null, value: [] };
+    this.dayItemsCacheStamp = null;
+    this.dayItemsCache.clear();
+    this.categoriesCache = { key: '', raw: null, value: [] };
+    this.dailyPrioritiesCache = { raw: null, value: {} };
+    this.streakProtectionCache = { raw: null, value: null };
+  }
+
+  /**
+   * Single source of truth for qualifying streak dates (YYYY-MM-DD <= todayStr).
+   * Non-destructively excludes:
+   * - future dates (> todayStr)
+   * - stale taskCompletion rows whose non-recurring backing task is unchecked
+   * - orphan taskCompletion / habitCompletion rows whose backing task or habit no longer exists
+   * - duplicate records on the same day (deduplicated via Set)
+   * - mismatched date rows on non-recurring tasks (canonical completion date from getTaskCompletionDate wins)
+   * Also includes completed syllabus topics even if no task document was materialized yet.
+   */
+  public getStreakActiveDateSet(todayStr?: string): Set<string> {
+    const activeDateSet = new Set<string>();
+    const cutoff = isValidCalendarDateKey(todayStr) ? todayStr : getCurrentIST().dateStr;
+    const isValidEligibleDate = (d: string | null | undefined): d is string =>
+      isValidCalendarDateKey(d) && d <= cutoff;
+
+    const tasks = this.getTasks();
+    const tasksById = new Map<string, Task>();
+    for (const t of tasks) {
+      if (!t?.id) continue;
+      tasksById.set(t.id, t);
+      const isRecurring = Boolean(t.recurringSchedule && t.recurringSchedule !== 'none');
+      if (!isRecurring && (t.completed || t.status === 'completed')) {
+        const compDate = this.getTaskCompletionDate(t);
+        if (isValidEligibleDate(compDate)) {
+          activeDateSet.add(compDate);
+        }
+      }
+    }
+
+    for (const tc of this.getTaskCompletions()) {
+      if (!tc.completed || !isValidEligibleDate(tc.date)) continue;
+      const backingTask = tasksById.get(tc.taskId);
+      if (!backingTask) {
+        // Ignore orphan completion records with no backing task so streak stays aligned with calendar
+        continue;
+      }
+      const isRecurring = Boolean(backingTask.recurringSchedule && backingTask.recurringSchedule !== 'none');
+      if (!isRecurring) {
+        // For non-recurring tasks, rely on canonical completion state/date above to avoid stale or double-dated rows
+        continue;
+      }
+      if (Array.isArray(backingTask.excludedDates) && backingTask.excludedDates.includes(tc.date)) {
+        continue;
+      }
+      activeDateSet.add(tc.date);
+    }
+
+    const habits = this.getHabits();
+    const habitsById = new Map<string, Habit>();
+    for (const h of habits) {
+      if (h?.id) habitsById.set(h.id, h);
+    }
+    for (const c of this.getHabitCompletions()) {
+      if (!c.completed || !isValidEligibleDate(c.date)) continue;
+      if (!habitsById.has(c.habitId)) {
+        // Ignore orphan habit completion records for deleted habits
+        continue;
+      }
+      activeDateSet.add(c.date);
+    }
+
+    // Include completed syllabus topics (single source of truth matches getDayItems)
+    const syllabusPlans = this.getSyllabusPlansCachedReadonly();
+    for (const plan of syllabusPlans) {
+      for (const subject of plan.subjects || []) {
+        for (const chapter of subject.chapters || []) {
+          for (const topic of chapter.topics || []) {
+            if (topic.status === 'completed' && topic.completedAt) {
+              const compDate = toISTDateKey(topic.completedAt);
+              if (isValidEligibleDate(compDate)) {
+                activeDateSet.add(compDate);
+              }
+            }
+          }
+        }
+      }
+    }
+
+    return activeDateSet;
+  }
+
+  public getStreakCalendarSnapshot(todayStr: string): {
+    canonical: ReturnType<typeof computeCanonicalStreak>;
+    currentStreakDateSet: Set<string>;
+    frozenDateSet: Set<string>;
+    recoveredDateSet: Set<string>;
+  } {
+    const safeTodayStr = isValidCalendarDateKey(todayStr) ? todayStr : getCurrentIST().dateStr;
+    const activeDateSet = this.getStreakActiveDateSet(safeTodayStr);
+    const streakState = this.getStreakProtectionState();
+    const todayCompletedCount = this.getDayItems(safeTodayStr).filter((i) => i.completed).length;
+    const canonical = computeCanonicalStreak({
+      todayStr: safeTodayStr,
+      activeDates: activeDateSet,
+      streakState,
+      todayCompletedCount,
+    });
+    return {
+      canonical,
+      currentStreakDateSet: new Set(canonical.currentStreakDates),
+      frozenDateSet: new Set(canonical.frozenDatesNormalized),
+      recoveredDateSet: new Set(canonical.recoveredDatesNormalized),
+    };
+  }
+
+  public getDayActivity(
+    dateStr: string,
+    isToday = false,
+    isSelected = false,
+    streakContext?: {
+      todayStr: string;
+      currentStreakDateSet: Set<string>;
+      frozenDateSet: Set<string>;
+      recoveredDateSet: Set<string>;
+    }
+  ): DayActivity {
     const dateObj = parseDateKey(dateStr);
     const items = this.getDayItems(dateStr);
     const totalItems = items.length;
@@ -3274,6 +3628,18 @@ class StorageService {
       level = 'none';
     }
 
+    const effectiveToday = streakContext?.todayStr || getCurrentIST().dateStr;
+    const isFuture = dateStr > effectiveToday;
+    const isInCurrentStreak = Boolean(
+      !isFuture && streakContext && streakContext.currentStreakDateSet.has(dateStr)
+    );
+    const isFrozen = Boolean(
+      !isFuture && streakContext && streakContext.frozenDateSet.has(dateStr)
+    );
+    const isRecovered = Boolean(
+      !isFuture && streakContext && streakContext.recoveredDateSet.has(dateStr)
+    );
+
     return {
       date: dateStr,
       dayOfMonth: dateObj.getDate(),
@@ -3285,90 +3651,64 @@ class StorageService {
       completedItems,
       percentage,
       level,
+      isInCurrentStreak,
+      isFrozen,
+      isRecovered,
+      isFuture,
     };
   }
 
   // --- STREAK & STATS SYSTEM ---
   public calculateStats(todayStr: string): ProductivityStats {
+    const safeTodayStr = isValidCalendarDateKey(todayStr) ? todayStr : getCurrentIST().dateStr;
     const tasks = this.getTasks();
     const habits = this.getHabits();
     const completions = this.getHabitCompletions();
 
     // 1. Completed today
-    const todayItems = this.getDayItems(todayStr);
+    const todayItems = this.getDayItems(safeTodayStr);
     const completedToday = todayItems.filter((i) => i.completed).length;
 
-    // 2. Completed this week (Monday to Sunday containing todayStr)
-    const todayObj = parseDateKey(todayStr);
-    const dayOfWeek = (todayObj.getDay() + 6) % 7; // Monday = 0
-    const startOfWeek = new Date(todayObj);
-    startOfWeek.setDate(todayObj.getDate() - dayOfWeek);
-
-    const endOfWeek = new Date(startOfWeek);
-    endOfWeek.setDate(startOfWeek.getDate() + 6);
+    // 2. Completed this week (Monday to Sunday containing safeTodayStr, pure UTC calendar math)
+    const [curYear, curMonth1, curDay] = safeTodayStr.split('-').map(Number);
+    const todayUtc = new Date(Date.UTC(curYear, curMonth1 - 1, curDay));
+    const dayOfWeek = (todayUtc.getUTCDay() + 6) % 7; // Monday = 0
+    const weekStartKey = shiftDateKey(safeTodayStr, -dayOfWeek);
 
     let completedThisWeek = 0;
     let totalThisWeek = 0;
 
-    const cur = new Date(startOfWeek);
-    while (cur <= endOfWeek) {
-      const curStr = formatDateKey(cur);
+    for (let i = 0; i < 7; i++) {
+      const curStr = shiftDateKey(weekStartKey, i);
       const dayItems = this.getDayItems(curStr);
-      completedThisWeek += dayItems.filter((i) => i.completed).length;
+      completedThisWeek += dayItems.filter((item) => item.completed).length;
       totalThisWeek += dayItems.length;
-      cur.setDate(cur.getDate() + 1);
     }
 
-    // 3. Completed this month
-    const curYear = todayObj.getFullYear();
-    const curMonth = todayObj.getMonth();
-    const firstOfMonth = new Date(curYear, curMonth, 1);
-    const lastOfMonth = new Date(curYear, curMonth + 1, 0);
+    // 3. Completed this month (pure UTC month boundaries, DST-safe)
+    const daysInMonth = new Date(Date.UTC(curYear, curMonth1, 0)).getUTCDate();
+    const monthPrefix = `${curYear}-${String(curMonth1).padStart(2, '0')}`;
 
     let completedThisMonth = 0;
     let totalThisMonth = 0;
 
-    const mCur = new Date(firstOfMonth);
-    while (mCur <= lastOfMonth) {
-      const mCurStr = formatDateKey(mCur);
+    for (let day = 1; day <= daysInMonth; day++) {
+      const mCurStr = `${monthPrefix}-${String(day).padStart(2, '0')}`;
       const dayItems = this.getDayItems(mCurStr);
-      completedThisMonth += dayItems.filter((i) => i.completed).length;
+      completedThisMonth += dayItems.filter((item) => item.completed).length;
       totalThisMonth += dayItems.length;
-      mCur.setDate(mCur.getDate() + 1);
     }
 
     const overallCompletionPercentage =
       totalThisMonth > 0 ? Math.round((completedThisMonth / totalThisMonth) * 100) : 0;
 
-    // 4. Canonical Streak Calculation (single source of truth via streakEngine)
-    // A day qualifies as active if it has >= 1 completed task or habit
-    const activeDateSet = new Set<string>();
-
-    tasks.forEach((t) => {
-      const isRecurring = Boolean(t.recurringSchedule && t.recurringSchedule !== 'none');
-      if (!isRecurring && (t.completed || t.status === 'completed')) {
-        const compDate = this.getTaskCompletionDate(t);
-        if (compDate) {
-          activeDateSet.add(compDate);
-        }
-      }
-    });
-
-    this.getTaskCompletions().forEach((tc) => {
-      if (tc.completed && tc.date) {
-        activeDateSet.add(tc.date);
-      }
-    });
-
-    completions.forEach((c) => {
-      if (c.completed && c.date) {
-        activeDateSet.add(c.date);
-      }
-    });
+    // 4. Canonical Streak Calculation (single source of truth via getStreakActiveDateSet + streakEngine)
+    // A day qualifies as active if it has >= 1 completed task, habit, or syllabus topic
+    const activeDateSet = this.getStreakActiveDateSet(safeTodayStr);
 
     const streakState = this.getStreakProtectionState();
     const canonicalStreak = computeCanonicalStreak({
-      todayStr,
+      todayStr: safeTodayStr,
       activeDates: activeDateSet,
       streakState,
       todayCompletedCount: completedToday,
@@ -3405,7 +3745,7 @@ class StorageService {
       }
     }
 
-    const streakStatus = this.getStreakStatus(todayStr, currentStreak, longestStreak);
+    const streakStatus = this.getStreakStatus(safeTodayStr, currentStreak, longestStreak);
 
     return {
       completedToday,
@@ -3626,30 +3966,20 @@ class StorageService {
     status: 'completed' | 'frozen' | 'recovered' | 'pending' | 'missed';
     isToday: boolean;
   }> {
+    const safeTodayStr = isValidCalendarDateKey(todayStr) ? todayStr : getCurrentIST().dateStr;
     const streakState = this.getStreakProtectionState();
-    const tasks = this.getTasks();
-    const completions = this.getHabitCompletions();
-    const activeDateSet = new Set<string>();
+    const activeDateSet = this.getStreakActiveDateSet(safeTodayStr);
 
-    tasks.forEach((t) => {
-      const isRecurring = Boolean(t.recurringSchedule && t.recurringSchedule !== 'none');
-      if (!isRecurring && (t.completed || t.status === 'completed')) {
-        const compDate = this.getTaskCompletionDate(t);
-        if (compDate) activeDateSet.add(compDate);
-      }
-    });
-    this.getTaskCompletions().forEach((tc) => {
-      if (tc.completed && tc.date) activeDateSet.add(tc.date);
-    });
-    completions.forEach((c) => {
-      if (c.completed && c.date) activeDateSet.add(c.date);
-    });
-
-    const frozenSet = new Set(streakState.frozenDates || []);
-    if (streakState.activeFreezeDate) frozenSet.add(streakState.activeFreezeDate);
-    const recoveredSet = new Set(streakState.recoveredDates || []);
+    const frozenSet = new Set(
+      (streakState.frozenDates || []).filter((d) => isValidCalendarDateKey(d) && d <= safeTodayStr)
+    );
+    if (streakState.activeFreezeDate && isValidCalendarDateKey(streakState.activeFreezeDate) && streakState.activeFreezeDate <= safeTodayStr) {
+      frozenSet.add(streakState.activeFreezeDate);
+    }
+    const recoveredSet = new Set(
+      (streakState.recoveredDates || []).filter((d) => isValidCalendarDateKey(d) && d <= safeTodayStr)
+    );
     const dayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-    const todayObj = parseDateKey(todayStr);
     const result: Array<{
       date: string;
       shortDay: string;
@@ -3659,9 +3989,10 @@ class StorageService {
     }> = [];
 
     for (let offset = daysCount - 1; offset >= 0; offset--) {
-      const d = new Date(todayObj);
-      d.setDate(d.getDate() - offset);
-      const dKey = formatDateKey(d);
+      // Use pure UTC date arithmetic (shiftDateKey) to match computeCanonicalStreak across all timezones/DST
+      const dKey = shiftDateKey(safeTodayStr, -offset);
+      const [y, m, dayNum] = dKey.split('-').map(Number);
+      const utcDayOfWeek = new Date(Date.UTC(y, (m || 1) - 1, dayNum || 1)).getUTCDay();
       const isToday = offset === 0;
 
       let status: 'completed' | 'frozen' | 'recovered' | 'pending' | 'missed' = 'missed';
@@ -3677,8 +4008,8 @@ class StorageService {
 
       result.push({
         date: dKey,
-        shortDay: dayLabels[d.getDay()],
-        dayNum: d.getDate(),
+        shortDay: dayLabels[utcDayOfWeek],
+        dayNum,
         status,
         isToday,
       });
@@ -3688,30 +4019,15 @@ class StorageService {
   }
 
   public getStreakStatus(todayStr: string, passedCurrentStreak?: number, passedLongestStreak?: number): StreakStatusInfo {
+    const safeTodayStr = isValidCalendarDateKey(todayStr) ? todayStr : getCurrentIST().dateStr;
     const streakState = this.getStreakProtectionState();
-    const tasks = this.getTasks();
-    const completions = this.getHabitCompletions();
+    const activeDateSet = this.getStreakActiveDateSet(safeTodayStr);
 
-    const activeDateSet = new Set<string>();
-    tasks.forEach((t) => {
-      const isRecurring = Boolean(t.recurringSchedule && t.recurringSchedule !== 'none');
-      if (!isRecurring && (t.completed || t.status === 'completed')) {
-        const compDate = this.getTaskCompletionDate(t);
-        if (compDate) activeDateSet.add(compDate);
-      }
-    });
-    this.getTaskCompletions().forEach((tc) => {
-      if (tc.completed && tc.date) activeDateSet.add(tc.date);
-    });
-    completions.forEach((c) => {
-      if (c.completed && c.date) activeDateSet.add(c.date);
-    });
-
-    const todayItems = this.getDayItems(todayStr);
+    const todayItems = this.getDayItems(safeTodayStr);
     const todayCompletedCount = todayItems.filter((i) => i.completed).length;
 
     const canonical = computeCanonicalStreak({
-      todayStr,
+      todayStr: safeTodayStr,
       activeDates: activeDateSet,
       streakState,
       todayCompletedCount,
@@ -3770,7 +4086,7 @@ class StorageService {
       isInDanger,
       isInGracePeriod,
       dangerMessage,
-      graceExpiresDate: addDaysToDateKey(todayStr, 1),
+      graceExpiresDate: shiftDateKey(safeTodayStr, 1),
       consecutiveMissedDays,
       targets,
       completedTargetsCount,
@@ -3871,13 +4187,11 @@ class StorageService {
     const focusPoints = Math.round(focusRate * 0.20 * 10) / 10;
 
     // 4. Consistency Index (Weight: 15%)
-    // Trailing 7-day continuity + streak stability
-    const dObj = parseDateKey(dateStr);
+    // Trailing 7-day continuity + streak stability (pure UTC calendar math)
+    const safeScoreDate = isValidCalendarDateKey(dateStr) ? dateStr : getCurrentIST().dateStr;
     let activeDaysCount = 0;
     for (let offset = 0; offset < 7; offset++) {
-      const checkD = new Date(dObj);
-      checkD.setDate(dObj.getDate() - offset);
-      const checkStr = formatDateKey(checkD);
+      const checkStr = shiftDateKey(safeScoreDate, -offset);
       const dayItems = this.getDayItems(checkStr);
       const dayFocus = this.getTotalFocusSecondsForDate(checkStr);
       if (dayItems.some((i) => i.completed) || dayFocus >= 1200) {
@@ -4030,10 +4344,11 @@ class StorageService {
    * Calculates 7-day comprehensive weekly productivity metrics, trends, and category distribution.
    */
   public calculateWeeklyProductivity(dateInWeekStr: string): WeeklyProductivityData {
-    const dObj = parseDateKey(dateInWeekStr);
-    const dayOfWeek = (dObj.getDay() + 6) % 7; // Monday = 0
-    const monday = new Date(dObj);
-    monday.setDate(dObj.getDate() - dayOfWeek);
+    const safeWeekDate = isValidCalendarDateKey(dateInWeekStr) ? dateInWeekStr : getCurrentIST().dateStr;
+    const [wY, wM, wD] = safeWeekDate.split('-').map(Number);
+    const dayOfWeek = (new Date(Date.UTC(wY, wM - 1, wD)).getUTCDay() + 6) % 7; // Monday = 0
+    const mondayKey = shiftDateKey(safeWeekDate, -dayOfWeek);
+    const monthNamesShort = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
     const dailyBreakdown: WeeklyDayScore[] = [];
     let totalScoreSum = 0;
@@ -4066,9 +4381,8 @@ class StorageService {
     };
 
     for (let i = 0; i < 7; i++) {
-      const currentDay = new Date(monday);
-      currentDay.setDate(monday.getDate() + i);
-      const dayStr = formatDateKey(currentDay);
+      const dayStr = shiftDateKey(mondayKey, i);
+      const [, dm, dd] = dayStr.split('-').map(Number);
       const dayScore = this.calculateDailyProductivityScore(dayStr);
 
       totalScoreSum += dayScore.totalScore;
@@ -4079,7 +4393,7 @@ class StorageService {
       totalTop3Planned += dayScore.top3Total;
 
       const dayName = dayNames[i];
-      const fullDateLabel = `${dayName}, ${currentDay.toLocaleString('en-US', { month: 'short' })} ${currentDay.getDate()}`;
+      const fullDateLabel = `${dayName}, ${monthNamesShort[dm - 1]} ${dd}`;
 
       if (dayScore.totalScore > bestDay.score) {
         bestDay = {
@@ -4125,11 +4439,11 @@ class StorageService {
       });
     }
 
-    const sunday = new Date(monday);
-    sunday.setDate(monday.getDate() + 6);
-    const weekStartDate = formatDateKey(monday);
-    const weekEndDate = formatDateKey(sunday);
-    const weekLabel = `${monday.toLocaleString('en-US', { month: 'short' })} ${monday.getDate()} – ${sunday.toLocaleString('en-US', { month: 'short' })} ${sunday.getDate()}, ${monday.getFullYear()}`;
+    const weekStartDate = mondayKey;
+    const weekEndDate = shiftDateKey(mondayKey, 6);
+    const [mY, mM, mD] = weekStartDate.split('-').map(Number);
+    const [, sM, sD] = weekEndDate.split('-').map(Number);
+    const weekLabel = `${monthNamesShort[mM - 1]} ${mD} – ${monthNamesShort[sM - 1]} ${sD}, ${mY}`;
 
     const averageScore = Math.round(totalScoreSum / 7);
 
@@ -4174,12 +4488,10 @@ class StorageService {
    * English   3h 15m
    */
   public getWeeklySubjectStudyTime(dateInWeekStr: string): SubjectStudyTime[] {
-    const dObj = parseDateKey(dateInWeekStr);
-    const dayOfWeek = (dObj.getDay() + 6) % 7; // Monday = 0
-    const monday = new Date(dObj);
-    monday.setDate(dObj.getDate() - dayOfWeek);
-    const sunday = new Date(monday);
-    sunday.setDate(monday.getDate() + 6);
+    const safeWeekDate = isValidCalendarDateKey(dateInWeekStr) ? dateInWeekStr : getCurrentIST().dateStr;
+    const [wY, wM, wD] = safeWeekDate.split('-').map(Number);
+    const dayOfWeek = (new Date(Date.UTC(wY, wM - 1, wD)).getUTCDay() + 6) % 7; // Monday = 0
+    const mondayKey = shiftDateKey(safeWeekDate, -dayOfWeek);
 
     const subjectColors: Record<string, string> = {
       GK: '#059669', // Emerald
@@ -4191,13 +4503,11 @@ class StorageService {
     };
 
     const studyTasks: Array<{ item: DailySummaryItem; date: string }> = [];
-    const dayCursor = new Date(monday);
     for (let offset = 0; offset < 7; offset += 1) {
-      const dayKey = formatDateKey(dayCursor);
+      const dayKey = shiftDateKey(mondayKey, offset);
       studyTasks.push(...this.getDayItems(dayKey)
         .filter((item) => item.isStudySession && item.studySubject && item.completed)
         .map((item) => ({ item, date: dayKey })));
-      dayCursor.setDate(dayCursor.getDate() + 1);
     }
 
     // Map to aggregate stats
@@ -4279,33 +4589,30 @@ class StorageService {
     const allHabits = this.getHabits();
     const allCompletions = this.getHabitCompletions();
 
-    const targetObj = parseDateKey(targetDateStr);
+    const safeTargetDate = isValidCalendarDateKey(targetDateStr) ? targetDateStr : getCurrentIST().dateStr;
     const dateList: string[] = [];
 
     if (windowType === 'trailing7') {
-      // 7 days ending on targetDateStr
+      // 7 days ending on safeTargetDate
       for (let i = 6; i >= 0; i--) {
-        const d = new Date(targetObj);
-        d.setDate(targetObj.getDate() - i);
-        dateList.push(formatDateKey(d));
+        dateList.push(shiftDateKey(safeTargetDate, -i));
       }
     } else {
-      // Monday to Sunday calendar week
-      const dayOfWeek = (targetObj.getDay() + 6) % 7; // Monday = 0
-      const monday = new Date(targetObj);
-      monday.setDate(targetObj.getDate() - dayOfWeek);
+      // Monday to Sunday calendar week (pure UTC calendar math)
+      const [tY, tM, tD] = safeTargetDate.split('-').map(Number);
+      const dayOfWeek = (new Date(Date.UTC(tY, tM - 1, tD)).getUTCDay() + 6) % 7; // Monday = 0
+      const mondayKey = shiftDateKey(safeTargetDate, -dayOfWeek);
       for (let i = 0; i < 7; i++) {
-        const d = new Date(monday);
-        d.setDate(monday.getDate() + i);
-        dateList.push(formatDateKey(d));
+        dateList.push(shiftDateKey(mondayKey, i));
       }
     }
 
+    const monthNamesShort = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     const startDateStr = dateList[0];
     const endDateStr = dateList[dateList.length - 1];
-    const startObj = parseDateKey(startDateStr);
-    const endObj = parseDateKey(endDateStr);
-    const weekLabel = `${startObj.toLocaleString('en-US', { month: 'short' })} ${startObj.getDate()} – ${endObj.toLocaleString('en-US', { month: 'short' })} ${endObj.getDate()}, ${endObj.getFullYear()}`;
+    const [, sM, sD] = startDateStr.split('-').map(Number);
+    const [eY, eM, eD] = endDateStr.split('-').map(Number);
+    const weekLabel = `${monthNamesShort[sM - 1]} ${sD} – ${monthNamesShort[eM - 1]} ${eD}, ${eY}`;
 
     // Aggregates across the 7 days
     let tasksCompleted = 0;
@@ -5684,8 +5991,30 @@ class StorageService {
             }
           }
           if (Array.isArray(data.focusSessions)) {
-            const localFocusSessions = this.getFocusSessions();
-            const mergedFocusSessions = mergeFocusSessions(data.focusSessions, localFocusSessions);
+            const pendingFocusOps = this.getPendingFocusMutations();
+            const pendingDeleteIds = new Set(
+              pendingFocusOps.filter((op) => op.method === 'DELETE').map((op) => op.sessionId)
+            );
+            const pendingUpsertMap = new Map<string, FocusSession>();
+            for (const op of pendingFocusOps) {
+              if ((op.method === 'POST' || op.method === 'PATCH') && op.body) {
+                pendingUpsertMap.set(op.sessionId, op.body);
+              }
+            }
+            const filteredServer = data.focusSessions.filter(
+              (s: FocusSession) => s && !pendingDeleteIds.has(s.id)
+            );
+            const localFocusSessions = this.getFocusSessions().filter(
+              (s) => !pendingDeleteIds.has(s.id)
+            );
+            const mergedFocusSessions = mergeFocusSessions(filteredServer, localFocusSessions).map(
+              (s) => pendingUpsertMap.get(s.id) || s
+            );
+            for (const [id, opSession] of pendingUpsertMap.entries()) {
+              if (!mergedFocusSessions.some((s) => s.id === id)) {
+                mergedFocusSessions.unshift(opSession);
+              }
+            }
             localStorage.setItem(STORAGE_KEYS.FOCUS_SESSIONS, JSON.stringify(mergedFocusSessions.slice(0, 200)));
           }
           if (data.dailyPriorities && typeof data.dailyPriorities === 'object') {
@@ -5695,14 +6024,24 @@ class StorageService {
             const userId = this.getAuthenticatedUserId();
             const localNotes = this.getAllDailyNotes(userId);
             const serverNotes = data.dailyNotes as Record<string, string>;
-            // Smart merge: start with server notes, but preserve local non-empty notes if server has empty or missing
+            const pendingNoteDates = new Map(
+              this.getPendingNoteMutations(userId).map((op) => [op.date, op.notes])
+            );
+            // Smart merge: start with server notes, preserve pending offline edits & local non-empty notes
             const mergedNotes: Record<string, string> = { ...serverNotes };
             let hasLocalToSync = false;
             for (const [date, noteText] of Object.entries(localNotes)) {
+              if (pendingNoteDates.has(date)) {
+                mergedNotes[date] = pendingNoteDates.get(date) ?? noteText;
+                continue;
+              }
               if (noteText && noteText.trim().length > 0 && (!mergedNotes[date] || mergedNotes[date].trim().length === 0)) {
                 mergedNotes[date] = noteText;
                 hasLocalToSync = true;
               }
+            }
+            for (const [pendingDate, pendingText] of pendingNoteDates.entries()) {
+              mergedNotes[pendingDate] = pendingText;
             }
             localStorage.setItem(this.getDailyNotesStorageKey(userId), JSON.stringify(mergedNotes));
             const dates = new Set([...Object.keys(localNotes), ...Object.keys(mergedNotes)]);
@@ -6013,7 +6352,7 @@ class StorageService {
     this.hasUnsyncedSnapshot = false;
     this.lastSyncedPayloadHash = '';
     this.inMemoryMockTests.clear();
-    this.syllabusPlansReadonlyCache = { key: '', raw: null, value: [] };
+    this.clearInMemoryCaches();
 
     const hasPreservedOps =
       preserveOutboxes &&
@@ -6087,18 +6426,41 @@ class StorageService {
     return this.hasUnsyncedSnapshot;
   }
 
+  public getPendingSyncBreakdown(userId?: string): {
+    tasks: number;
+    syllabus: number;
+    focus: number;
+    notes: number;
+    snapshot: number;
+    total: number;
+  } {
+    const tasks = this.getPendingTaskMutations(userId).length;
+    const syllabus = this.getPendingSyllabusMutations(userId).length;
+    const focus = this.getPendingFocusMutations(userId).length;
+    const notes = this.getPendingNoteMutations(userId).length;
+    const outboxCount = tasks + syllabus + focus + notes;
+    const snapshot = outboxCount === 0 && this.hasUnsyncedSnapshot ? 1 : 0;
+    return {
+      tasks,
+      syllabus,
+      focus,
+      notes,
+      snapshot,
+      total: outboxCount + snapshot,
+    };
+  }
+
   public getTotalPendingSyncCount(userId?: string): number {
-    const taskCount = this.getPendingTaskMutations(userId).length;
-    const syllabusCount = this.getPendingSyllabusMutations(userId).length;
-    const outboxCount = taskCount + syllabusCount;
-    if (outboxCount > 0) {
-      return outboxCount;
-    }
-    return this.hasUnsyncedSnapshot ? 1 : 0;
+    return this.getPendingSyncBreakdown(userId).total;
   }
 
   public hasAnyPendingOutboxMutations(userId?: string): boolean {
-    return this.hasPendingTaskMutations(userId) || this.hasPendingSyllabusMutations(userId);
+    return (
+      this.hasPendingTaskMutations(userId) ||
+      this.hasPendingSyllabusMutations(userId) ||
+      this.hasPendingFocusMutations(userId) ||
+      this.hasPendingNoteMutations(userId)
+    );
   }
 
   public getSyncStatus(): 'synced' | 'syncing' | 'offline_pending' | 'offline' | 'error' {
@@ -6656,6 +7018,224 @@ class StorageService {
     return filtered.slice();
   }
 
+  // --- FOCUS SESSION DURABLE OUTBOX ---
+  private pendingFocusFlushPromise: Promise<boolean> | null = null;
+
+  private getPendingFocusOpsStorageKey(userId?: string): string {
+    const effective = (userId || this.getAuthenticatedUserId() || 'usr_default').toLowerCase().trim();
+    return `habits_pending_focus_ops_${effective}`;
+  }
+
+  public getPendingFocusMutations(userId?: string): Array<{
+    id: string;
+    userId: string;
+    method: 'POST' | 'PATCH' | 'DELETE';
+    sessionId: string;
+    body?: FocusSession;
+    updatedAt: string;
+    attempts: number;
+  }> {
+    if (typeof localStorage === 'undefined') return [];
+    const effective = userId || this.getAuthenticatedUserId();
+    if (!effective || effective === 'usr_default') return [];
+    try {
+      const raw = localStorage.getItem(this.getPendingFocusOpsStorageKey(effective));
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed)
+        ? parsed.filter((op) => op && typeof op.sessionId === 'string' && op.method)
+        : [];
+    } catch {
+      return [];
+    }
+  }
+
+  public hasPendingFocusMutations(userId?: string): boolean {
+    return this.getPendingFocusMutations(userId).length > 0;
+  }
+
+  private savePendingFocusMutations(
+    ops: Array<{
+      id: string;
+      userId: string;
+      method: 'POST' | 'PATCH' | 'DELETE';
+      sessionId: string;
+      body?: FocusSession;
+      updatedAt: string;
+      attempts: number;
+    }>,
+    userId?: string
+  ): void {
+    if (typeof localStorage === 'undefined') return;
+    const effective = userId || this.getAuthenticatedUserId();
+    if (!effective || effective === 'usr_default') return;
+    const key = this.getPendingFocusOpsStorageKey(effective);
+    try {
+      if (ops.length === 0) {
+        localStorage.removeItem(key);
+      } else {
+        localStorage.setItem(key, JSON.stringify(ops));
+      }
+    } catch {
+      // ignore quota error
+    }
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('habits:focus_pending_changed', { detail: { count: ops.length } }));
+    }
+  }
+
+  private enqueuePendingFocusMutation(
+    userId: string,
+    method: 'POST' | 'PATCH' | 'DELETE',
+    sessionId: string,
+    body?: FocusSession
+  ): string | null {
+    if (!userId || userId === 'usr_default' || !sessionId) return null;
+    const ops = this.getPendingFocusMutations(userId);
+    const existingIdx = ops.findIndex((op) => op.sessionId === sessionId);
+    const nowIso = new Date().toISOString();
+
+    if (existingIdx >= 0) {
+      const existing = ops[existingIdx];
+      if (method === 'DELETE') {
+        if (existing.method === 'POST') {
+          // Never reached the server — cancel cleanly without wasted network call
+          ops.splice(existingIdx, 1);
+          this.savePendingFocusMutations(ops, userId);
+          return null;
+        }
+        ops[existingIdx] = {
+          ...existing,
+          method: 'DELETE',
+          body: undefined,
+          updatedAt: nowIso,
+        };
+      } else if (method === 'PATCH' && existing.method === 'POST') {
+        // Keep POST with latest edited payload
+        ops[existingIdx] = {
+          ...existing,
+          method: 'POST',
+          body,
+          updatedAt: nowIso,
+        };
+      } else {
+        ops[existingIdx] = {
+          ...existing,
+          method,
+          body,
+          updatedAt: nowIso,
+        };
+      }
+      this.savePendingFocusMutations(ops, userId);
+      return nowIso;
+    }
+
+    ops.push({
+      id: `focus_op_${sessionId}`,
+      userId,
+      method,
+      sessionId,
+      ...(body ? { body } : {}),
+      updatedAt: nowIso,
+      attempts: 0,
+    });
+    this.savePendingFocusMutations(ops, userId);
+    return nowIso;
+  }
+
+  private removePendingFocusMutation(userId: string, sessionId: string, expectedUpdatedAt?: string | null): void {
+    const ops = this.getPendingFocusMutations(userId);
+    if (ops.length === 0) return;
+    const filtered = ops.filter((op) => {
+      if (op.sessionId !== sessionId) return true;
+      if (expectedUpdatedAt && op.updatedAt > expectedUpdatedAt) return true;
+      return false;
+    });
+    if (filtered.length !== ops.length) {
+      this.savePendingFocusMutations(filtered, userId);
+    }
+  }
+
+  public async flushPendingFocusMutations(): Promise<boolean> {
+    if (typeof window === 'undefined') return true;
+    const userId = this.getAuthenticatedUserId();
+    if (!userId || userId === 'usr_default') return true;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
+    if (this.pendingFocusFlushPromise) return this.pendingFocusFlushPromise;
+
+    const run = async (): Promise<boolean> => {
+      const ops = this.getPendingFocusMutations(userId);
+      if (ops.length === 0) return true;
+
+      let allOk = true;
+      for (const op of ops) {
+        if (this.getAuthenticatedUserId() !== userId) return false;
+        try {
+          let res: Response;
+          if (op.method === 'DELETE') {
+            res = await authenticatedFetch(`/api/focus/${encodeURIComponent(op.sessionId)}`, {
+              method: 'DELETE',
+            });
+          } else if (op.method === 'PATCH' && op.body) {
+            res = await authenticatedFetch(`/api/focus/${encodeURIComponent(op.sessionId)}`, {
+              method: 'PATCH',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(op.body),
+            });
+            if (res.status === 404) {
+              res = await authenticatedFetch('/api/focus', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(op.body),
+              });
+            }
+          } else {
+            res = await authenticatedFetch('/api/focus', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(op.body),
+            });
+          }
+
+          if (res.ok || (op.method === 'DELETE' && res.status === 404)) {
+            this.removePendingFocusMutation(userId, op.sessionId, op.updatedAt);
+            continue;
+          }
+
+          const isPermanent = res.status >= 400 && res.status < 500 && res.status !== 401 && res.status !== 408 && res.status !== 429;
+          if (isPermanent) {
+            this.removePendingFocusMutation(userId, op.sessionId, op.updatedAt);
+          } else {
+            allOk = false;
+            this.emitSyncFailedEvent({
+              source: 'focus_outbox',
+              status: res.status,
+              statusCode: res.status,
+              authRequired: res.status === 401,
+              error: res.status === 401
+                ? 'Session expired — sign in again to sync queued focus sessions.'
+                : `Could not sync focus session (HTTP ${res.status}).`,
+            });
+            break;
+          }
+        } catch (err: any) {
+          allOk = false;
+          this.emitSyncFailedEvent({
+            source: 'focus_outbox',
+            error: err?.message || 'Network error while syncing focus sessions.',
+          });
+          break;
+        }
+      }
+      return allOk && this.getPendingFocusMutations(userId).length === 0;
+    };
+
+    this.pendingFocusFlushPromise = run().finally(() => {
+      this.pendingFocusFlushPromise = null;
+    });
+    return this.pendingFocusFlushPromise;
+  }
+
   public saveFocusSession(session: FocusSession): void {
     if (typeof window === 'undefined') return;
     const current = this.getFocusSessions();
@@ -6683,14 +7263,37 @@ class StorageService {
     }
     localStorage.setItem(STORAGE_KEYS.FOCUS_SESSIONS, JSON.stringify(updated.slice(0, 200)));
 
-    // Synchronously send to backend /api/focus and trigger full background sync
-    authenticatedFetch('/api/focus', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(sessionWithUser),
-    }).catch((err) => {
-      console.warn('[StorageService] Focus session server sync fallback:', err?.message);
-    });
+    // Queue durably first so offline or interrupted saves survive reload
+    const opTimestamp = this.enqueuePendingFocusMutation(userId, 'POST', sessionWithUser.id, sessionWithUser);
+
+    // Attempt immediate server write when online
+    if (typeof navigator === 'undefined' || navigator.onLine !== false) {
+      authenticatedFetch('/api/focus', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(sessionWithUser),
+      })
+        .then((res) => {
+          if (res && res.ok) {
+            this.removePendingFocusMutation(userId, sessionWithUser.id, opTimestamp);
+          } else if (res) {
+            this.emitSyncFailedEvent({
+              source: 'focus_save',
+              status: res.status,
+              statusCode: res.status,
+              authRequired: res.status === 401,
+              error: `Focus session saved locally; retry pending (HTTP ${res.status}).`,
+            });
+          }
+        })
+        .catch((err) => {
+          console.warn('[StorageService] Focus session server sync fallback:', err?.message);
+          this.emitSyncFailedEvent({
+            source: 'focus_save',
+            error: 'Focus session saved locally; will sync when online.',
+          });
+        });
+    }
 
     // Update linked syllabus topic study minutes (Phase 5 & Phase 8), avoiding double-adds on duplicate session IDs
     let linkedTopicId = session.syllabusTopicId;
@@ -6713,20 +7316,172 @@ class StorageService {
       }
     }
 
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent('habits:focus_sessions_updated', {
+          detail: { action: existingSession ? 'update' : 'create', session: sessionWithUser },
+        })
+      );
+    }
+
     this.syncWithServer(false);
+  }
+
+  public updateFocusSession(
+    id: string,
+    patch: Partial<FocusSession>
+  ): FocusSession | null {
+    if (typeof window === 'undefined' || !id || !id.trim()) return null;
+    const current = this.getFocusSessions();
+    const existingIndex = current.findIndex((s) => s.id === id);
+    if (existingIndex < 0) return null;
+
+    const existing = current[existingIndex];
+    const userId = this.getAuthenticatedUserId();
+    const todayIST = getCurrentIST().dateStr;
+    const nextDate = patch.date && /^\d{4}-\d{2}-\d{2}$/.test(patch.date) && patch.date <= todayIST
+      ? patch.date
+      : existing.date;
+    const nextSeconds =
+      typeof patch.actualSecondsSpent === 'number' && Number.isFinite(patch.actualSecondsSpent) && patch.actualSecondsSpent > 0
+        ? Math.min(86400, Math.round(patch.actualSecondsSpent))
+        : existing.actualSecondsSpent;
+    const isHabit = patch.isHabit !== undefined ? Boolean(patch.isHabit) : Boolean(existing.isHabit);
+    const normalizedHabitId = isHabit
+      ? normalizeHabitId(patch.habitId || patch.taskId || existing.habitId || existing.taskId)
+      : patch.habitId;
+
+    const merged: FocusSession = {
+      ...existing,
+      ...patch,
+      id: existing.id,
+      userId: userId || existing.userId,
+      date: nextDate,
+      actualSecondsSpent: nextSeconds,
+      isHabit,
+      ...(normalizedHabitId ? { habitId: normalizedHabitId } : {}),
+      taskTitle:
+        typeof patch.taskTitle === 'string' && patch.taskTitle.trim()
+          ? patch.taskTitle.trim().slice(0, 200)
+          : existing.taskTitle,
+      targetFocusMinutes:
+        typeof patch.targetFocusMinutes === 'number' && Number.isFinite(patch.targetFocusMinutes) && patch.targetFocusMinutes > 0
+          ? Math.round(patch.targetFocusMinutes)
+          : Math.max(1, Math.round(nextSeconds / 60)),
+    };
+    merged.entityType = resolveFocusSessionEntityType(merged);
+
+    const updated = [...current];
+    updated[existingIndex] = merged;
+    localStorage.setItem(STORAGE_KEYS.FOCUS_SESSIONS, JSON.stringify(updated.slice(0, 200)));
+
+    const opTimestamp = this.enqueuePendingFocusMutation(userId, 'PATCH', merged.id, merged);
+
+    if (typeof navigator === 'undefined' || navigator.onLine !== false) {
+      authenticatedFetch(`/api/focus/${encodeURIComponent(merged.id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(merged),
+      })
+        .then((res) => {
+          if (res && res.status === 404) {
+            return authenticatedFetch('/api/focus', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(merged),
+            });
+          }
+          return res;
+        })
+        .then((res) => {
+          if (res && res.ok) {
+            this.removePendingFocusMutation(userId, merged.id, opTimestamp);
+          } else if (res) {
+            this.emitSyncFailedEvent({
+              source: 'focus_update',
+              status: res.status,
+              statusCode: res.status,
+              authRequired: res.status === 401,
+              error: `Session update saved locally; retry pending (HTTP ${res.status}).`,
+            });
+          }
+        })
+        .catch((err) => {
+          console.warn('[StorageService] Focus session update fallback:', err?.message);
+          this.emitSyncFailedEvent({
+            source: 'focus_update',
+            error: 'Session update saved locally; will sync when online.',
+          });
+        });
+    }
+
+    // Keep linked syllabus topic time aligned on positive deltas
+    const linkedTopicId =
+      merged.syllabusTopicId ||
+      (merged.taskId?.startsWith('syl_task_') ? merged.taskId.slice('syl_task_'.length) : undefined);
+    if (linkedTopicId) {
+      const nextMinutes = secondsToTrackedMinutes(merged.actualSecondsSpent);
+      const prevMinutes = secondsToTrackedMinutes(existing.actualSecondsSpent);
+      const deltaMinutes = nextMinutes - prevMinutes;
+      if (deltaMinutes > 0) {
+        this.addStudyTimeToTopic(linkedTopicId, deltaMinutes);
+      }
+    }
+
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent('habits:focus_sessions_updated', {
+          detail: { action: 'update', session: merged },
+        })
+      );
+    }
+
+    this.syncWithServer(false);
+    return merged;
   }
 
   public deleteFocusSession(id: string): void {
     if (typeof window === 'undefined') return;
+    const userId = this.getAuthenticatedUserId();
     const current = this.getFocusSessions();
     const filtered = current.filter((s) => s.id !== id);
     localStorage.setItem(STORAGE_KEYS.FOCUS_SESSIONS, JSON.stringify(filtered));
 
-    authenticatedFetch(`/api/focus/${id}`, {
-      method: 'DELETE',
-    }).catch((err) => {
-      console.warn('[StorageService] Focus session delete fallback:', err?.message);
-    });
+    const opTimestamp = this.enqueuePendingFocusMutation(userId, 'DELETE', id);
+
+    if (opTimestamp !== null && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
+      authenticatedFetch(`/api/focus/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+      })
+        .then((res) => {
+          if (res && (res.ok || res.status === 404)) {
+            this.removePendingFocusMutation(userId, id, opTimestamp);
+          } else if (res) {
+            this.emitSyncFailedEvent({
+              source: 'focus_delete',
+              status: res.status,
+              statusCode: res.status,
+              authRequired: res.status === 401,
+              error: `Session delete queued locally; retry pending (HTTP ${res.status}).`,
+            });
+          }
+        })
+        .catch((err) => {
+          console.warn('[StorageService] Focus session delete fallback:', err?.message);
+          this.emitSyncFailedEvent({
+            source: 'focus_delete',
+            error: 'Session delete queued locally; will sync when online.',
+          });
+        });
+    }
+
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent('habits:focus_sessions_updated', {
+          detail: { action: 'delete', id },
+        })
+      );
+    }
 
     this.syncWithServer(false);
   }
@@ -10333,8 +11088,8 @@ class StorageService {
         for (const chap of sub.chapters || []) {
           for (const topic of chap.topics || []) {
             if (topic.id === topicId) {
-              topic.studyTimeMinutes = (topic.studyTimeMinutes || 0) + minutes;
-              if (topic.status === 'not_started') {
+              topic.studyTimeMinutes = Math.max(0, (topic.studyTimeMinutes || 0) + minutes);
+              if (minutes > 0 && topic.status === 'not_started') {
                 topic.status = 'in_progress';
               }
               topic.updatedAt = new Date().toISOString();

@@ -1,4 +1,5 @@
 import type { Request, Response, NextFunction } from 'express';
+import { timingSafeEqual } from 'node:crypto';
 import { authService, type AuthSessionUser } from '../services/authService.ts';
 import { dbService } from '../services/dbService.ts';
 
@@ -21,8 +22,14 @@ export function getCookieFromRequest(req: Request, name: string): string | null 
   const cookieHeader = req.headers.cookie;
   if (!cookieHeader) return null;
 
-  const match = cookieHeader.match(new RegExp(`(?:^|;\\s*)${name}=([^;]*)`));
-  return match ? decodeURIComponent(match[1]) : null;
+  const escapedName = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const match = cookieHeader.match(new RegExp(`(?:^|;\\s*)${escapedName}=([^;]*)`));
+  if (!match) return null;
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -96,6 +103,9 @@ export async function verifyRequestAuthWithStatus(
   // Authoritative database role always supersedes any stale role claim in the JWT
   if (state.role) {
     user.role = state.role;
+  }
+  if (state.authProvider) {
+    user.authProvider = state.authProvider;
   }
   return { user };
 }
@@ -371,10 +381,17 @@ export async function requireAuthOrCronSecret(req: Request, res: Response, next:
   const authHeader = req.headers.authorization;
   const querySecret = typeof req.query.secret === 'string' ? req.query.secret.trim() : '';
 
-  // 1. Check CRON_SECRET if configured
+  // 1. Check CRON_SECRET if configured (constant-time comparison)
   if (configuredSecret) {
-    const bearerMatch = authHeader && authHeader.startsWith('Bearer ') && authHeader.slice(7).trim() === configuredSecret;
-    const queryMatch = querySecret === configuredSecret;
+    const safeEqual = (candidate: string): boolean => {
+      if (!candidate) return false;
+      const a = Buffer.from(candidate, 'utf8');
+      const b = Buffer.from(configuredSecret, 'utf8');
+      return a.length === b.length && timingSafeEqual(a, b);
+    };
+    const bearerToken = authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const bearerMatch = safeEqual(bearerToken);
+    const queryMatch = safeEqual(querySecret);
     if (bearerMatch || queryMatch) {
       return next();
     }

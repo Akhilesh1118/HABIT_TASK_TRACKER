@@ -12,7 +12,9 @@ export interface IUser extends Document {
   lastLoginAt?: Date;
   isDeactivated?: boolean;
   deactivatedAt?: Date | null;
+  suspensionSource?: 'admin' | 'self' | null;
   tokenVersion?: number;
+  authProvider?: 'password' | 'google';
 }
 
 const UserSchema: Schema = new Schema(
@@ -87,9 +89,19 @@ const UserSchema: Schema = new Schema(
       type: Date,
       default: null,
     },
+    suspensionSource: {
+      type: String,
+      enum: ['admin', 'self'],
+      default: null,
+    },
     tokenVersion: {
       type: Number,
       default: 0,
+    },
+    authProvider: {
+      type: String,
+      enum: ['password', 'google'],
+      default: undefined,
     },
   },
   {

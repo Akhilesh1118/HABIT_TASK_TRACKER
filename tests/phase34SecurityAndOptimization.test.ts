@@ -387,7 +387,8 @@ test('Phase 3.4 Step 1: All 4 admin diagnostic endpoints reject revoked admin to
       const req: any = { url: h.url, headers: { authorization: `Bearer ${validAdminToken}` }, cookies: {} };
       const res = createMockRes();
       await h.fn(req, res as any);
-      assert.equal(res.statusCode, 200, `${h.name} should return 200 for active admin`);
+      const expectedStatus = h.url.includes('__kind=db') ? 503 : 200;
+      assert.equal(res.statusCode, expectedStatus, `${h.name} should return ${expectedStatus} for active admin`);
       assert.equal(res.headers['cache-control'], 'no-store', `${h.name} must set Cache-Control: no-store`);
       assert.ok(res.body && typeof res.body.status === 'string', `${h.name} preserves status field`);
     }

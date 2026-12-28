@@ -572,7 +572,22 @@ describe('Master Phase 9 — Complete Reliability & Security Regression Suite', 
     assert.ok(html.includes('Study: Triangles Today'), 'Today syllabus topic must render in TodayTasksPage');
     assert.ok(html.includes('Study: Circles Overdue'), 'Overdue syllabus topic must render in TodayTasksPage');
     assert.ok(html.includes('Overdue'), 'Overdue badge must render for overdue syllabus topic');
-    assert.equal(html.includes('Trigonometry Future'), false, 'Future syllabus topic must NOT render in TodayTasksPage');
+    assert.equal(
+      todayItems.some((i) => i.title.includes('Trigonometry Future')),
+      false,
+      'Future syllabus topic must NOT be included in scheduled Today day items'
+    );
+    const suggestedSectionMarker = html.indexOf('Suggested');
+    const scheduledListHtml = suggestedSectionMarker !== -1 ? html.slice(0, suggestedSectionMarker) : html;
+    assert.equal(
+      scheduledListHtml.includes('Trigonometry Future'),
+      false,
+      'Future syllabus topic must NOT render in the scheduled Today task list'
+    );
+    assert.ok(
+      html.includes('Trigonometry Future'),
+      'Suggested Queue may recommend upcoming incomplete syllabus topics'
+    );
     assert.equal(
       todayItems.filter((i) => i.title === 'Study: Triangles Today').length,
       1,

@@ -330,6 +330,36 @@ async function startServer() {
       });
     }
 
+    // Prevent stale browser/proxy caching of Vite dev modules and pre-bundled deps across restarts
+    // (mixed ?v= hashes between react-dom_client.js and lazy-loaded components load duplicate React instances).
+    app.use((req: Request, res: Response, next) => {
+      const p = req.path || '';
+      const isDevModuleOrHtml =
+        p === '/' ||
+        p === '/index.html' ||
+        p.startsWith('/src/') ||
+        p.startsWith('/node_modules/.vite/') ||
+        p.startsWith('/@vite/') ||
+        p.startsWith('/@fs/') ||
+        p.startsWith('/@id/') ||
+        p === '/@react-refresh';
+
+      if (isDevModuleOrHtml) {
+        const noStoreValue = 'no-store, no-cache, must-revalidate';
+        const originalSetHeader = res.setHeader.bind(res);
+        res.setHeader = ((name: string, value: number | string | readonly string[]) => {
+          if (name.toLowerCase() === 'cache-control') {
+            return originalSetHeader('Cache-Control', noStoreValue);
+          }
+          return originalSetHeader(name, value);
+        }) as typeof res.setHeader;
+        originalSetHeader('Cache-Control', noStoreValue);
+        originalSetHeader('Pragma', 'no-cache');
+        originalSetHeader('Expires', '0');
+      }
+      next();
+    });
+
     app.use(vite.middlewares);
   } else {
     const distPath = path.join(process.cwd(), 'dist');

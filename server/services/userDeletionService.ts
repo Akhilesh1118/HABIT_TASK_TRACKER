@@ -272,7 +272,7 @@ export class UserDeletionService {
         return {
           success: false,
           statusCode: 500,
-          error: `Database failure during cascade deletion: ${mongoErr?.message || 'Unknown database error'}`,
+          error: 'Database failure during cascade deletion',
         };
       }
     }

@@ -8,10 +8,11 @@ const FORM_CONTENT_TYPES = [
   'text/plain',
 ];
 
-function extractHost(urlLike: string): string | null {
+function extractOrigin(urlLike: string): string | null {
   try {
     const parsed = new URL(urlLike);
-    return parsed.host.toLowerCase();
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    return parsed.origin.toLowerCase();
   } catch {
     return null;
   }
@@ -27,37 +28,76 @@ function getRequestHost(req: Request): string | null {
   return rawHost.split(',')[0].trim().toLowerCase();
 }
 
-function getAllowedOriginHosts(): Set<string> {
+function getRequestProtocol(req: Request): 'http' | 'https' {
+  const forwardedProto = req.headers['x-forwarded-proto'];
+  const rawProto = Array.isArray(forwardedProto) ? forwardedProto[0] : forwardedProto;
+  if (typeof rawProto === 'string' && rawProto.trim()) {
+    const first = rawProto.split(',')[0].trim().toLowerCase();
+    if (first === 'https' || first === 'http') return first;
+  }
+  const reqProto = (req.protocol || '').toLowerCase();
+  if (reqProto === 'https' || reqProto === 'http') return reqProto;
+  if (process.env.VERCEL || process.env.NODE_ENV === 'production') return 'https';
+  return 'http';
+}
+
+function getRequestOrigin(req: Request): string | null {
+  const host = getRequestHost(req);
+  if (!host) return null;
+  return extractOrigin(`${getRequestProtocol(req)}://${host}`);
+}
+
+function getAllowedOrigins(): Set<string> {
   const configured = (process.env.ALLOWED_ORIGINS || '')
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean);
 
-  const hosts = new Set<string>();
+  const origins = new Set<string>();
   for (const item of configured) {
-    const host = extractHost(item);
-    if (host) hosts.add(host);
+    const origin = extractOrigin(item);
+    if (origin) origins.add(origin);
   }
-  const appUrlHost = process.env.APP_URL ? extractHost(process.env.APP_URL.trim()) : null;
-  if (appUrlHost) {
-    hosts.add(appUrlHost);
+  const appUrlOrigin = process.env.APP_URL ? extractOrigin(process.env.APP_URL.trim()) : null;
+  if (appUrlOrigin) {
+    origins.add(appUrlOrigin);
   }
   const proxyHosts = (process.env.NG_ALLOWED_HOSTS || '')
     .split(',')
     .map((s) => s.trim().toLowerCase())
     .filter((s) => /^[a-z0-9.-]+(?::\d+)?$/i.test(s));
   for (const host of proxyHosts) {
-    hosts.add(host);
+    const httpsOrigin = extractOrigin(`https://${host}`);
+    if (httpsOrigin) origins.add(httpsOrigin);
     if (host.startsWith('ais-dev-')) {
-      hosts.add(host.replace(/^ais-dev-/, 'ais-pre-'));
+      const preOrigin = extractOrigin(`https://${host.replace(/^ais-dev-/, 'ais-pre-')}`);
+      if (preOrigin) origins.add(preOrigin);
     }
   }
-  return hosts;
+  return origins;
+}
+
+function isOriginAllowed(
+  candidateOrigin: string | null,
+  requestOrigin: string | null,
+  requestHost: string | null,
+  allowedOrigins: Set<string>
+): boolean {
+  if (!candidateOrigin) return false;
+  if (requestOrigin && candidateOrigin === requestOrigin) return true;
+  if (allowedOrigins.has(candidateOrigin)) return true;
+  // Local dev convenience: allow matching hostname+port across http when x-forwarded-proto is absent
+  if (!process.env.VERCEL && process.env.NODE_ENV !== 'production' && requestHost) {
+    const httpLocal = extractOrigin(`http://${requestHost}`);
+    if (httpLocal && candidateOrigin === httpLocal) return true;
+  }
+  return false;
 }
 
 /**
- * Validates that state-changing API requests originate from the same origin (or an explicitly
- * configured allowlist) and blocks cross-site CSRF submissions against cookie-authenticated routes.
+ * Validates that state-changing API requests originate from the same origin (protocol + host + port)
+ * or an explicitly configured allowlist, and blocks cross-site CSRF submissions against
+ * cookie-authenticated routes.
  */
 export function verifyCsrfRequest(req: Request): { ok: boolean; error?: string } {
   const method = (req.method || 'GET').toUpperCase();
@@ -72,39 +112,36 @@ export function verifyCsrfRequest(req: Request): { ok: boolean; error?: string }
   }
 
   const requestHost = getRequestHost(req);
-  const allowedHosts = getAllowedOriginHosts();
+  const requestOrigin = getRequestOrigin(req);
+  const allowedOrigins = getAllowedOrigins();
 
-  // 2. Validate Origin header when present (always sent by browsers on cross-site mutations)
+  // 2. Validate full Origin header (protocol + host + port) when present
   const rawOrigin = req.headers.origin;
   if (typeof rawOrigin === 'string' && rawOrigin.trim().length > 0) {
     const trimmedOrigin = rawOrigin.trim();
     if (trimmedOrigin.toLowerCase() === 'null') {
       return { ok: false, error: 'CSRF protection: null origin rejected.' };
     }
-    const originHost = extractHost(trimmedOrigin);
-    if (!originHost) {
+    const originValue = extractOrigin(trimmedOrigin);
+    if (!originValue) {
       return { ok: false, error: 'CSRF protection: malformed Origin header.' };
     }
-    const isSameHost = Boolean(requestHost && originHost === requestHost);
-    const isExplicitlyAllowed = allowedHosts.has(originHost);
-    if (!isSameHost && !isExplicitlyAllowed) {
+    if (!isOriginAllowed(originValue, requestOrigin, requestHost, allowedOrigins)) {
       return { ok: false, error: 'CSRF protection: cross-origin request rejected.' };
     }
   } else {
-    // 3. Fallback to Referer check when Origin is omitted
+    // 3. Fallback to full Referer origin check when Origin is omitted
     const rawReferer = req.headers.referer;
     if (typeof rawReferer === 'string' && rawReferer.trim().length > 0) {
-      const refererHost = extractHost(rawReferer.trim());
-      const isSameHost = Boolean(requestHost && refererHost && refererHost === requestHost);
-      const isExplicitlyAllowed = Boolean(refererHost && allowedHosts.has(refererHost));
-      if (!isSameHost && !isExplicitlyAllowed) {
+      const refererOrigin = extractOrigin(rawReferer.trim());
+      if (!isOriginAllowed(refererOrigin, requestOrigin, requestHost, allowedOrigins)) {
         return { ok: false, error: 'CSRF protection: cross-origin referer rejected.' };
       }
     }
   }
 
   // 4. For cookie-authenticated requests without an explicit Authorization: Bearer header,
-  // reject HTML <form> simple content types unless accompanied by a custom X-Requested-With header.
+  // reject HTML <form> simple content types and require a custom X-Requested-With header.
   const hasBearer =
     typeof req.headers.authorization === 'string' &&
     req.headers.authorization.startsWith('Bearer ');
@@ -117,6 +154,12 @@ export function verifyCsrfRequest(req: Request): { ok: boolean; error?: string }
       return {
         ok: false,
         error: 'CSRF protection: form-encoded cross-site mutations are not permitted.',
+      };
+    }
+    if (!hasCustomHeader) {
+      return {
+        ok: false,
+        error: 'CSRF protection: missing required X-Requested-With header.',
       };
     }
   }

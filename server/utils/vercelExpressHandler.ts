@@ -44,6 +44,7 @@ export function createVercelExpressHandler(options: VercelExpressHandlerOptions)
 
   const app = express();
   app.disable('x-powered-by');
+  app.set('trust proxy', 1);
   app.set('etag', false);
 
   const jsonBodyParser = express.json({ limit: jsonLimit });

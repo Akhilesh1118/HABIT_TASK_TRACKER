@@ -32,6 +32,14 @@ export function buildMonthGrid(
   todayStr: string
 ): GridMonthData {
   const days: DayActivity[] = [];
+  const { currentStreakDateSet, frozenDateSet, recoveredDateSet } =
+    storageService.getStreakCalendarSnapshot(todayStr);
+  const streakContext = {
+    todayStr,
+    currentStreakDateSet,
+    frozenDateSet,
+    recoveredDateSet,
+  };
 
   // First day of target month
   const firstDay = new Date(year, month, 1);
@@ -49,7 +57,12 @@ export function buildMonthGrid(
     const padDay = prevMonthLastDay - i;
     const padDate = new Date(year, month - 1, padDay);
     const dateStr = formatDateKey(padDate);
-    const activity = storageService.getDayActivity(dateStr, dateStr === todayStr, dateStr === selectedDateStr);
+    const activity = storageService.getDayActivity(
+      dateStr,
+      dateStr === todayStr,
+      dateStr === selectedDateStr,
+      streakContext
+    );
     days.push({
       ...activity,
       isCurrentMonth: false,
@@ -60,7 +73,12 @@ export function buildMonthGrid(
   for (let d = 1; d <= totalDaysInMonth; d++) {
     const curDate = new Date(year, month, d);
     const dateStr = formatDateKey(curDate);
-    const activity = storageService.getDayActivity(dateStr, dateStr === todayStr, dateStr === selectedDateStr);
+    const activity = storageService.getDayActivity(
+      dateStr,
+      dateStr === todayStr,
+      dateStr === selectedDateStr,
+      streakContext
+    );
     days.push({
       ...activity,
       isCurrentMonth: true,
@@ -72,7 +90,12 @@ export function buildMonthGrid(
   for (let d = 1; d <= remainingCells; d++) {
     const nextDate = new Date(year, month + 1, d);
     const dateStr = formatDateKey(nextDate);
-    const activity = storageService.getDayActivity(dateStr, dateStr === todayStr, dateStr === selectedDateStr);
+    const activity = storageService.getDayActivity(
+      dateStr,
+      dateStr === todayStr,
+      dateStr === selectedDateStr,
+      streakContext
+    );
     days.push({
       ...activity,
       isCurrentMonth: false,

@@ -42,6 +42,8 @@ import { AICoachCard } from './AICoachCard';
 import { TaskVsStudyBarChart } from './TaskVsStudyBarChart';
 import { PeakHourAnalyticsCard } from './PeakHourAnalyticsCard';
 import { formatTrackedDuration, secondsToTrackedMinutes } from '../utils/focusSessionAggregation';
+import { buildStudyTrendReport } from '../utils/studyTrendReports';
+import { StudyTrendReportsPanel } from './StudyTrendReportsPanel';
 
 const WeeklyReviewModal = lazy(() =>
   import('./WeeklyReviewModal').then((m) => ({ default: m.WeeklyReviewModal }))
@@ -64,7 +66,7 @@ export const ProductivityDashboard: React.FC<ProductivityDashboardProps> = React
   onSwitchToTasksView,
   refreshTrigger,
 }) => {
-  const [viewMode, setViewMode] = useState<'daily' | 'weekly'>('daily');
+  const [viewMode, setViewMode] = useState<'daily' | 'weekly' | 'monthly'>('daily');
   const [showFormulaDetails, setShowFormulaDetails] = useState(false);
   const [isWeeklyReviewModalOpen, setIsWeeklyReviewModalOpen] = useState(false);
 
@@ -79,6 +81,23 @@ export const ProductivityDashboard: React.FC<ProductivityDashboardProps> = React
     return storageService.calculateWeeklyProductivity(selectedDate);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedDate, refreshTrigger]);
+
+  // Compute Weekly / Monthly goal-vs-actual & subject share trend report lazily when active
+  const trendReport = useMemo(() => {
+    if (viewMode === 'daily') return null;
+    return buildStudyTrendReport({
+      period: viewMode,
+      referenceDate: selectedDate,
+      todayDate,
+      source: {
+        getDayItems: (d) => storageService.getDayItems(d),
+        getFocusSessionsForDate: (d) => storageService.getFocusSessionsForDate(d),
+        getTotalFocusSecondsForDate: (d) => storageService.getTotalFocusSecondsForDate(d),
+        getDailyStudyTargetHours: (d) => storageService.getDailyStudyTargetHours(d),
+      },
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewMode, selectedDate, todayDate, refreshTrigger]);
 
   // Compute comprehensive Weekly Review summary only when Weekly view or modal is active
   const weeklyReview: WeeklyReviewSummary | null = useMemo(() => {
@@ -109,6 +128,20 @@ export const ProductivityDashboard: React.FC<ProductivityDashboardProps> = React
   const handleNextWeek = () => {
     const d = parseDateKey(selectedDate);
     d.setDate(d.getDate() + 7);
+    onSelectDate(formatDateKey(d));
+  };
+
+  const handlePrevMonth = () => {
+    const d = parseDateKey(selectedDate);
+    d.setDate(1);
+    d.setMonth(d.getMonth() - 1);
+    onSelectDate(formatDateKey(d));
+  };
+
+  const handleNextMonth = () => {
+    const d = parseDateKey(selectedDate);
+    d.setDate(1);
+    d.setMonth(d.getMonth() + 1);
     onSelectDate(formatDateKey(d));
   };
 
@@ -203,31 +236,43 @@ export const ProductivityDashboard: React.FC<ProductivityDashboardProps> = React
     <div className="space-y-6">
       {/* Top Controls: View Toggle & Date Stepper */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-stone-900 p-3 sm:p-4 rounded-xl border border-stone-200 dark:border-stone-800 shadow-xs transition-colors">
-        {/* Daily vs Weekly Toggle */}
-        <div className="flex items-center p-1 bg-stone-100 dark:bg-stone-800 rounded-lg w-full sm:w-auto justify-center sm:justify-start">
+        {/* Daily vs Weekly vs Monthly Toggle */}
+        <div className="flex items-center p-1 bg-stone-100 dark:bg-stone-800 rounded-lg w-full sm:w-auto justify-center sm:justify-start overflow-x-auto scrollbar-none">
           <button
             id="analytics-daily-toggle-btn"
             onClick={() => setViewMode('daily')}
-            className={`flex-1 sm:flex-none flex items-center justify-center space-x-2 px-3 sm:px-3.5 py-1.5 rounded-md text-xs sm:text-sm font-semibold transition-all ${
+            className={`flex-1 sm:flex-none min-h-[38px] sm:min-h-0 flex items-center justify-center space-x-1.5 px-3 py-1.5 rounded-md text-xs sm:text-sm font-semibold transition-all whitespace-nowrap cursor-pointer ${
               viewMode === 'daily'
                 ? 'bg-white dark:bg-stone-900 text-stone-900 dark:text-stone-100 shadow-xs'
                 : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
             }`}
           >
             <Calendar className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-            <span>Daily View</span>
+            <span>Daily</span>
           </button>
           <button
             id="analytics-weekly-toggle-btn"
             onClick={() => setViewMode('weekly')}
-            className={`flex-1 sm:flex-none flex items-center justify-center space-x-2 px-3 sm:px-3.5 py-1.5 rounded-md text-xs sm:text-sm font-semibold transition-all ${
+            className={`flex-1 sm:flex-none min-h-[38px] sm:min-h-0 flex items-center justify-center space-x-1.5 px-3 py-1.5 rounded-md text-xs sm:text-sm font-semibold transition-all whitespace-nowrap cursor-pointer ${
               viewMode === 'weekly'
                 ? 'bg-white dark:bg-stone-900 text-stone-900 dark:text-stone-100 shadow-xs'
                 : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
             }`}
           >
-            <CalendarDays className="w-4 h-4 text-indigo-600 shrink-0" />
-            <span>Weekly View</span>
+            <CalendarDays className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
+            <span>Weekly</span>
+          </button>
+          <button
+            id="analytics-monthly-toggle-btn"
+            onClick={() => setViewMode('monthly')}
+            className={`flex-1 sm:flex-none min-h-[38px] sm:min-h-0 flex items-center justify-center space-x-1.5 px-3 py-1.5 rounded-md text-xs sm:text-sm font-semibold transition-all whitespace-nowrap cursor-pointer ${
+              viewMode === 'monthly'
+                ? 'bg-white dark:bg-stone-900 text-stone-900 dark:text-stone-100 shadow-xs'
+                : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
+            }`}
+          >
+            <TrendingUp className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
+            <span>Monthly</span>
           </button>
         </div>
 
@@ -271,7 +316,7 @@ export const ProductivityDashboard: React.FC<ProductivityDashboardProps> = React
                 </button>
               )}
             </>
-          ) : (
+          ) : viewMode === 'weekly' ? (
             <>
               <button
                 id="analytics-prev-week-btn"
@@ -294,6 +339,33 @@ export const ProductivityDashboard: React.FC<ProductivityDashboardProps> = React
                 onClick={handleNextWeek}
                 className="p-1.5 rounded-lg border border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-300 hover:bg-stone-50 dark:hover:bg-stone-800 transition-colors shrink-0 cursor-pointer"
                 title="Next Week"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                id="analytics-prev-month-btn"
+                onClick={handlePrevMonth}
+                className="p-1.5 rounded-lg border border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-300 hover:bg-stone-50 dark:hover:bg-stone-800 transition-colors shrink-0 cursor-pointer"
+                title="Previous Month"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <div className="text-center px-2 flex-1 sm:flex-initial">
+                <div className="text-xs sm:text-sm font-semibold text-stone-900 dark:text-stone-100 truncate">
+                  {trendReport?.label}
+                </div>
+                <span className="inline-block text-[10px] text-stone-500 dark:text-stone-400 font-medium">
+                  Monthly Trend Report
+                </span>
+              </div>
+              <button
+                id="analytics-next-month-btn"
+                onClick={handleNextMonth}
+                className="p-1.5 rounded-lg border border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-300 hover:bg-stone-50 dark:hover:bg-stone-800 transition-colors shrink-0 cursor-pointer"
+                title="Next Month"
               >
                 <ChevronRight className="w-4 h-4" />
               </button>
@@ -1275,6 +1347,17 @@ export const ProductivityDashboard: React.FC<ProductivityDashboardProps> = React
             </div>
           </div>
         </div>
+      )}
+
+      {/* Goal-vs-Actual Streaks & Subject Share Trend Report (shown in Weekly & Monthly views) */}
+      {(viewMode === 'weekly' || viewMode === 'monthly') && trendReport && (
+        <StudyTrendReportsPanel
+          report={trendReport}
+          onSelectDate={(date) => {
+            onSelectDate(date);
+            setViewMode('daily');
+          }}
+        />
       )}
 
       {/* Peak-Hour Focus & Output Analytics (IST, 7d / 14d / 30d) */}

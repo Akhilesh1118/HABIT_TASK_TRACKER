@@ -337,6 +337,7 @@ test('Complete Auth Suite: Register, Login, Remember Me (7d/24h), HttpOnly Cooki
           if (url.includes('valid-google-credential')) {
             return new Response(
               JSON.stringify({
+                iss: 'https://accounts.google.com',
                 aud: 'test-client-id.apps.googleusercontent.com',
                 email: googleEmail,
                 email_verified: 'true',

@@ -188,6 +188,19 @@ export const Header: React.FC<HeaderProps> = React.memo<HeaderProps>(({
     };
   }, []);
 
+  const [isStreakBadgePopping, setIsStreakBadgePopping] = useState(false);
+
+  const handleStreakBadgeClick = useCallback(() => {
+    if (!onOpenStreakProtection) return;
+    setIsStreakBadgePopping(false);
+    if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+      window.requestAnimationFrame(() => setIsStreakBadgePopping(true));
+    } else {
+      setIsStreakBadgePopping(true);
+    }
+    onOpenStreakProtection();
+  }, [onOpenStreakProtection]);
+
   // Single source of truth for all navigation routes & tools across Desktop, Wide-Mobile Strip, and Mobile Drawer
   const navItems = useMemo(
     () =>
@@ -315,24 +328,37 @@ export const Header: React.FC<HeaderProps> = React.memo<HeaderProps>(({
             <button
               id="streak-badge"
               type="button"
-              onClick={onOpenStreakProtection}
+              onClick={handleStreakBadgeClick}
+              onAnimationEnd={(e) => {
+                if (e.animationName === 'streak-badge-pop') {
+                  setIsStreakBadgePopping(false);
+                }
+              }}
               className={`h-9 flex items-center space-x-1 px-2 sm:px-2.5 rounded-xl text-xs font-bold shadow-2xs border transition-all duration-150 ease-out shrink-0 ${
-                onOpenStreakProtection ? 'cursor-pointer active:scale-95' : 'cursor-default'
-              } ${
-                streakStatus?.isAtRisk
+                onOpenStreakProtection ? 'streak-badge-interactive cursor-pointer active:scale-95' : 'cursor-default'
+              } ${isStreakBadgePopping ? 'streak-badge-pop' : ''} ${
+                streakStatus?.isInGracePeriod
+                  ? 'bg-rose-100 dark:bg-rose-950/60 text-rose-950 dark:text-rose-200 border-rose-300 dark:border-rose-700 ring-2 ring-rose-400/30 animate-pulse'
+                  : streakStatus?.isAtRisk
                   ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-950 dark:text-amber-200 border-amber-300 dark:border-amber-700 ring-2 ring-amber-400/30 animate-pulse'
                   : streakStatus?.isTodayFrozen
                   ? 'bg-sky-100 dark:bg-sky-950/60 text-sky-950 dark:text-sky-200 border-sky-300 dark:border-sky-700 ring-1 ring-sky-400/30'
                   : 'bg-orange-50/80 dark:bg-orange-950/30 border-orange-200/80 dark:border-orange-900/40 text-orange-800 dark:text-orange-300 hover:bg-orange-100 dark:hover:bg-orange-900/50'
               }`}
-              title="Streak Protection & Recovery — Click to inspect and manage"
+              title={
+                streakStatus?.isInGracePeriod
+                  ? 'Streak in danger — 1-day grace active! Click to save your streak'
+                  : 'Streak Protection & Recovery — Click to inspect and manage'
+              }
             >
-              {streakStatus?.isAtRisk ? (
-                <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+              {streakStatus?.isInGracePeriod ? (
+                <AlertTriangle className="streak-badge-icon w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
+              ) : streakStatus?.isAtRisk ? (
+                <AlertTriangle className="streak-badge-icon w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
               ) : streakStatus?.isTodayFrozen ? (
-                <Snowflake className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
+                <Snowflake className="streak-badge-icon w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
               ) : (
-                <Flame className="w-3.5 h-3.5 text-orange-500 fill-orange-500 shrink-0" />
+                <Flame className="streak-badge-icon w-3.5 h-3.5 text-orange-500 fill-orange-500 shrink-0" />
               )}
               <span className="font-mono text-xs tabular-nums">{currentStreak}d</span>
             </button>

@@ -44,7 +44,9 @@ export interface DbUserAuth {
   createdAt: string;
   isDeactivated?: boolean;
   deactivatedAt?: string | null;
+  suspensionSource?: 'admin' | 'self' | null;
   tokenVersion?: number;
+  authProvider?: 'password' | 'google';
 }
 
 interface DatabaseSchema {
@@ -1176,6 +1178,9 @@ export class DbService {
     if (idx >= 0) {
       this.data.users[idx].isDeactivated = true;
       this.data.users[idx].deactivatedAt = new Date().toISOString();
+      if (this.data.users[idx].suspensionSource !== 'admin') {
+        this.data.users[idx].suspensionSource = 'self';
+      }
       this.persistData();
       return true;
     }
@@ -1618,6 +1623,7 @@ export class DbService {
         createdAt: u.createdAt,
         isDeactivated: Boolean(u.isDeactivated),
         deactivatedAt: u.deactivatedAt,
+        suspensionSource: u.suspensionSource || null,
         tasksCount: userTasks.length,
         habitsCount: userHabits.length,
         focusMinutesTotal: Math.round(totalFocusSecs / 60),
@@ -1685,9 +1691,11 @@ export class DbService {
     user.isDeactivated = isDeactivated;
     if (isDeactivated) {
       user.deactivatedAt = new Date().toISOString();
+      user.suspensionSource = 'admin';
       user.tokenVersion = (typeof user.tokenVersion === 'number' ? user.tokenVersion : 0) + 1;
     } else {
       user.deactivatedAt = null;
+      user.suspensionSource = null;
     }
     this.saveUserAuth(user);
     this.logAudit(
@@ -1988,7 +1996,7 @@ export class DbService {
         focusSessions: focusOnDate.length,
         tasksCompleted,
         habitsCompleted,
-        activeUsers: activeIds.size > 0 ? activeIds.size : (allUsers.length > 0 && k === todayIST ? 1 : 0),
+        activeUsers: activeIds.size,
       };
     });
 
@@ -2043,8 +2051,8 @@ export class DbService {
       subjectDistribution,
       summary: {
         avgDailyFocusHours,
-        completionRate: completionRate || 85,
-        activeUsersTrailing7: Math.max(...trend.map((t) => t.activeUsers), 1),
+        completionRate: completionRate || 0,
+        activeUsersTrailing7: Math.max(...trend.map((t) => t.activeUsers), 0),
         topSubject,
       },
     };

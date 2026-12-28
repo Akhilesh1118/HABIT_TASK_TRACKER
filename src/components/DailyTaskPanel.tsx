@@ -1005,10 +1005,10 @@ export const DailyTaskPanel: React.FC<DailyTaskPanelProps> = React.memo(({
                     <button
                       type="button"
                       onClick={onOpenMilestones}
-                      className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-stone-800 hover:bg-stone-100 text-stone-800 dark:text-stone-200 border border-stone-200 dark:border-stone-700 text-xs font-semibold transition-all shadow-2xs flex items-center space-x-1 cursor-pointer"
+                      className="streak-badge-interactive px-2.5 py-1.5 rounded-lg bg-white dark:bg-stone-800 hover:bg-stone-100 text-stone-800 dark:text-stone-200 border border-stone-200 dark:border-stone-700 text-xs font-semibold shadow-2xs flex items-center space-x-1 cursor-pointer"
                       title="View all badges"
                     >
-                      <Trophy className="w-3.5 h-3.5 text-amber-500" />
+                      <Trophy className="streak-badge-icon w-3.5 h-3.5 text-amber-500" />
                       <span>Badges</span>
                     </button>
                   )}

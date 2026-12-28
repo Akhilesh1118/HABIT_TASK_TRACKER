@@ -23,6 +23,10 @@ import {
   normalizeIpKey,
   type AuthSecurityStore,
 } from './authSecurityStore.ts';
+import {
+  classifyMongoPersistenceError,
+  ensureAuthoritativeMongoReady,
+} from '../utils/mongoPersistence.ts';
 import type { CategoryItem } from '../../src/types.ts';
 
 export interface AuthSessionUser {
@@ -30,6 +34,7 @@ export interface AuthSessionUser {
   email: string;
   name?: string;
   role: UserRole;
+  authProvider?: 'password' | 'google';
   jti?: string;
   tv?: number;
   exp?: number;
@@ -52,6 +57,7 @@ const SESSION_CACHE_TTL_MS = 5_000;
 
 interface CachedUserSessionMeta {
   role: UserRole;
+  authProvider?: 'password' | 'google';
   isDeactivated: boolean;
   tokenVersion: number;
   exists: boolean;
@@ -287,7 +293,8 @@ export class AuthService {
     emailInput: string,
     passwordInput: string,
     nameInput: string = 'User',
-    ip: string = 'unknown'
+    ip: string = 'unknown',
+    authProvider: 'password' | 'google' = 'password'
   ): Promise<RegisterResult> {
     const ipKey = normalizeIpKey(ip);
 
@@ -346,11 +353,11 @@ export class AuthService {
       };
     }
 
-    if (passwordInput.length < 6) {
+    if (passwordInput.length < 8) {
       return {
         success: false,
         statusCode: 400,
-        error: 'Password must be at least 6 characters long.',
+        error: 'Password must be at least 8 characters long.',
       };
     }
 
@@ -409,6 +416,9 @@ export class AuthService {
     let createdUserId = `usr_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     const role: UserRole = 'user'; // Strictly enforce normal user role
 
+    const resolvedAuthProvider: 'password' | 'google' =
+      authProvider === 'google' ? 'google' : 'password';
+
     try {
       if (isMongoConnected()) {
         const newUser = await UserModel.create({
@@ -416,6 +426,7 @@ export class AuthService {
           email: normalizedEmail,
           passwordHash,
           role,
+          authProvider: resolvedAuthProvider,
           tokenVersion: 0,
           createdAt: new Date(),
         });
@@ -440,6 +451,7 @@ export class AuthService {
       name: trimmedName,
       passwordHash,
       role,
+      authProvider: resolvedAuthProvider,
       tokenVersion: 0,
       createdAt: new Date().toISOString(),
     });
@@ -478,6 +490,7 @@ export class AuthService {
       email: normalizedEmail,
       name: trimmedName,
       role,
+      authProvider: resolvedAuthProvider,
       tv: 0,
     };
     const token = this.issueToken(sessionUser, '7d');
@@ -489,6 +502,7 @@ export class AuthService {
         email: sessionUser.email,
         name: sessionUser.name,
         role: sessionUser.role,
+        authProvider: resolvedAuthProvider,
       },
       token,
     };
@@ -576,6 +590,7 @@ export class AuthService {
       role: UserRole;
       tokenVersion: number;
       isDeactivated?: boolean;
+      suspensionSource?: 'admin' | 'self' | null;
       fromMongo: boolean;
     } | null = null;
 
@@ -600,6 +615,7 @@ export class AuthService {
             role: ((mongoUser as any).role as UserRole) || 'user',
             tokenVersion: typeof (mongoUser as any).tokenVersion === 'number' ? (mongoUser as any).tokenVersion : 0,
             isDeactivated: Boolean((mongoUser as any).isDeactivated),
+            suspensionSource: (mongoUser as any).suspensionSource || null,
             fromMongo: true,
           };
         }
@@ -626,6 +642,7 @@ export class AuthService {
           role: localUser.role || 'user',
           tokenVersion: typeof localUser.tokenVersion === 'number' ? localUser.tokenVersion : 0,
           isDeactivated: Boolean(localUser.isDeactivated),
+          suspensionSource: localUser.suspensionSource || null,
           fromMongo: false,
         };
       }
@@ -665,22 +682,32 @@ export class AuthService {
       // Non-blocking cleanup after verified authentication
     }
 
+    // Block administrator-suspended accounts from self-reactivating on password login
+    if (foundUser.isDeactivated && foundUser.suspensionSource === 'admin') {
+      return {
+        success: false,
+        statusCode: 403,
+        error: 'Your account has been suspended by an administrator. Please contact support to request reactivation.',
+      };
+    }
+
     // Update lastLoginAt and reactivate self-deactivated account cleanly upon valid password login
     if (foundUser.isDeactivated) {
       try {
         if (isMongoConnected() && this.isValidObjectId(foundUser.id)) {
           await UserModel.updateOne(
-            { _id: foundUser.id },
-            { $set: { isDeactivated: false, deactivatedAt: null, lastLoginAt: new Date() } }
+            { _id: foundUser.id, suspensionSource: { $ne: 'admin' } },
+            { $set: { isDeactivated: false, deactivatedAt: null, suspensionSource: null, lastLoginAt: new Date() } }
           );
         }
       } catch {
         // Non-blocking
       }
       const localUser = dbService.findUserById(foundUser.id);
-      if (localUser) {
+      if (localUser && localUser.suspensionSource !== 'admin') {
         localUser.isDeactivated = false;
         localUser.deactivatedAt = undefined;
+        localUser.suspensionSource = null;
         dbService.saveUserAuth(localUser);
       }
       this.markUserReactivated([foundUser.id]);
@@ -718,6 +745,66 @@ export class AuthService {
     };
   }
 
+  /**
+   * Shared Google ID token verification helper (validates aud, iss, email_verified, and exp).
+   */
+  public async verifyGoogleIdToken(credential: string): Promise<
+    | { ok: true; email: string; name?: string }
+    | { ok: false; statusCode: number; error: string }
+  > {
+    const clientId = process.env.GOOGLE_CLIENT_ID?.trim() || process.env.VITE_GOOGLE_CLIENT_ID?.trim();
+    if (!clientId) {
+      return { ok: false, statusCode: 401, error: 'Google sign-in is not configured. Please contact the administrator.' };
+    }
+    if (!credential || typeof credential !== 'string' || credential.length > 8192) {
+      return { ok: false, statusCode: 401, error: 'Google sign-in could not be verified.' };
+    }
+
+    let verificationResponse: Response;
+    try {
+      verificationResponse = await fetch(
+        `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`,
+        { signal: AbortSignal.timeout(8000) }
+      );
+    } catch {
+      return {
+        ok: false,
+        statusCode: 503,
+        error: 'Unable to reach Google sign-in right now. Please try again shortly.',
+      };
+    }
+    if (!verificationResponse.ok) {
+      return { ok: false, statusCode: 401, error: 'Google sign-in could not be verified. Please try again.' };
+    }
+    const claims = (await verificationResponse.json().catch(() => ({}))) as {
+      aud?: string;
+      iss?: string;
+      email?: string;
+      email_verified?: boolean | string;
+      name?: string;
+      exp?: string;
+    };
+    const expSeconds = claims.exp !== undefined ? Number(claims.exp) : NaN;
+    const validIssuer =
+      claims.iss === 'accounts.google.com' || claims.iss === 'https://accounts.google.com';
+    if (
+      claims.aud !== clientId ||
+      !validIssuer ||
+      !claims.email ||
+      !(claims.email_verified === true || claims.email_verified === 'true') ||
+      !Number.isFinite(expSeconds) ||
+      expSeconds * 1000 <= Date.now()
+    ) {
+      return { ok: false, statusCode: 401, error: 'Google sign-in could not be verified. Please try again.' };
+    }
+
+    return {
+      ok: true,
+      email: normalizeEmailKey(claims.email),
+      name: typeof claims.name === 'string' ? claims.name : undefined,
+    };
+  }
+
   /** Verify a Google ID token and sign in or create the matching account. */
   public async loginWithGoogle(credential: string, ip: string = 'google-oauth'): Promise<AuthResult> {
     const clientId = process.env.GOOGLE_CLIENT_ID?.trim() || process.env.VITE_GOOGLE_CLIENT_ID?.trim();
@@ -728,36 +815,44 @@ export class AuthService {
       return { success: false, statusCode: 401, error: 'Google sign-in could not be verified.' };
     }
 
-    const verificationResponse = await fetch(
-      `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`
-    );
-    if (!verificationResponse.ok) {
-      return { success: false, statusCode: 401, error: 'Google sign-in could not be verified. Please try again.' };
-    }
-    const claims = (await verificationResponse.json()) as {
-      aud?: string;
-      email?: string;
-      email_verified?: boolean | string;
-      name?: string;
-      exp?: string;
-    };
-    if (
-      claims.aud !== clientId ||
-      !claims.email ||
-      !(claims.email_verified === true || claims.email_verified === 'true') ||
-      (claims.exp && Number(claims.exp) * 1000 <= Date.now())
-    ) {
-      return { success: false, statusCode: 401, error: 'Google sign-in could not be verified. Please try again.' };
+    const ipKey = normalizeIpKey(ip);
+    try {
+      const ipLimit = await this.securityStore.acquireLockoutAttempt('login_ip', [ipKey], 30, 60 * 1000);
+      if (!ipLimit.allowed) {
+        return {
+          success: false,
+          statusCode: 429,
+          error: `Too many sign-in attempts from this network. Please wait ${ipLimit.remainingSeconds} seconds before retrying.`,
+          lockoutRemainingSeconds: ipLimit.remainingSeconds,
+        };
+      }
+    } catch (err: any) {
+      return {
+        success: false,
+        statusCode: 503,
+        error:
+          err instanceof AuthSecurityUnavailableError
+            ? err.message
+            : 'Authentication security service is temporarily unavailable. Please try again shortly.',
+      };
     }
 
-    const email = normalizeEmailKey(claims.email);
+    const verified = await this.verifyGoogleIdToken(credential);
+    if (!verified.ok) {
+      const failure = verified as { ok: false; statusCode: number; error: string };
+      return { success: false, statusCode: failure.statusCode, error: failure.error };
+    }
+
+    const email = verified.email;
     let existingUser: {
       id: string;
       email: string;
       name?: string;
       role?: UserRole;
+      authProvider?: 'password' | 'google';
       tokenVersion?: number;
       isDeactivated?: boolean;
+      suspensionSource?: 'admin' | 'self' | null;
     } | null = null;
     const mongoRequired = isDistributedMongoRequired();
     await connectToDatabase();
@@ -770,20 +865,29 @@ export class AuthService {
     }
     if (isMongoConnected()) {
       const mongoUser = (await UserModel.findOne({ email })
-        .select('_id email name role tokenVersion isDeactivated')
+        .select('_id email name role authProvider tokenVersion isDeactivated suspensionSource')
         .lean()) as any;
       if (mongoUser) {
         existingUser = {
           id: String(mongoUser._id),
           email: mongoUser.email,
-          name: mongoUser.name || claims.name || 'User',
+          name: mongoUser.name || verified.name || 'User',
           role: mongoUser.role || 'user',
+          authProvider: mongoUser.authProvider || 'password',
           tokenVersion: typeof mongoUser.tokenVersion === 'number' ? mongoUser.tokenVersion : 0,
           isDeactivated: Boolean(mongoUser.isDeactivated),
+          suspensionSource: mongoUser.suspensionSource || null,
         };
+        if (existingUser.isDeactivated && existingUser.suspensionSource === 'admin') {
+          return {
+            success: false,
+            statusCode: 403,
+            error: 'Your account has been suspended by an administrator. Please contact support to request reactivation.',
+          };
+        }
         await UserModel.updateOne(
-          { _id: mongoUser._id },
-          { $set: { lastLoginAt: new Date(), isDeactivated: false, deactivatedAt: null } }
+          { _id: mongoUser._id, suspensionSource: { $ne: 'admin' } },
+          { $set: { lastLoginAt: new Date(), isDeactivated: false, deactivatedAt: null, suspensionSource: null } }
         );
       }
     }
@@ -794,21 +898,31 @@ export class AuthService {
         existingUser = {
           id: localUser.id,
           email: localUser.email,
-          name: localUser.name || claims.name || 'User',
+          name: localUser.name || verified.name || 'User',
           role: localUser.role || 'user',
+          authProvider: localUser.authProvider || 'password',
           tokenVersion: typeof localUser.tokenVersion === 'number' ? localUser.tokenVersion : 0,
           isDeactivated: Boolean(localUser.isDeactivated),
+          suspensionSource: localUser.suspensionSource || null,
         };
+        if (existingUser.isDeactivated && existingUser.suspensionSource === 'admin') {
+          return {
+            success: false,
+            statusCode: 403,
+            error: 'Your account has been suspended by an administrator. Please contact support to request reactivation.',
+          };
+        }
         if (localUser.isDeactivated) {
           localUser.isDeactivated = false;
           localUser.deactivatedAt = undefined;
+          localUser.suspensionSource = null;
           dbService.saveUserAuth(localUser);
         }
       }
     }
 
     if (!existingUser) {
-      return this.register(email, randomBytes(32).toString('hex'), claims.name || 'User', ip);
+      return this.register(email, randomBytes(32).toString('hex'), verified.name || 'User', ip, 'google');
     }
 
     if (existingUser.isDeactivated) {
@@ -820,6 +934,7 @@ export class AuthService {
       email: existingUser.email,
       name: existingUser.name,
       role: existingUser.role || 'user',
+      authProvider: existingUser.authProvider || 'password',
       tv: existingUser.tokenVersion ?? 0,
     };
     const token = this.issueToken(sessionUser, '7d');
@@ -831,6 +946,7 @@ export class AuthService {
         email: sessionUser.email,
         name: sessionUser.name,
         role: sessionUser.role,
+        authProvider: sessionUser.authProvider,
       },
       token,
     };
@@ -909,7 +1025,7 @@ export class AuthService {
   public async verifySessionStateWithStatus(
     user: AuthSessionUser | null | undefined,
     options: { bypassCache?: boolean } = {}
-  ): Promise<{ active: boolean; unavailable?: boolean; role?: UserRole }> {
+  ): Promise<{ active: boolean; unavailable?: boolean; role?: UserRole; authProvider?: 'password' | 'google' }> {
     if (!user || !user.userId) {
       return { active: false };
     }
@@ -949,7 +1065,7 @@ export class AuthService {
         if (!cached.exists || cached.isDeactivated || tokenTv < cached.tokenVersion) {
           return { active: false };
         }
-        return { active: true, role: cached.role };
+        return { active: true, role: cached.role, authProvider: cached.authProvider };
       }
     }
 
@@ -967,33 +1083,34 @@ export class AuthService {
           let mongoUser: any = null;
           if (this.isValidObjectId(userId)) {
             mongoUser = await UserModel.findById(userId)
-              .select('_id role isDeactivated tokenVersion')
+              .select('_id role authProvider isDeactivated tokenVersion')
               .lean();
           } else if (user.email) {
             mongoUser = await UserModel.findOne({ email: normalizeEmailKey(user.email) })
-              .select('_id role isDeactivated tokenVersion')
+              .select('_id role authProvider isDeactivated tokenVersion')
               .lean();
           }
 
           if (!mongoUser) {
-            // In production MongoDB mode, deleted/missing user records fail closed
-            if (this.isValidObjectId(userId)) {
-              this.sessionMetaCache.set(userId, {
-                role: 'user',
-                isDeactivated: true,
-                tokenVersion: Number.MAX_SAFE_INTEGER,
-                exists: false,
-                cachedAt: nowMs,
-              });
-              return { active: false };
-            }
+            // In authoritative MongoDB/production mode, ALWAYS fail closed for any missing user (including non-ObjectId IDs)
+            this.sessionMetaCache.set(userId, {
+              role: 'user',
+              isDeactivated: true,
+              tokenVersion: Number.MAX_SAFE_INTEGER,
+              exists: false,
+              cachedAt: nowMs,
+            });
+            return { active: false };
           } else {
             const dbRole: UserRole = (mongoUser.role as UserRole) || 'user';
+            const dbAuthProvider: 'password' | 'google' =
+              mongoUser.authProvider === 'google' ? 'google' : 'password';
             const dbDeactivated = Boolean(mongoUser.isDeactivated);
             const dbTv = typeof mongoUser.tokenVersion === 'number' ? mongoUser.tokenVersion : 0;
 
             this.sessionMetaCache.set(userId, {
               role: dbRole,
+              authProvider: dbAuthProvider,
               isDeactivated: dbDeactivated,
               tokenVersion: dbTv,
               exists: true,
@@ -1003,7 +1120,7 @@ export class AuthService {
             if (dbDeactivated || tokenTv < dbTv) {
               return { active: false };
             }
-            return { active: true, role: dbRole };
+            return { active: true, role: dbRole, authProvider: dbAuthProvider };
           }
         }
       } catch {
@@ -1015,16 +1132,28 @@ export class AuthService {
     const localUser = dbService.findUserById(userId);
     if (localUser) {
       const dbRole: UserRole = localUser.role || 'user';
+      const dbAuthProvider: 'password' | 'google' =
+        localUser.authProvider === 'google' ? 'google' : 'password';
       const dbDeactivated = Boolean(localUser.isDeactivated);
       const dbTv = typeof localUser.tokenVersion === 'number' ? localUser.tokenVersion : 0;
 
       if (dbDeactivated || tokenTv < dbTv) {
         return { active: false };
       }
-      return { active: true, role: dbRole };
+      return { active: true, role: dbRole, authProvider: dbAuthProvider };
     }
 
-    // Synthetic unit-test JWT not backed by a persisted local user row (not deleted/deactivated)
+    // Never fall through to synthetic active sessions in production/Vercel/authoritative Mongo mode
+    if (
+      mongoRequired ||
+      isMongoConnected() ||
+      process.env.NODE_ENV === 'production' ||
+      Boolean(process.env.VERCEL)
+    ) {
+      return { active: false };
+    }
+
+    // Synthetic unit-test JWT not backed by a persisted local user row (dev/unit-test only)
     return { active: true, role: user.role || 'user' };
   }
 
@@ -1053,11 +1182,14 @@ export class AuthService {
     if (!currentPassword || typeof currentPassword !== 'string') {
       return { success: false, statusCode: 400, error: 'Current password is required.' };
     }
-    if (!newPassword || typeof newPassword !== 'string' || newPassword.length < 6) {
-      return { success: false, statusCode: 400, error: 'New password must be at least 6 characters long.' };
+    if (!newPassword || typeof newPassword !== 'string') {
+      return { success: false, statusCode: 400, error: 'New password is required.' };
     }
     if (newPassword.trim().length === 0) {
       return { success: false, statusCode: 400, error: 'New password cannot consist of spaces only.' };
+    }
+    if (newPassword.length < 8) {
+      return { success: false, statusCode: 400, error: 'New password must be at least 8 characters long.' };
     }
     if (Buffer.byteLength(newPassword, 'utf8') > 72) {
       return { success: false, statusCode: 400, error: 'New password must be 72 characters or fewer.' };
@@ -1309,23 +1441,31 @@ export class AuthService {
 
   /**
    * Update user profile information (such as display name)
+   * Propagates DatabasePersistenceError (HTTP 503) when authoritative MongoDB fails.
    */
   public async updateProfile(
     userId: string,
     updates: { name?: string }
-  ): Promise<{ success: boolean; error?: string; user?: AuthSessionUser; token?: string }> {
+  ): Promise<{ success: boolean; error?: string; statusCode?: number; user?: AuthSessionUser; token?: string }> {
     const trimmedName = updates.name?.trim();
     if (!trimmedName) {
-      return { success: false, error: 'Name cannot be empty.' };
+      return { success: false, statusCode: 400, error: 'Name cannot be empty.' };
+    }
+    if (trimmedName.length > 120) {
+      return { success: false, statusCode: 400, error: 'Name must be 120 characters or fewer.' };
     }
 
+    const useMongo = await ensureAuthoritativeMongoReady('AuthService.updateProfile');
     let userEmail = '';
     let userRole: UserRole = 'user';
+    let authProvider: 'password' | 'google' = 'password';
     let tokenVersion = this.resolveCurrentTokenVersion(userId);
 
-    try {
-      await connectToDatabase();
-      if (isMongoConnected() && this.isValidObjectId(userId)) {
+    if (useMongo) {
+      if (!this.isValidObjectId(userId)) {
+        return { success: false, statusCode: 404, error: 'User not found.' };
+      }
+      try {
         const updated = await (UserModel as any)
           .findByIdAndUpdate(
             userId,
@@ -1333,30 +1473,34 @@ export class AuthService {
             { returnDocument: 'after' }
           )
           .lean();
-        if (updated) {
-          userEmail = (updated as any).email;
-          userRole = ((updated as any).role as UserRole) || 'user';
-          if (typeof (updated as any).tokenVersion === 'number') {
-            tokenVersion = (updated as any).tokenVersion;
-          }
+        if (!updated) {
+          return { success: false, statusCode: 404, error: 'User not found.' };
         }
+        userEmail = (updated as any).email;
+        userRole = ((updated as any).role as UserRole) || 'user';
+        authProvider = (updated as any).authProvider === 'google' ? 'google' : 'password';
+        if (typeof (updated as any).tokenVersion === 'number') {
+          tokenVersion = (updated as any).tokenVersion;
+        }
+      } catch (err: any) {
+        throw classifyMongoPersistenceError(err, 'AuthService.updateProfile');
       }
-    } catch (err: any) {
-      console.warn('[AuthService] Error updating MongoDB profile:', err?.message);
-    }
-
-    const localUser = dbService.findUserById(userId);
-    if (localUser) {
+      const localMirror = dbService.findUserById(userId);
+      if (localMirror) {
+        dbService.updateUserName(userId, trimmedName);
+      }
+    } else {
+      const localUser = dbService.findUserById(userId);
+      if (!localUser) {
+        return { success: false, statusCode: 404, error: 'User not found.' };
+      }
       dbService.updateUserName(userId, trimmedName);
-      if (!userEmail) userEmail = localUser.email;
-      if (!userRole) userRole = localUser.role || 'user';
+      userEmail = localUser.email;
+      userRole = localUser.role || 'user';
+      authProvider = localUser.authProvider === 'google' ? 'google' : 'password';
       if (typeof localUser.tokenVersion === 'number') {
         tokenVersion = Math.max(tokenVersion, localUser.tokenVersion);
       }
-    }
-
-    if (!userEmail) {
-      return { success: false, error: 'User not found.' };
     }
 
     const updatedUser: AuthSessionUser = {
@@ -1364,6 +1508,7 @@ export class AuthService {
       email: userEmail,
       name: trimmedName,
       role: userRole,
+      authProvider,
       tv: tokenVersion,
     };
 
@@ -1376,6 +1521,7 @@ export class AuthService {
         email: updatedUser.email,
         name: updatedUser.name,
         role: updatedUser.role,
+        authProvider: updatedUser.authProvider,
       },
       token,
     };
@@ -1383,23 +1529,28 @@ export class AuthService {
 
   /**
    * Deactivate user account and immediately invalidate all active sessions.
+   * Propagates DatabasePersistenceError (HTTP 503) when authoritative MongoDB fails.
    */
   public async deactivateAccount(
     userId: string,
     rawTokens: string[] = []
-  ): Promise<{ success: boolean; error?: string }> {
+  ): Promise<{ success: boolean; error?: string; statusCode?: number }> {
+    const useMongo = await ensureAuthoritativeMongoReady('AuthService.deactivateAccount');
     let nextTokenVersion = this.resolveCurrentTokenVersion(userId) + 1;
 
-    try {
-      await connectToDatabase();
-      if (isMongoConnected() && this.isValidObjectId(userId)) {
+    if (useMongo) {
+      if (!this.isValidObjectId(userId)) {
+        return { success: false, statusCode: 404, error: 'User account not found.' };
+      }
+      try {
         const updated = await (UserModel as any)
-          .findByIdAndUpdate(
-            userId,
+          .findOneAndUpdate(
+            { _id: userId, suspensionSource: { $ne: 'admin' } },
             {
               $set: {
                 isDeactivated: true,
                 deactivatedAt: new Date(),
+                suspensionSource: 'self',
                 updatedAt: new Date(),
               },
               $inc: { tokenVersion: 1 },
@@ -1407,17 +1558,24 @@ export class AuthService {
             { returnDocument: 'after' }
           )
           .lean();
-        if (updated && typeof (updated as any).tokenVersion === 'number') {
+        if (!updated) {
+          return {
+            success: false,
+            statusCode: 403,
+            error: 'Account could not be deactivated (missing or administrator-suspended).',
+          };
+        }
+        if (typeof (updated as any).tokenVersion === 'number') {
           nextTokenVersion = (updated as any).tokenVersion;
         }
+      } catch (err: any) {
+        throw classifyMongoPersistenceError(err, 'AuthService.deactivateAccount');
       }
-    } catch (err: any) {
-      console.warn('[AuthService] Error deactivating MongoDB user:', err?.message);
     }
 
-    dbService.deactivateUserById(userId);
     const localUser = dbService.findUserById(userId);
     if (localUser) {
+      dbService.deactivateUserById(userId);
       localUser.tokenVersion = nextTokenVersion;
       dbService.saveUserAuth(localUser);
     }
@@ -1440,62 +1598,109 @@ export class AuthService {
 
   /**
    * Permanently delete user account, purge all personal data, and immediately invalidate sessions.
+   * - Password-based accounts MUST supply a valid non-empty current password.
+   * - Google-only accounts MUST supply a fresh verified Google ID token matching the account email.
+   * - Propagates DatabasePersistenceError (HTTP 503) if authoritative MongoDB fails.
    */
   public async deleteAccount(
     userId: string,
     passwordConfirm?: string,
-    rawTokens: string[] = []
-  ): Promise<{ success: boolean; error?: string }> {
-    let user: { id: string; email: string; passwordHash: string } | null = null;
+    rawTokens: string[] = [],
+    googleCredential?: string
+  ): Promise<{ success: boolean; error?: string; statusCode?: number }> {
+    const useMongo = await ensureAuthoritativeMongoReady('AuthService.deleteAccount');
+    let user: {
+      id: string;
+      email: string;
+      passwordHash: string;
+      authProvider: 'password' | 'google';
+    } | null = null;
 
-    try {
-      await connectToDatabase();
-      if (isMongoConnected() && this.isValidObjectId(userId)) {
-        const mongoUser = await UserModel.findById(userId).lean();
-        if (mongoUser) {
-          user = {
-            id: (mongoUser as any)._id.toString(),
-            email: (mongoUser as any).email,
-            passwordHash: (mongoUser as any).passwordHash,
-          };
+    if (useMongo) {
+      try {
+        if (this.isValidObjectId(userId)) {
+          const mongoUser = await UserModel.findById(userId).lean();
+          if (mongoUser) {
+            user = {
+              id: (mongoUser as any)._id.toString(),
+              email: (mongoUser as any).email,
+              passwordHash: (mongoUser as any).passwordHash,
+              authProvider: (mongoUser as any).authProvider === 'google' ? 'google' : 'password',
+            };
+          }
         }
+      } catch (err: any) {
+        throw classifyMongoPersistenceError(err, 'AuthService.deleteAccount.lookup');
       }
-    } catch {}
-
-    if (!user) {
+    } else {
       const local = dbService.findUserById(userId);
       if (local) {
         user = {
           id: local.id,
           email: local.email,
           passwordHash: local.passwordHash,
+          authProvider: local.authProvider === 'google' ? 'google' : 'password',
         };
       }
     }
 
     if (!user) {
-      return { success: false, error: 'User account not found.' };
+      return { success: false, statusCode: 404, error: 'User account not found.' };
     }
 
-    if (passwordConfirm && user.passwordHash) {
+    // Strict re-authentication proof required before permanent account deletion
+    if (user.authProvider === 'google') {
+      if (typeof googleCredential !== 'string' || !googleCredential.trim()) {
+        return {
+          success: false,
+          statusCode: 401,
+          error: 'Fresh Google sign-in verification is required to delete this account.',
+        };
+      }
+      const verified = await this.verifyGoogleIdToken(googleCredential.trim());
+      if (!verified.ok) {
+        const failure = verified as { ok: false; statusCode: number; error: string };
+        return {
+          success: false,
+          statusCode: failure.statusCode,
+          error: failure.error,
+        };
+      }
+      if (normalizeEmailKey(verified.email) !== normalizeEmailKey(user.email)) {
+        return {
+          success: false,
+          statusCode: 403,
+          error: 'Google verification email does not match the signed-in account.',
+        };
+      }
+    } else {
+      if (typeof passwordConfirm !== 'string' || passwordConfirm.trim().length === 0) {
+        return {
+          success: false,
+          statusCode: 400,
+          error: 'Current password is required to delete your account.',
+        };
+      }
+      if (!user.passwordHash) {
+        return {
+          success: false,
+          statusCode: 401,
+          error: 'Account password verification failed.',
+        };
+      }
       const isMatch = await bcrypt.compare(passwordConfirm, user.passwordHash);
       if (!isMatch) {
-        return { success: false, error: 'Incorrect password confirmation.' };
+        return {
+          success: false,
+          statusCode: 401,
+          error: 'Incorrect password confirmation.',
+        };
       }
     }
 
-    // Revoke active session tokens before deleting user records
-    for (const token of rawTokens) {
+    // Delete from authoritative MongoDB FIRST before modifying local mirror or returning success
+    if (useMongo) {
       try {
-        await this.revokeToken(token);
-      } catch {
-        // Non-blocking; deletion + deletedUserIds also block replay
-      }
-    }
-
-    // Delete from MongoDB
-    try {
-      if (isMongoConnected()) {
         await Promise.all([
           this.isValidObjectId(userId) ? (UserModel as any).findByIdAndDelete(userId) : Promise.resolve(),
           TaskModel.deleteMany({ userId }),
@@ -1508,9 +1713,18 @@ export class AuthService {
           MockTestModel.deleteMany({ userId }),
           RevisionScheduleModel.deleteMany({ userId }),
         ]);
+      } catch (err: any) {
+        throw classifyMongoPersistenceError(err, 'AuthService.deleteAccount.delete');
       }
-    } catch (err: any) {
-      console.warn('[AuthService] Error deleting user in MongoDB:', err?.message);
+    }
+
+    // Revoke active session tokens after confirmed persistence removal
+    for (const token of rawTokens) {
+      try {
+        await this.revokeToken(token);
+      } catch {
+        // Non-blocking; deletion + deletedUserIds also block replay
+      }
     }
 
     // Delete from local db (prune by both userId and email)

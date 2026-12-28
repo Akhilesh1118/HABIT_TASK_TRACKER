@@ -239,7 +239,9 @@ if (workboxLoaded) {
     },
   });
 
-  // Intercept offline mutation requests (/api/sync, /api/tasks, /api/habits, /api/focus)
+  // Route mutation requests (/api/sync, /api/tasks, /api/habits, /api/focus) directly to the network.
+  // Offline persistence and FIFO replay are owned authoritatively by storageService's durable outbox
+  // (and never masked with a synthetic HTTP 202 success response).
   workbox.routing.registerRoute(
     ({ url, request }) =>
       (url.pathname.startsWith('/api/sync') ||
@@ -248,40 +250,10 @@ if (workboxLoaded) {
        url.pathname.startsWith('/api/focus')) &&
       request.method !== 'GET',
     async ({ event }) => {
-      // Requests managed by the app's durable FIFO outbox (X-Tracker-Outbox: 1) are persisted and
-      // replayed directly by storageService; avoid dual-queueing or concurrent duplicate replays.
       if (event.request.headers.get('X-Tracker-Outbox') === '1') {
         return fetch(event.request);
       }
-      try {
-        return await fetch(event.request.clone());
-      } catch (err) {
-        // Enqueue into Workbox Background Sync
-        await bgSyncQueue.pushRequest({ request: event.request });
-        
-        // Notify open windows that an action was saved offline
-        const clients = await self.clients.matchAll();
-        for (const client of clients) {
-          client.postMessage({
-            type: 'WORKBOX_MUTATION_QUEUED_OFFLINE',
-            url: event.request.url,
-            timestamp: Date.now(),
-          });
-        }
-
-        return new Response(
-          JSON.stringify({
-            success: true,
-            offline: true,
-            queued: true,
-            message: 'Network offline. Request queued by Workbox for background synchronization upon reconnection.',
-          }),
-          {
-            status: 202,
-            headers: { 'Content-Type': 'application/json' },
-          }
-        );
-      }
+      return fetch(event.request);
     }
   );
 

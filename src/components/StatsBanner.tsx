@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   Flame,
   Trophy,
@@ -152,6 +152,17 @@ export const StatsBanner: React.FC<StatsBannerProps> = React.memo(({
   onOpenWeeklyReview,
   isLoading = false,
 }) => {
+  const [poppedCard, setPoppedCard] = useState<'current' | 'longest' | null>(null);
+
+  const triggerCardPop = useCallback((card: 'current' | 'longest') => {
+    setPoppedCard(null);
+    if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+      window.requestAnimationFrame(() => setPoppedCard(card));
+    } else {
+      setPoppedCard(card);
+    }
+  }, []);
+
   if (isLoading) {
     return <StatsBannerSkeleton />;
   }
@@ -278,9 +289,22 @@ export const StatsBanner: React.FC<StatsBannerProps> = React.memo(({
           id="stat-current-streak"
           role={onOpenStreakModal ? 'button' : undefined}
           tabIndex={onOpenStreakModal ? 0 : undefined}
-          onClick={onOpenStreakModal}
-          onKeyDown={handleCardKeyDown(onOpenStreakModal)}
-          className={`group rounded-2xl p-3.5 sm:p-4 border shadow-2xs flex flex-col justify-between transition-colors duration-150 min-h-[104px] sm:min-h-[112px] cursor-pointer ${
+          onClick={() => {
+            triggerCardPop('current');
+            onOpenStreakModal?.();
+          }}
+          onKeyDown={handleCardKeyDown(() => {
+            triggerCardPop('current');
+            onOpenStreakModal?.();
+          })}
+          onAnimationEnd={(e) => {
+            if (e.animationName === 'streak-badge-pop') {
+              setPoppedCard((prev) => (prev === 'current' ? null : prev));
+            }
+          }}
+          className={`streak-badge-interactive-subtle group rounded-2xl p-3.5 sm:p-4 border shadow-2xs flex flex-col justify-between min-h-[104px] sm:min-h-[112px] cursor-pointer ${
+            poppedCard === 'current' ? 'streak-badge-pop' : ''
+          } ${
             isInGrace
               ? 'bg-rose-50/90 dark:bg-rose-950/45 border-rose-400 dark:border-rose-600'
               : isAtRisk
@@ -296,10 +320,10 @@ export const StatsBanner: React.FC<StatsBannerProps> = React.memo(({
               Streak
             </span>
             <div className="flex items-center space-x-1 shrink-0">
-              {isInGrace && <AlertTriangle className="w-3.5 h-3.5 text-rose-500" aria-hidden="true" />}
-              {!isInGrace && isAtRisk && <AlertTriangle className="w-3.5 h-3.5 text-amber-500" aria-hidden="true" />}
-              {isFrozen && <Snowflake className="w-3.5 h-3.5 text-sky-500" aria-hidden="true" />}
-              <Flame className="w-3.5 h-3.5 text-orange-500 fill-orange-500" aria-hidden="true" />
+              {isInGrace && <AlertTriangle className="streak-badge-icon w-3.5 h-3.5 text-rose-500" aria-hidden="true" />}
+              {!isInGrace && isAtRisk && <AlertTriangle className="streak-badge-icon w-3.5 h-3.5 text-amber-500" aria-hidden="true" />}
+              {isFrozen && <Snowflake className="streak-badge-icon w-3.5 h-3.5 text-sky-500" aria-hidden="true" />}
+              <Flame className="streak-badge-icon w-3.5 h-3.5 text-orange-500 fill-orange-500" aria-hidden="true" />
             </div>
           </div>
           <div className="flex items-baseline space-x-1.5 mt-1">
@@ -320,7 +344,7 @@ export const StatsBanner: React.FC<StatsBannerProps> = React.memo(({
           </div>
           <div className="flex items-center justify-between text-[11px] text-stone-500 dark:text-stone-400 font-normal">
             <span className={isInGrace ? 'text-rose-600 dark:text-rose-400 font-semibold' : ''}>
-              {isInGrace ? 'Ends tomorrow' : isAtRisk ? 'At risk' : isFrozen ? 'Frozen' : 'Active'}
+              {isInGrace ? 'Ends tomorrow' : isAtRisk ? 'At risk' : isFrozen ? 'Frozen' : stats.currentStreak > 0 ? 'Active' : 'No streak'}
             </span>
             <span className="font-mono text-stone-500 dark:text-stone-400 tabular-nums" title={`${availableFreezes} streak freeze(s) available`}>
               {availableFreezes} freeze
@@ -382,11 +406,21 @@ export const StatsBanner: React.FC<StatsBannerProps> = React.memo(({
         {/* 6. Longest Streak */}
         <div
           id="stat-longest-streak"
-          className="bg-white dark:bg-stone-900 rounded-2xl p-3.5 sm:p-4 border border-stone-200/80 dark:border-stone-800 shadow-2xs flex flex-col justify-between min-h-[104px] sm:min-h-[112px] transition-colors"
+          onClick={() => triggerCardPop('longest')}
+          onAnimationEnd={(e) => {
+            if (e.animationName === 'streak-badge-pop') {
+              setPoppedCard((prev) => (prev === 'longest' ? null : prev));
+            }
+          }}
+          className={`streak-badge-interactive-subtle group bg-white dark:bg-stone-900 rounded-2xl p-3.5 sm:p-4 border border-stone-200/80 dark:border-stone-800 hover:border-amber-400/50 hover:bg-amber-50/15 dark:hover:bg-amber-950/15 shadow-2xs flex flex-col justify-between min-h-[104px] sm:min-h-[112px] cursor-default ${
+            poppedCard === 'longest' ? 'streak-badge-pop' : ''
+          }`}
         >
           <div className="flex items-center justify-between text-stone-500 dark:text-stone-400">
-            <span className="text-xs font-medium truncate">All-Time Best</span>
-            <Trophy className="w-3.5 h-3.5 text-amber-500 shrink-0" aria-hidden="true" />
+            <span className="text-xs font-medium group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors truncate">
+              All-Time Best
+            </span>
+            <Trophy className="streak-badge-icon w-3.5 h-3.5 text-amber-500 shrink-0" aria-hidden="true" />
           </div>
           <div className="flex items-baseline space-x-1.5 mt-1">
             <span className="text-2xl sm:text-3xl font-bold font-mono text-stone-900 dark:text-stone-100 tracking-tight tabular-nums">

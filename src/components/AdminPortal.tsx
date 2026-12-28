@@ -106,6 +106,7 @@ interface UserDetailData {
   lastLoginAt?: string | null;
   isDeactivated: boolean;
   deactivatedAt?: string | null;
+  suspensionSource?: 'admin' | 'self' | null;
   stats: {
     totalTasks: number;
     completedTasks: number;
@@ -176,6 +177,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   const [userSortBy, setUserSortBy] = useState<'date' | 'name' | 'email' | 'tasks' | 'studyTime'>('date');
   const [userSortOrder, setUserSortOrder] = useState<'asc' | 'desc'>('desc');
   const [currentPage, setCurrentPage] = useState(1);
+  const [usersTotal, setUsersTotal] = useState(0);
+  const [usersTotalPages, setUsersTotalPages] = useState(1);
   const pageSize = 12;
 
   // Modals & Drawers
@@ -232,6 +235,22 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   const isFetchingRef = useRef(false);
   const analyticsDaysRef = useRef(analyticsDays);
   analyticsDaysRef.current = analyticsDays;
+  const userQueryRef = useRef({
+    page: currentPage,
+    search: userSearchQuery,
+    role: userRoleFilter,
+    status: userStatusFilter,
+    sortBy: userSortBy,
+    sortOrder: userSortOrder,
+  });
+  userQueryRef.current = {
+    page: currentPage,
+    search: userSearchQuery,
+    role: userRoleFilter,
+    status: userStatusFilter,
+    sortBy: userSortBy,
+    sortOrder: userSortOrder,
+  };
   const hasLoadedInitialRef = useRef(false);
 
   // Fetch all administrative telemetry & records (manual refresh & initial load)
@@ -240,6 +259,16 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     isFetchingRef.current = true;
     setIsLoading(true);
     try {
+      const q = userQueryRef.current;
+      const initialUserParams = new URLSearchParams({
+        page: String(q.page),
+        limit: String(pageSize),
+        sortBy: q.sortBy,
+        sortOrder: q.sortOrder,
+      });
+      if (q.search.trim()) initialUserParams.set('search', q.search.trim());
+      if (q.role !== 'all') initialUserParams.set('role', q.role);
+      if (q.status !== 'all') initialUserParams.set('status', q.status);
       const [
         metricsRes,
         usersRes,
@@ -252,7 +281,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         studentSugRes,
       ] = await Promise.all([
         authenticatedFetch('/api/admin/metrics'),
-        authenticatedFetch('/api/admin/users'),
+        authenticatedFetch(`/api/admin/users?${initialUserParams.toString()}`),
         authenticatedFetch('/api/admin/flow-settings'),
         authenticatedFetch('/api/admin/announcements'),
         authenticatedFetch('/api/admin/templates'),
@@ -268,7 +297,11 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       }
       if (usersRes.ok) {
         const d = await usersRes.json();
-        if (d.success) setUsers(d.allUsers || d.users || []);
+        if (d.success) {
+          setUsers(d.users || []);
+          setUsersTotal(typeof d.total === 'number' ? d.total : (d.users || []).length);
+          setUsersTotalPages(typeof d.totalPages === 'number' ? Math.max(1, d.totalPages) : 1);
+        }
       }
       if (flowRes.ok) {
         const d = await flowRes.json();
@@ -623,51 +656,42 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     }
   };
 
-  // Filtered & Paginated Users Computation
-  const filteredUsers = useMemo(() => {
-    let list = [...users];
+  // Server-side filtered, sorted, and paginated user directory fetch
+  useEffect(() => {
+    if (!hasLoadedInitialRef.current) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      const params = new URLSearchParams({
+        page: String(currentPage),
+        limit: String(pageSize),
+        sortBy: userSortBy,
+        sortOrder: userSortOrder,
+      });
+      if (userSearchQuery.trim()) params.set('search', userSearchQuery.trim());
+      if (userRoleFilter !== 'all') params.set('role', userRoleFilter);
+      if (userStatusFilter !== 'all') params.set('status', userStatusFilter);
 
-    if (userSearchQuery.trim()) {
-      const q = userSearchQuery.trim().toLowerCase();
-      list = list.filter(
-        (u) =>
-          u.email.toLowerCase().includes(q) ||
-          (u.name && u.name.toLowerCase().includes(q)) ||
-          u.id.toLowerCase().includes(q)
-      );
-    }
+      authenticatedFetch(`/api/admin/users?${params.toString()}`)
+        .then((res) => (res.ok ? res.json() : null))
+        .then((d) => {
+          if (!cancelled && d?.success) {
+            setUsers(d.users || []);
+            setUsersTotal(typeof d.total === 'number' ? d.total : (d.users || []).length);
+            setUsersTotalPages(typeof d.totalPages === 'number' ? Math.max(1, d.totalPages) : 1);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) showNotification('Failed to load users page', 'error');
+        });
+    }, userSearchQuery.trim() ? 200 : 0);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [currentPage, pageSize, userSearchQuery, userRoleFilter, userStatusFilter, userSortBy, userSortOrder, showNotification]);
 
-    if (userRoleFilter !== 'all') {
-      list = list.filter((u) => u.role === userRoleFilter);
-    }
-
-    if (userStatusFilter === 'active') {
-      list = list.filter((u) => !u.isDeactivated);
-    } else if (userStatusFilter === 'suspended') {
-      list = list.filter((u) => u.isDeactivated);
-    }
-
-    const isAsc = userSortOrder === 'asc';
-    if (userSortBy === 'name') {
-      list.sort((a, b) => (isAsc ? (a.name || '').localeCompare(b.name || '') : (b.name || '').localeCompare(a.name || '')));
-    } else if (userSortBy === 'email') {
-      list.sort((a, b) => (isAsc ? a.email.localeCompare(b.email) : b.email.localeCompare(a.email)));
-    } else if (userSortBy === 'tasks') {
-      list.sort((a, b) => (isAsc ? (a.tasksCount || 0) - (b.tasksCount || 0) : (b.tasksCount || 0) - (a.tasksCount || 0)));
-    } else if (userSortBy === 'studyTime') {
-      list.sort((a, b) => (isAsc ? (a.focusMinutesTotal || 0) - (b.focusMinutesTotal || 0) : (b.focusMinutesTotal || 0) - (a.focusMinutesTotal || 0)));
-    } else {
-      list.sort((a, b) => (isAsc ? a.createdAt.localeCompare(b.createdAt) : b.createdAt.localeCompare(a.createdAt)));
-    }
-
-    return list;
-  }, [users, userSearchQuery, userRoleFilter, userStatusFilter, userSortBy, userSortOrder]);
-
-  const totalPages = Math.max(1, Math.ceil(filteredUsers.length / pageSize));
-  const paginatedUsers = useMemo(() => {
-    const start = (currentPage - 1) * pageSize;
-    return filteredUsers.slice(start, start + pageSize);
-  }, [filteredUsers, currentPage, pageSize]);
+  const totalPages = usersTotalPages;
+  const paginatedUsers = users;
 
   // Filtered Audit Logs
   const filteredAuditLogs = useMemo(() => {
@@ -781,7 +805,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               { id: 'overview', label: 'Overview', icon: Activity },
               { id: 'flow', label: 'Project Flow & Switches', icon: Sliders },
               { id: 'analytics', label: 'Analytics & Charts', icon: BarChart3 },
-              { id: 'users', label: 'User Directory & RBAC', icon: Users, badge: users.length },
+              { id: 'users', label: 'User Directory & RBAC', icon: Users, badge: metrics?.totalUsers ?? usersTotal },
               { id: 'announcements', label: 'Global Announcements', icon: Bell, badge: announcements.filter((a) => a.active).length },
               { id: 'curriculum', label: 'Curriculum Management', icon: BookOpen },
               { id: 'settings', label: 'System Settings', icon: Settings },
@@ -1627,7 +1651,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               {/* Counter banner */}
               <div className="flex items-center justify-between text-xs text-stone-500 dark:text-stone-400 border-t border-stone-200 dark:border-stone-800/80 pt-2.5">
                 <span>
-                  Showing <strong className="text-stone-900 dark:text-white font-mono">{filteredUsers.length}</strong> matching user accounts
+                  Showing <strong className="text-stone-900 dark:text-white font-mono">{users.length}</strong> of <strong className="text-stone-900 dark:text-white font-mono">{usersTotal}</strong> matching user accounts
                 </span>
                 <div className="flex items-center gap-3">
                   <span className="text-[11px]">
@@ -1635,7 +1659,10 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                   </span>
                   <select
                     value={userSortBy}
-                    onChange={(e: any) => setUserSortBy(e.target.value)}
+                    onChange={(e: any) => {
+                      setUserSortBy(e.target.value);
+                      setCurrentPage(1);
+                    }}
                     className="bg-stone-50 dark:bg-stone-950 border border-stone-300 dark:border-stone-800 text-stone-700 dark:text-stone-300 text-xs rounded px-2 py-1 focus:outline-none"
                   >
                     <option value="date">Registration Date</option>
@@ -1645,7 +1672,10 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                     <option value="studyTime">Study Time</option>
                   </select>
                   <button
-                    onClick={() => setUserSortOrder((prev) => (prev === 'asc' ? 'desc' : 'asc'))}
+                    onClick={() => {
+                      setUserSortOrder((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+                      setCurrentPage(1);
+                    }}
                     className="px-2 py-1 rounded bg-stone-100 dark:bg-stone-950 border border-stone-200 dark:border-stone-800 text-xs text-stone-700 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white cursor-pointer"
                   >
                     {userSortOrder === 'asc' ? 'Asc ↑' : 'Desc ↓'}
@@ -1727,7 +1757,11 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                                   u.isDeactivated ? 'bg-rose-500' : 'bg-emerald-500'
                                 }`}
                               />
-                              {u.isDeactivated ? 'Suspended' : 'Active'}
+                              {u.isDeactivated
+                                ? u.suspensionSource === 'self'
+                                  ? 'Deactivated'
+                                  : 'Suspended'
+                                : 'Active'}
                             </span>
                           </td>
 
@@ -2522,7 +2556,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                         </span>
                         {selectedUserDetail.isDeactivated && (
                           <span className="text-[10px] font-mono px-2 py-0.5 rounded font-semibold uppercase bg-rose-500/10 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-500/30">
-                            Suspended
+                            {selectedUserDetail.suspensionSource === 'self' ? 'Deactivated' : 'Suspended'}
                           </span>
                         )}
                       </div>

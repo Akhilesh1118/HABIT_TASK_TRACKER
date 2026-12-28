@@ -211,6 +211,251 @@
   );
 }
 
+/* ========================================================
+   Subtle Celebratory Streak Achievement Badge Micro-Animations
+   GPU-composited (transform/opacity) with zero layout shift
+   ======================================================== */
+@keyframes streak-shimmer-sweep {
+  0% {
+    transform: translateX(-120%) skewX(-18deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(220%) skewX(-18deg);
+    opacity: 0;
+  }
+}
+
+@keyframes streak-icon-celebrate {
+  0% {
+    transform: scale(1) rotate(0deg);
+  }
+  25% {
+    transform: scale(1.18) rotate(-8deg);
+  }
+  55% {
+    transform: scale(1.14) rotate(7deg);
+  }
+  80% {
+    transform: scale(1.06) rotate(-3deg);
+  }
+  100% {
+    transform: scale(1.08) rotate(0deg);
+  }
+}
+
+@keyframes streak-badge-pop {
+  0% {
+    transform: scale(1);
+  }
+  30% {
+    transform: scale(0.94) rotate(-2deg);
+  }
+  65% {
+    transform: scale(1.08) rotate(2deg);
+  }
+  85% {
+    transform: scale(0.99) rotate(-0.5deg);
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes streak-ring-burst {
+  0% {
+    transform: scale(0.88);
+    opacity: 0.72;
+  }
+  100% {
+    transform: scale(1.38);
+    opacity: 0;
+  }
+}
+
+.streak-badge-interactive {
+  position: relative;
+  overflow: hidden;
+  transition:
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 180ms ease,
+    border-color 180ms ease;
+}
+
+.streak-badge-interactive::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 55%;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.38) 50%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  transform: translateX(-120%) skewX(-18deg);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.dark .streak-badge-interactive::after {
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.14) 50%,
+    rgba(255, 255, 255, 0) 100%
+  );
+}
+
+.streak-badge-interactive:hover {
+  transform: translateY(-1px) scale(1.03);
+  box-shadow: 0 6px 18px -6px rgba(249, 115, 22, 0.28);
+}
+
+.streak-badge-interactive:hover::after {
+  animation: streak-shimmer-sweep 760ms cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards;
+}
+
+.streak-badge-interactive:active {
+  transform: scale(0.96);
+}
+
+.streak-badge-interactive-subtle {
+  position: relative;
+  overflow: hidden;
+  transition:
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 180ms ease,
+    border-color 180ms ease;
+}
+
+.streak-badge-interactive-subtle::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 50%;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.32) 50%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  transform: translateX(-120%) skewX(-18deg);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.dark .streak-badge-interactive-subtle::after {
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.08) 50%,
+    rgba(255, 255, 255, 0) 100%
+  );
+}
+
+.streak-badge-interactive-subtle:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px -10px rgba(249, 115, 22, 0.22);
+}
+
+.streak-badge-interactive-subtle:hover::after {
+  animation: streak-shimmer-sweep 860ms cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards;
+}
+
+.streak-badge-interactive-subtle:active {
+  transform: translateY(0) scale(0.985);
+}
+
+.streak-badge-icon {
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  transform-origin: center bottom;
+}
+
+.streak-badge-interactive:hover .streak-badge-icon,
+.streak-badge-interactive-subtle:hover .streak-badge-icon {
+  animation: streak-icon-celebrate 560ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.streak-badge-pop {
+  animation: streak-badge-pop 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.streak-sparkle-ring {
+  position: absolute;
+  inset: -4px;
+  border-radius: inherit;
+  border: 2px solid currentColor;
+  pointer-events: none;
+  animation: streak-ring-burst 560ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.streak-emblem-interactive {
+  position: relative;
+  overflow: hidden;
+  transition:
+    transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.streak-emblem-interactive::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 60%;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.42) 50%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  transform: translateX(-130%) skewX(-20deg);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.streak-emblem-interactive:hover {
+  transform: translateY(-2px) scale(1.06) rotate(-1.5deg);
+  box-shadow: 0 18px 38px -10px rgba(251, 191, 36, 0.45);
+}
+
+.streak-emblem-interactive:hover::after {
+  animation: streak-shimmer-sweep 820ms cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards;
+}
+
+.streak-emblem-interactive:hover .streak-badge-icon {
+  animation: streak-icon-celebrate 620ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.streak-emblem-interactive:active {
+  transform: scale(0.95);
+}
+
+.streak-day-badge {
+  position: relative;
+  transition:
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 180ms ease,
+    border-color 180ms ease;
+}
+
+.streak-day-badge:hover {
+  transform: translateY(-1.5px) scale(1.08);
+  box-shadow: 0 4px 12px -4px rgba(16, 185, 129, 0.35);
+}
+
+.streak-day-badge:active {
+  transform: scale(0.93);
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto !important;
@@ -228,6 +473,41 @@
   }
 
   .animate-pulse {
+    animation: none !important;
+  }
+
+  .streak-badge-interactive,
+  .streak-badge-interactive-subtle,
+  .streak-emblem-interactive,
+  .streak-day-badge,
+  .streak-badge-icon {
+    transition-duration: 0.01ms !important;
+    transform: none !important;
+  }
+
+  .streak-badge-interactive:hover,
+  .streak-badge-interactive:active,
+  .streak-badge-interactive-subtle:hover,
+  .streak-badge-interactive-subtle:active,
+  .streak-emblem-interactive:hover,
+  .streak-emblem-interactive:active,
+  .streak-day-badge:hover,
+  .streak-day-badge:active {
+    transform: none !important;
+  }
+
+  .streak-badge-interactive::after,
+  .streak-badge-interactive-subtle::after,
+  .streak-emblem-interactive::after,
+  .streak-sparkle-ring {
+    animation: none !important;
+    display: none !important;
+  }
+
+  .streak-badge-interactive:hover .streak-badge-icon,
+  .streak-badge-interactive-subtle:hover .streak-badge-icon,
+  .streak-emblem-interactive:hover .streak-badge-icon,
+  .streak-badge-pop {
     animation: none !important;
   }
 }

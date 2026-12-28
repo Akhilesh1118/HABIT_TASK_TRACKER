@@ -3,9 +3,6 @@ import { storageService, parseDateKey, addDaysToDateKey, type TaskMutationErrorI
 import { buildMonthGrid } from './utils/calendarUtils';
 import { Header } from './components/Header';
 import { StatsBanner } from './components/StatsBanner';
-import { ActivityGrid } from './components/ActivityGrid';
-import { DailyTaskPanel } from './components/DailyTaskPanel';
-import { QuickNotesCard } from './components/QuickNotesCard';
 import { MiniFocusBar } from './components/MiniFocusBar';
 import { FloatingZenTimer } from './components/FloatingZenTimer';
 import { FeatureErrorBoundary } from './components/FeatureErrorBoundary';
@@ -41,6 +38,15 @@ const SyllabusDashboard = lazy(() =>
 );
 const TodayTasksPage = lazy(() =>
   import('./components/TodayTasksPage').then((m) => ({ default: m.TodayTasksPage }))
+);
+const ActivityGrid = lazy(() =>
+  import('./components/ActivityGrid').then((m) => ({ default: m.ActivityGrid }))
+);
+const DailyTaskPanel = lazy(() =>
+  import('./components/DailyTaskPanel').then((m) => ({ default: m.DailyTaskPanel }))
+);
+const QuickNotesCard = lazy(() =>
+  import('./components/QuickNotesCard').then((m) => ({ default: m.QuickNotesCard }))
 );
 const AdminPortal = lazy(() =>
   import('./components/AdminPortal').then((m) => ({ default: m.AdminPortal }))
@@ -138,7 +144,7 @@ export default function App() {
   });
 
   const [selectedDate, setSelectedDate] = useState<string>(todayDate);
-  const [activeTab, setActiveTab] = useState<'today' | 'schedule' | 'analytics' | 'syllabus'>('schedule');
+  const [activeTab, setActiveTab] = useState<'today' | 'schedule' | 'analytics' | 'syllabus'>('today');
 
   // Month and Year state for the calendar navigation
   const [calendarYear, setCalendarYear] = useState<number>(() => {
@@ -777,6 +783,7 @@ export default function App() {
   const handleOpenWeeklyReview = useCallback(() => setIsWeeklyReviewModalOpen(true), []);
   const handleOpenAICoach = useCallback(() => setIsAICoachModalOpen(true), []);
   const handleOpenMockTests = useCallback(() => setIsMockTestModalOpen(true), []);
+  const handleSwitchToSyllabusTab = useCallback(() => handleSelectTab('syllabus'), [handleSelectTab]);
   const handleOpenHabitManager = useCallback(() => setIsHabitModalOpen(true), []);
   const handleOpenFocusMode = useCallback(() => setIsFocusModalOpen(true), []);
   const handleOpenRevisionModal = useCallback(() => setIsRevisionModalOpen(true), []);
@@ -1409,9 +1416,21 @@ export default function App() {
               <TodayTasksPage
                 todayDate={todayDate}
                 items={todayItems}
+                userId={authUser?.userId || user?.id}
                 userName={authUser?.name || user?.name}
                 streakStatus={stats.streakStatus}
                 focusMinutesToday={focusMinutesToday}
+                activeFocusSeconds={
+                  focusTimer.timerState.status === 'running' && !focusTimer.timerState.isBreakPhase
+                    ? (focusTimer.timerState.accumulatedFocusSeconds || 0) +
+                      (focusTimer.timerState.elapsedSeconds || 0)
+                    : 0
+                }
+                isFocusRunning={
+                  focusTimer.timerState.status === 'running' && !focusTimer.timerState.isBreakPhase
+                }
+                refreshTrigger={refreshTrigger}
+                onDataChanged={triggerRefresh}
                 onToggleTask={handleToggleTask}
                 onTogglePriority={handleTogglePriority}
                 onAddTask={handleOpenNewTaskModal}
@@ -1420,6 +1439,9 @@ export default function App() {
                 onStartFocus={handleStartFocusForTask}
                 onAutoPickTop3={handleAutoPickTop3}
                 onOpenFocusModal={handleOpenFocusMode}
+                onOpenMockTests={handleOpenMockTests}
+                onOpenSyllabus={handleSwitchToSyllabusTab}
+                onOpenRevisions={handleOpenRevisionModal}
                 onSwitchToCalendar={handleSwitchToScheduleTab}
                 yesterdayDate={yesterdayCarryForward.yesterdayDate}
                 yesterdayUnfinishedTasks={activeCarryForwardTasks}
@@ -1429,9 +1451,11 @@ export default function App() {
             </Suspense>
           </FeatureErrorBoundary>
         ) : activeTab === 'schedule' ? (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-start">
-            {/* Calendar / Activity Grid & Notes: side-by-side 7/5 on Tablet (md), stacked 5-col sidebar on Desktop (lg) */}
-            <div className="lg:col-span-5 grid grid-cols-1 md:grid-cols-12 lg:grid-cols-1 gap-4 items-start">
+          <FeatureErrorBoundary featureName="Schedule">
+            <Suspense fallback={<LazyViewFallback />}>
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-start">
+                {/* Calendar / Activity Grid & Notes: side-by-side 7/5 on Tablet (md), stacked 5-col sidebar on Desktop (lg) */}
+                <div className="lg:col-span-5 grid grid-cols-1 md:grid-cols-12 lg:grid-cols-1 gap-4 items-start">
               <div className="md:col-span-7 lg:col-span-1">
                 <ActivityGrid
                   monthName={gridData.monthName}
@@ -1498,6 +1522,8 @@ export default function App() {
               />
             </div>
           </div>
+            </Suspense>
+          </FeatureErrorBoundary>
         ) : activeTab === 'syllabus' ? (
           <FeatureErrorBoundary featureName="Syllabus Management">
             <Suspense fallback={<LazyViewFallback />}>
@@ -1566,13 +1592,13 @@ export default function App() {
             onStart={focusTimer.start}
             onPause={focusTimer.pause}
             onResume={focusTimer.resume}
-            onStop={() => focusTimer.stop(false)}
-            onComplete={async (markDone) => {
+            onStop={(meta) => focusTimer.stop(false, meta)}
+            onComplete={async (markDone, meta) => {
               const currentElapsed = !focusTimer.timerState.isBreakPhase ? focusTimer.timerState.elapsedSeconds : 0;
               const totalSecs = (focusTimer.timerState.accumulatedFocusSeconds || 0) + currentElapsed;
               const mins = Math.max(1, Math.round(totalSecs / 60));
               const hadLinkedTask = Boolean(markDone && focusTimer.timerState.taskId);
-              const result = await focusTimer.complete(markDone);
+              const result = await focusTimer.complete(markDone, meta);
               if (!result.completed) return;
               setIsFocusModalOpen(false);
               if (!result.taskSyncOk) {
@@ -1701,6 +1727,7 @@ export default function App() {
             currentStreak={stats.currentStreak}
             totalCompletedCount={stats.completedToday + stats.completedThisWeek}
             activeHabitsCount={habits.filter((h) => h.active).length}
+            onDataRestored={() => setRefreshTrigger((prev) => prev + 1)}
           />
         )}
 

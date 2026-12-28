@@ -21,6 +21,8 @@ import {
   Trash2,
   PictureInPicture2,
   SkipForward,
+  Tag,
+  FileText,
 } from 'lucide-react';
 import {
   ActiveFocusTimerState,
@@ -32,6 +34,7 @@ import {
 import { ambientAudio, AmbientSoundType } from '../utils/ambientAudio';
 import { screenWakeLock } from '../utils/screenWakeLock';
 import { storageService } from '../services/storageService';
+import { FOCUS_SESSION_PRESET_TAGS, MAX_FOCUS_NOTES_LENGTH } from '../utils/focusSessionTags';
 import { ConfirmDialog } from './ConfirmDialog';
 
 export type ZenTheme = 'obsidian' | 'forest' | 'indigo' | 'candle';
@@ -43,8 +46,8 @@ export interface ZenFocusModeProps {
   onStart: () => void;
   onPause: () => void;
   onResume: () => void;
-  onStop: () => void;
-  onComplete: (markTaskDone?: boolean) => void | Promise<void>;
+  onStop: (meta?: { notes?: string; tags?: string[] }) => void;
+  onComplete: (markTaskDone?: boolean, meta?: { notes?: string; tags?: string[] }) => void | Promise<void>;
   onStartBreak: () => void;
   onResumeFocus?: () => void;
   onAddTime?: (minutes: number) => void;
@@ -249,10 +252,25 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
   // Duplicate submission guard for Complete action
   const [isCompleting, setIsCompleting] = useState<boolean>(false);
   const isCompletingRef = useRef<boolean>(false);
+
+  // Session quick tags & optional note (persisted on Complete or Stop & Save)
+  const [showSessionNotes, setShowSessionNotes] = useState<boolean>(false);
+  const [sessionNotes, setSessionNotes] = useState<string>('');
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
+
   useEffect(() => {
     isCompletingRef.current = false;
     setIsCompleting(false);
+    setSessionNotes('');
+    setSelectedTags([]);
+    setShowSessionNotes(false);
   }, [isOpen, timerState.sessionId, timerState.taskId]);
+
+  const toggleSessionTag = useCallback((tag: string) => {
+    setSelectedTags((prev) =>
+      prev.includes(tag) ? prev.filter((item) => item !== tag) : prev.length < 8 ? [...prev, tag] : prev
+    );
+  }, []);
 
   // Minimal distraction-free fullscreen state
   const [isMinimalFullscreen, setIsMinimalFullscreen] = useState<boolean>(initialMinimalFullscreen);
@@ -344,13 +362,18 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
         handleExitMinimalFullscreen();
       }
       try {
-        await onComplete(markTaskCompleteCheckbox);
+        const cleanNote = sessionNotes.trim();
+        const hasMeta = Boolean(cleanNote) || selectedTags.length > 0;
+        await onComplete(
+          markTaskCompleteCheckbox,
+          hasMeta ? { notes: cleanNote || undefined, tags: selectedTags } : undefined
+        );
       } finally {
         isCompletingRef.current = false;
         setIsCompleting(false);
       }
     },
-    [timerState.status, handleExitMinimalFullscreen, onComplete, markTaskCompleteCheckbox]
+    [timerState.status, handleExitMinimalFullscreen, onComplete, markTaskCompleteCheckbox, sessionNotes, selectedTags]
   );
 
   // Single deduplicated fullscreenchange listener (uses refs to avoid re-subscribing)
@@ -1556,6 +1579,16 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
                         <span>{s.taskCategory || 'General'}</span>
                         <span>{s.mode}</span>
                       </div>
+                      {Array.isArray(s.tags) && s.tags.length > 0 && (
+                        <div className="text-[10px] text-emerald-400/90 font-medium truncate">
+                          {s.tags.map((tag) => `#${tag}`).join(' · ')}
+                        </div>
+                      )}
+                      {s.notes && (
+                        <p className="text-[10px] text-stone-400 italic line-clamp-2 leading-relaxed">
+                          {s.notes}
+                        </p>
+                      )}
                     </div>
                   ))
                 )}
@@ -1833,6 +1866,69 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
             )}
           </div>
 
+          {/* Collapsible Quick Tags & Session Note */}
+          <div className="w-full max-w-md flex flex-col items-center gap-2">
+            <button
+              id="zen-session-notes-toggle-btn"
+              type="button"
+              onClick={() => setShowSessionNotes((prev) => !prev)}
+              aria-expanded={showSessionNotes}
+              className="min-h-[36px] sm:min-h-[30px] inline-flex items-center gap-1.5 px-3 rounded-xl text-[11px] font-semibold bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.09] text-stone-300 transition-colors cursor-pointer"
+            >
+              <Tag className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
+              <span>
+                {selectedTags.length > 0 || sessionNotes.trim()
+                  ? `Session tags & note (${selectedTags.length}${sessionNotes.trim() ? ' + note' : ''})`
+                  : isBreak
+                    ? 'Break check-in: tag or jot a takeaway'
+                    : 'Add tag or note before finishing'}
+              </span>
+            </button>
+
+            {showSessionNotes && (
+              <div
+                id="zen-session-notes-panel"
+                className="w-full rounded-2xl bg-stone-950/90 border border-white/[0.1] p-3 text-left space-y-2.5 shadow-xl"
+              >
+                <div className="flex flex-wrap gap-1.5">
+                  {FOCUS_SESSION_PRESET_TAGS.map((tag) => {
+                    const active = selectedTags.includes(tag);
+                    return (
+                      <button
+                        key={tag}
+                        type="button"
+                        onClick={() => toggleSessionTag(tag)}
+                        aria-pressed={active}
+                        className={`min-h-[34px] sm:min-h-[28px] px-2.5 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-200'
+                            : 'bg-white/[0.03] border-white/[0.08] text-stone-400 hover:text-stone-200 hover:bg-white/[0.07]'
+                        }`}
+                      >
+                        {tag}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="relative">
+                  <FileText className="w-3.5 h-3.5 text-stone-500 absolute left-2.5 top-2.5 pointer-events-none" aria-hidden="true" />
+                  <textarea
+                    id="zen-session-notes-input"
+                    value={sessionNotes}
+                    onChange={(e) => setSessionNotes(e.target.value.slice(0, MAX_FOCUS_NOTES_LENGTH))}
+                    rows={2}
+                    placeholder={
+                      isBreak
+                        ? 'Jot what clicked or your next step after the break...'
+                        : 'Optional note: pages read, problem solved, next step...'
+                    }
+                    className="w-full pl-8 pr-3 py-2 text-xs bg-white/[0.04] border border-white/[0.1] rounded-xl text-stone-100 placeholder:text-stone-500 focus:outline-none focus:border-emerald-400/60 resize-none"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+
           {/* Auto mark complete preference */}
           {timerState.taskId && onToggleAutoMarkTaskComplete && (
             <label className="flex items-center space-x-2 text-[11px] md:text-xs text-stone-400 hover:text-stone-200 cursor-pointer select-none px-2 py-0.5 rounded-lg transition-colors">
@@ -1963,7 +2059,9 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
         tone="warning"
         onConfirm={() => {
           setShowStopConfirm(false);
-          onStop();
+          const cleanNote = sessionNotes.trim();
+          const hasMeta = Boolean(cleanNote) || selectedTags.length > 0;
+          onStop(hasMeta ? { notes: cleanNote || undefined, tags: selectedTags } : undefined);
         }}
         onCancel={() => setShowStopConfirm(false)}
       />

@@ -156,21 +156,30 @@ export async function handleRootDiagnostics(req: Request, res: Response) {
     importTests['../services/mongoService.ts'] = { status: 'error', message: e?.message };
   }
 
-  const fileTree = listDirectoryRecursive(cwd, 3);
+  const isProdOrVercel = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
+  const sanitizedFileChecks: Record<string, { exists: boolean; fullPath?: string; sizeBytes?: number }> = {};
+  for (const [k, v] of Object.entries(fileChecks)) {
+    sanitizedFileChecks[k] = isProdOrVercel ? { exists: v.exists } : v;
+  }
 
   return res.status(200).json({
     status: 'ok',
     timestamp: new Date().toISOString(),
     environment: {
       isVercel: Boolean(process.env.VERCEL),
-      nodeVersion: process.version,
-      platform: process.platform,
-      arch: process.arch,
-      cwd,
+      nodeMajorVersion: process.version.split('.')[0],
+      ...(isProdOrVercel
+        ? {}
+        : {
+            nodeVersion: process.version,
+            platform: process.platform,
+            arch: process.arch,
+            cwd,
+          }),
     },
-    criticalImportChecks: fileChecks,
+    criticalImportChecks: sanitizedFileChecks,
     runtimeImportTests: importTests,
-    filesystemTree: fileTree,
+    ...(isProdOrVercel ? {} : { filesystemTree: listDirectoryRecursive(cwd, 3) }),
   });
 }
 
@@ -213,7 +222,7 @@ export async function handleDbDiagnostics(req: Request, res: Response) {
   const mongodbConfigured = Boolean(process.env.MONGODB_URI && process.env.MONGODB_URI.trim().length > 0);
 
   if (!hasAnyUri) {
-    return res.status(200).json({
+    return res.status(503).json({
       status: 'error',
       isVercel,
       stagingMode,
@@ -231,7 +240,7 @@ export async function handleDbDiagnostics(req: Request, res: Response) {
       const databaseName = mongoose.connection.db.databaseName || mongoose.connection.name || 'unknown';
       const identityCheck = validateConnectedDatabaseIdentity(databaseName);
       if (!identityCheck.ok) {
-        return res.status(200).json({
+        return res.status(503).json({
           status: 'error',
           isVercel,
           stagingMode,
@@ -252,7 +261,7 @@ export async function handleDbDiagnostics(req: Request, res: Response) {
         databaseName,
       });
     }
-    return res.status(200).json({
+    return res.status(503).json({
       status: 'error',
       isVercel,
       stagingMode,
@@ -265,7 +274,7 @@ export async function handleDbDiagnostics(req: Request, res: Response) {
     const safeMsg = (err?.message || 'Connection error')
       .replace(/mongodb(?:\+srv)?:\/\/[^\s]+/gi, '[REDACTED_URI]')
       .replace(/:[^:@]+@/g, ':[REDACTED_PASSWORD]@');
-    return res.status(200).json({
+    return res.status(503).json({
       status: 'error',
       isVercel,
       stagingMode,

@@ -133,6 +133,18 @@ export function deduplicateFocusSessions(sessions: FocusSession[]): FocusSession
         primary.revisionStepIndex !== undefined ? primary.revisionStepIndex : secondary.revisionStepIndex,
       revisionLabel: primary.revisionLabel || secondary.revisionLabel,
       actualSecondsSpent: Math.max(existingSecs, incomingSecs),
+      notes: primary.notes || secondary.notes,
+      ...(primary.tags?.length || secondary.tags?.length
+        ? {
+            tags: Array.from(
+              new Map(
+                [...(primary.tags || []), ...(secondary.tags || [])]
+                  .filter((t): t is string => typeof t === 'string' && t.trim().length > 0)
+                  .map((t) => [t.trim().toLowerCase(), t.trim()])
+              ).values()
+            ),
+          }
+        : {}),
     });
   }
 

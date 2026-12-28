@@ -194,6 +194,7 @@ const FocusSessionSchema: Schema = new Schema(
     completedAt: { type: String, required: true },
     wasCompletedNaturally: { type: Boolean, default: false },
     notes: { type: String },
+    tags: { type: [String], default: undefined },
   },
   { timestamps: true, strict: false }
 );

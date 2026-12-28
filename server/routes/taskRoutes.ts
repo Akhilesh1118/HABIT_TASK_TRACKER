@@ -20,7 +20,16 @@ function sanitizeUpdateBody(input: unknown): Record<string, any> {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return {};
   const clean: Record<string, any> = {};
   for (const [key, value] of Object.entries(input as Record<string, any>)) {
-    if (key.startsWith('$') || key === '_id' || key === '__v' || key === '__proto__' || key === 'constructor' || key === 'prototype') {
+    if (
+      key.startsWith('$') ||
+      key.includes('.') ||
+      key === '_id' ||
+      key === '__v' ||
+      key === '__proto__' ||
+      key === 'constructor' ||
+      key === 'prototype' ||
+      key === 'userId'
+    ) {
       continue;
     }
     clean[key] = value;
@@ -69,9 +78,10 @@ taskRouter.get('/', requireAuth, async (req: Request, res: Response) => {
     if (err instanceof DatabasePersistenceError) {
       return sendMongoPersistenceError(res, err);
     }
+    console.error('[TaskRoutes] GET / error:', err?.message || err);
     return res.status(500).json({
       success: false,
-      error: err?.message || 'Failed to retrieve tasks',
+      error: 'Failed to retrieve tasks',
     });
   }
 });
@@ -88,11 +98,29 @@ taskRouter.post('/', requireAuth, async (req: Request, res: Response) => {
         error: 'Task title is required',
       });
     }
+    if (body.title.trim().length > 200) {
+      return res.status(400).json({
+        success: false,
+        error: 'Task title must be 200 characters or fewer',
+      });
+    }
 
     if (typeof body.category !== 'string' || !body.category.trim()) {
       return res.status(400).json({
         success: false,
         error: 'Task category is required',
+      });
+    }
+    if (body.category.trim().length > 100) {
+      return res.status(400).json({
+        success: false,
+        error: 'Task category must be 100 characters or fewer',
+      });
+    }
+    if (typeof body.description === 'string' && body.description.length > 2000) {
+      return res.status(400).json({
+        success: false,
+        error: 'Task description must be 2000 characters or fewer',
       });
     }
 
@@ -292,9 +320,10 @@ taskRouter.post('/', requireAuth, async (req: Request, res: Response) => {
     if (err instanceof DatabasePersistenceError) {
       return sendMongoPersistenceError(res, err);
     }
+    console.error('[TaskRoutes] POST / error:', err?.message || err);
     return res.status(500).json({
       success: false,
-      error: err?.message || 'Failed to create task',
+      error: 'Failed to create task',
     });
   }
 });
@@ -366,11 +395,22 @@ async function handleUpdateTask(req: Request, res: Response) {
       updatedAt: now,
     };
 
-    if (body.scheduledDate) {
+    if (body.scheduledDate !== undefined && body.scheduledDate !== null && body.scheduledDate !== '') {
+      if (!isValidDateKey(body.scheduledDate)) {
+        return res.status(400).json({ success: false, error: 'Invalid scheduledDate. Expected YYYY-MM-DD.' });
+      }
       updateData.scheduledDate = body.scheduledDate;
       updateData.date = body.scheduledDate;
-    } else if (body.date && !updateData.scheduledDate) {
-      updateData.scheduledDate = body.date;
+    } else if (body.date !== undefined && body.date !== null && body.date !== '') {
+      if (!isValidDateKey(body.date)) {
+        return res.status(400).json({ success: false, error: 'Invalid date. Expected YYYY-MM-DD.' });
+      }
+      if (!updateData.scheduledDate) {
+        updateData.scheduledDate = body.date;
+      }
+    }
+    if (body.dueDate !== undefined && body.dueDate !== null && body.dueDate !== '' && !isValidDateKey(body.dueDate)) {
+      return res.status(400).json({ success: false, error: 'Invalid dueDate. Expected YYYY-MM-DD.' });
     }
 
     if (body.completed !== undefined || body.status !== undefined) {
@@ -425,9 +465,10 @@ async function handleUpdateTask(req: Request, res: Response) {
     if (err instanceof DatabasePersistenceError) {
       return sendMongoPersistenceError(res, err);
     }
+    console.error('[TaskRoutes] UPDATE /:id error:', err?.message || err);
     return res.status(500).json({
       success: false,
-      error: err?.message || 'Failed to update task',
+      error: 'Failed to update task',
     });
   }
 }
@@ -602,9 +643,10 @@ async function handleCompleteTask(req: Request, res: Response) {
     if (err instanceof DatabasePersistenceError) {
       return sendMongoPersistenceError(res, err);
     }
+    console.error('[TaskRoutes] COMPLETE /:id error:', err?.message || err);
     return res.status(500).json({
       success: false,
-      error: err?.message || 'Failed to complete task',
+      error: 'Failed to complete task',
     });
   }
 }
@@ -670,9 +712,10 @@ taskRouter.delete('/:id', requireAuth, async (req: Request, res: Response) => {
     if (err instanceof DatabasePersistenceError) {
       return sendMongoPersistenceError(res, err);
     }
+    console.error('[TaskRoutes] DELETE /:id error:', err?.message || err);
     return res.status(500).json({
       success: false,
-      error: err?.message || 'Failed to delete task',
+      error: 'Failed to delete task',
     });
   }
 });

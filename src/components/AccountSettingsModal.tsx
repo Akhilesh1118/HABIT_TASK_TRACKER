@@ -19,23 +19,32 @@ import {
   Calendar,
   Flame,
   CheckSquare,
+  Database,
 } from 'lucide-react';
 import { authenticatedFetch, setAuthToken } from '../utils/authClient';
 import { User } from '../types';
+import { DataBackupPanel } from './DataBackupPanel';
+import {
+  isGoogleSignInOriginSupported,
+  loadGoogleIdentityScript,
+  renderGoogleSignInButton,
+  registerGoogleCredentialHandler,
+} from '../utils/googleIdentity';
 
 interface AccountSettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
   user: User;
-  authUser?: { email: string; userId: string; name?: string; role?: string } | null;
+  authUser?: { email: string; userId: string; name?: string; role?: string; authProvider?: 'password' | 'google' } | null;
   onUpdateUserName?: (newName: string) => void;
   onLogout?: () => void;
   currentStreak?: number;
   totalCompletedCount?: number;
   activeHabitsCount?: number;
+  onDataRestored?: () => void;
 }
 
-type TabType = 'profile' | 'password' | 'danger';
+type TabType = 'profile' | 'password' | 'data' | 'danger';
 
 export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
   isOpen,
@@ -47,6 +56,7 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
   currentStreak = 0,
   totalCompletedCount = 0,
   activeHabitsCount = 0,
+  onDataRestored,
 }) => {
   const [activeTab, setActiveTab] = useState<TabType>('profile');
 
@@ -75,9 +85,13 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
   // Delete state
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [deletePassword, setDeletePassword] = useState('');
+  const [deleteGoogleCredential, setDeleteGoogleCredential] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const googleDeleteBtnRef = React.useRef<HTMLDivElement | null>(null);
+  const isGoogleOnlyAccount = authUser?.authProvider === 'google';
+  const googleClientId = (import.meta as any).env?.VITE_GOOGLE_CLIENT_ID as string | undefined;
 
   // Sync profile name and clear sensitive/transient form state on modal close or tab change
   useEffect(() => {
@@ -95,11 +109,44 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
       setDeleteError(null);
       setDeleteConfirmText('');
       setDeletePassword('');
+      setDeleteGoogleCredential(null);
       setShowDeleteConfirm(false);
       setShowDeactivateConfirm(false);
       setDeactivateError(null);
     }
   }, [isOpen, initialName]);
+
+  useEffect(() => {
+    if (!showDeleteConfirm || !isGoogleOnlyAccount || !googleClientId || !googleDeleteBtnRef.current) {
+      return;
+    }
+    if (!isGoogleSignInOriginSupported()) return;
+    let cancelled = false;
+    const unregister = registerGoogleCredentialHandler((credential: string) => {
+      if (!cancelled) {
+        setDeleteGoogleCredential(credential);
+        setDeleteError(null);
+      }
+    });
+    loadGoogleIdentityScript()
+      .then(() => {
+        if (!cancelled && googleDeleteBtnRef.current) {
+          renderGoogleSignInButton(googleClientId, googleDeleteBtnRef.current, {
+            text: 'continue_with',
+            width: 260,
+          });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setDeleteError('Unable to load Google verification. Please try again.');
+        }
+      });
+    return () => {
+      cancelled = true;
+      unregister();
+    };
+  }, [showDeleteConfirm, isGoogleOnlyAccount, googleClientId]);
 
   useEffect(() => {
     if (activeTab !== 'password') {
@@ -271,15 +318,27 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
       setDeleteError('Please type DELETE to confirm permanent deletion.');
       return;
     }
+    if (isGoogleOnlyAccount) {
+      if (!deleteGoogleCredential) {
+        setDeleteError('Please complete fresh Google verification before deleting your account.');
+        return;
+      }
+    } else if (!deletePassword) {
+      setDeleteError('Please enter your current password to confirm permanent deletion.');
+      return;
+    }
 
     setIsDeleting(true);
     setDeleteError(null);
 
     try {
+      const payload = isGoogleOnlyAccount
+        ? { googleCredential: deleteGoogleCredential }
+        : { password: deletePassword };
       const res = await authenticatedFetch('/api/auth/account', {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password: deletePassword }),
+        body: JSON.stringify(payload),
       });
       const data = await res.json();
 
@@ -341,12 +400,12 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
         </div>
 
         {/* Tab Navigation */}
-        <div className="flex items-center border-b border-stone-200 dark:border-stone-800 px-4 sm:px-6 bg-stone-50/30 dark:bg-stone-900/30 shrink-0 text-xs font-semibold gap-1">
+        <div className="flex items-center overflow-x-auto no-scrollbar border-b border-stone-200 dark:border-stone-800 px-3 sm:px-6 bg-stone-50/30 dark:bg-stone-900/30 shrink-0 text-xs font-semibold gap-1">
           <button
             id="tab-profile-overview"
             type="button"
             onClick={() => setActiveTab('profile')}
-            className={`py-3 px-3.5 border-b-2 flex items-center space-x-1.5 transition-all cursor-pointer ${
+            className={`py-3 px-3 sm:px-3.5 border-b-2 flex items-center space-x-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
               activeTab === 'profile'
                 ? 'border-emerald-500 text-emerald-600 dark:text-emerald-400 font-bold'
                 : 'border-transparent text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-white'
@@ -360,7 +419,7 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
             id="tab-password-security"
             type="button"
             onClick={() => setActiveTab('password')}
-            className={`py-3 px-3.5 border-b-2 flex items-center space-x-1.5 transition-all cursor-pointer ${
+            className={`py-3 px-3 sm:px-3.5 border-b-2 flex items-center space-x-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
               activeTab === 'password'
                 ? 'border-emerald-500 text-emerald-600 dark:text-emerald-400 font-bold'
                 : 'border-transparent text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-white'
@@ -371,10 +430,24 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
           </button>
 
           <button
+            id="tab-data-backup"
+            type="button"
+            onClick={() => setActiveTab('data')}
+            className={`py-3 px-3 sm:px-3.5 border-b-2 flex items-center space-x-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+              activeTab === 'data'
+                ? 'border-emerald-500 text-emerald-600 dark:text-emerald-400 font-bold'
+                : 'border-transparent text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-white'
+            }`}
+          >
+            <Database className="w-3.5 h-3.5" />
+            <span>Data &amp; Backup</span>
+          </button>
+
+          <button
             id="tab-account-management"
             type="button"
             onClick={() => setActiveTab('danger')}
-            className={`py-3 px-3.5 border-b-2 flex items-center space-x-1.5 transition-all cursor-pointer ${
+            className={`py-3 px-3 sm:px-3.5 border-b-2 flex items-center space-x-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
               activeTab === 'danger'
                 ? 'border-rose-500 text-rose-600 dark:text-rose-400 font-bold'
                 : 'border-transparent text-stone-600 dark:text-stone-400 hover:text-rose-600 dark:hover:text-rose-400'
@@ -776,6 +849,20 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
           {/* ============================================================= */}
           {/* TAB 3: Account Management (Deactivate & Delete)               */}
           {/* ============================================================= */}
+          {/* ============================================================= */}
+          {/* TAB 3: Data Export & Safe Merge Backup Restore                */}
+          {/* ============================================================= */}
+          {activeTab === 'data' && (
+            <DataBackupPanel
+              user={{
+                id: authUser?.userId || user.id,
+                email: displayEmail,
+                name: displayName,
+              }}
+              onRestoreComplete={onDataRestored}
+            />
+          )}
+
           {activeTab === 'danger' && (
             <div className="space-y-6">
               {/* Option 1: Deactivate Account */}
@@ -882,12 +969,50 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
                       className="w-full px-3 py-2 bg-white dark:bg-stone-900 border border-rose-300 dark:border-rose-800 rounded-lg text-sm text-stone-900 dark:text-stone-100 font-mono focus:outline-none focus:ring-2 focus:ring-rose-500"
                     />
 
+                    {isGoogleOnlyAccount ? (
+                      <div className="space-y-2">
+                        <p className="text-xs font-bold text-rose-950 dark:text-rose-200">
+                          Re-verify your identity with Google to confirm deletion:
+                        </p>
+                        {deleteGoogleCredential ? (
+                          <div className="flex items-center space-x-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                            <CheckCircle2 className="w-4 h-4" />
+                            <span>Google identity freshly verified.</span>
+                          </div>
+                        ) : (
+                          <div ref={googleDeleteBtnRef} className="min-h-[40px]" />
+                        )}
+                      </div>
+                    ) : (
+                      <div className="space-y-1.5">
+                        <label
+                          htmlFor="confirm-delete-password-input"
+                          className="block text-xs font-bold text-rose-950 dark:text-rose-200"
+                        >
+                          Enter your current password:
+                        </label>
+                        <input
+                          id="confirm-delete-password-input"
+                          type="password"
+                          value={deletePassword}
+                          onChange={(e) => setDeletePassword(e.target.value)}
+                          placeholder="Current password"
+                          autoComplete="current-password"
+                          className="w-full px-3 py-2 bg-white dark:bg-stone-900 border border-rose-300 dark:border-rose-800 rounded-lg text-sm text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-rose-500"
+                        />
+                      </div>
+                    )}
+
                     <div className="flex items-center space-x-2 pt-1">
                       <button
                         id="confirm-delete-account-btn"
                         type="button"
                         onClick={handleDeleteAccount}
-                        disabled={isDeleting || deleteConfirmText.trim().toUpperCase() !== 'DELETE'}
+                        disabled={
+                          isDeleting ||
+                          deleteConfirmText.trim().toUpperCase() !== 'DELETE' ||
+                          (isGoogleOnlyAccount ? !deleteGoogleCredential : !deletePassword)
+                        }
                         className="py-2 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs transition-colors disabled:opacity-50 cursor-pointer flex items-center space-x-1.5 shadow-sm"
                       >
                         {isDeleting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
@@ -898,6 +1023,8 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
                         onClick={() => {
                           setShowDeleteConfirm(false);
                           setDeleteConfirmText('');
+                          setDeletePassword('');
+                          setDeleteGoogleCredential(null);
                           setDeleteError(null);
                         }}
                         className="py-2 px-3 rounded-xl bg-stone-200 dark:bg-stone-800 text-stone-800 dark:text-stone-200 font-semibold text-xs cursor-pointer"

@@ -200,6 +200,7 @@ export interface BuildSplitFocusSessionsParams {
     actualBreakSeconds?: number;
     scheduledBreakSeconds?: number;
     notes?: string;
+    tags?: string[];
   };
   /**
    * When true, forces per-day segment IDs (`${parentSessionId}_day_${date}`) even if
@@ -275,6 +276,7 @@ export function buildSplitFocusSessions(params: BuildSplitFocusSessionsParams): 
       completedAt: slice.completedAt,
       wasCompletedNaturally: isLastSlice ? metadata.wasCompletedNaturally : true,
       notes: metadata.notes,
+      ...(metadata.tags && metadata.tags.length > 0 ? { tags: metadata.tags } : {}),
     };
   });
 }

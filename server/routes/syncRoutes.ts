@@ -61,6 +61,7 @@ function sanitizeSyncRecord<T extends Record<string, any>>(record: T): Record<st
   for (const [key, value] of Object.entries(record)) {
     if (
       key.startsWith('$') ||
+      key.includes('.') ||
       key === '_id' ||
       key === '__v' ||
       key === '__proto__' ||
@@ -235,7 +236,6 @@ syncRouter.get('/', requireAuth, async (req: Request, res: Response) => {
   try {
     const authUser = (req as any).user;
     const userId = authUser.userId;
-    const isAdmin = authUser.role === 'admin';
     let tasks: Task[] = [];
     let habits: Habit[] = [];
     let habitCompletions: HabitCompletion[] = [];
@@ -257,16 +257,9 @@ syncRouter.get('/', requireAuth, async (req: Request, res: Response) => {
 
     if (useMongo) {
       try {
-        const legacyIds = [null, '', 'default_user', 'usr_admin', '6aaa82ad324e4764b161c6dd'];
-        const userFilter = isAdmin
-          ? {
-              $or: [
-                { userId },
-                { userId: { $in: legacyIds } },
-                { userId: { $exists: false } },
-              ],
-            }
-          : { userId };
+        // Strictly scope every sync read to the authenticated user's own userId.
+        // Never implicitly claim unowned or legacy records during a GET request.
+        const userFilter = { userId };
         const userDocFilter = mongoose.Types.ObjectId.isValid(userId) ? { _id: userId } : { id: userId };
 
         const [mTasks, mHabits, mCompletions, mTaskCompletions, mFocus, mCategories, mMocks, mRevs, mUserDoc] = await Promise.all([
@@ -352,32 +345,12 @@ syncRouter.get('/', requireAuth, async (req: Request, res: Response) => {
                 upsert: true,
               },
             }));
-            (UserCategoryModel as any).bulkWrite(catOps).catch(() => {});
+            try {
+              await (UserCategoryModel as any).bulkWrite(catOps);
+            } catch (err: any) {
+              console.warn('[SyncRoutes] Default category backfill warning:', err?.message || err);
+            }
             dbService.saveCategories(userId, categories);
-          }
-        }
-
-        // Only run legacy migration writes if unowned legacy records actually exist for admin
-        if (isAdmin) {
-          const hasLegacy = (docs: any[]) => docs.some((d) => !d.userId || d.userId !== userId);
-          const migrationOps: Promise<unknown>[] = [];
-          if (hasLegacy(mTasks as any[])) {
-            migrationOps.push(TaskModel.updateMany({ userId: { $in: legacyIds } }, { $set: { userId } }));
-          }
-          if (hasLegacy(mHabits as any[])) {
-            migrationOps.push(HabitModel.updateMany({ userId: { $in: legacyIds } }, { $set: { userId } }));
-          }
-          if (hasLegacy(mCompletions as any[])) {
-            migrationOps.push(HabitCompletionModel.updateMany({ userId: { $in: legacyIds } }, { $set: { userId } }));
-          }
-          if (hasLegacy(mTaskCompletions as any[])) {
-            migrationOps.push(TaskCompletionModel.updateMany({ userId: { $in: legacyIds } }, { $set: { userId } }));
-          }
-          if (hasLegacy(mFocus as any[])) {
-            migrationOps.push(FocusSessionModel.updateMany({ userId: { $in: legacyIds } }, { $set: { userId } }));
-          }
-          if (migrationOps.length > 0) {
-            await Promise.all(migrationOps);
           }
         }
       } catch (err: any) {
@@ -460,9 +433,10 @@ syncRouter.get('/', requireAuth, async (req: Request, res: Response) => {
     if (err instanceof DatabasePersistenceError) {
       return sendMongoPersistenceError(res, err);
     }
+    console.error('[Sync API GET Error]', err?.message || err);
     return res.status(500).json({
       success: false,
-      error: err?.message || 'Failed to fetch sync state',
+      error: 'Failed to fetch sync state',
     });
   }
 });
@@ -1089,10 +1063,10 @@ syncRouter.post('/', requireAuth, async (req: Request, res: Response) => {
     if (err instanceof DatabasePersistenceError) {
       return sendMongoPersistenceError(res, err);
     }
-    console.error('[Sync API Error]', err);
+    console.error('[Sync API Error]', err?.message || err);
     return res.status(500).json({
       success: false,
-      error: err?.message || 'Failed to sync data',
+      error: 'Failed to sync data',
     });
   }
 });

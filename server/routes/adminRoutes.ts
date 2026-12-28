@@ -20,9 +20,21 @@ import {
   classifyMongoPersistenceError,
   DatabasePersistenceError,
   ensureAuthoritativeMongoReady,
+  sanitizeMongoErrorMessage,
   sendMongoPersistenceError,
 } from '../utils/mongoPersistence.ts';
-import type { AdminUserListItem, SystemMetrics, SystemAuditLog } from '../../src/types.ts';
+import type {
+  AdminAnalyticsReport,
+  AdminDailyTrendPoint,
+  AdminSmartSuggestion,
+  AdminSubjectDistributionPoint,
+  AdminUserListItem,
+  SystemAuditLog,
+  SystemMetrics,
+} from '../../src/types.ts';
+
+const ADMIN_ANALYTICS_CACHE_TTL_MS = 60_000;
+const adminAnalyticsCache = new Map<number, { cachedAt: number; report: AdminAnalyticsReport }>();
 
 export const adminRouter = express.Router();
 
@@ -96,7 +108,7 @@ adminRouter.get('/metrics', async (_req: Request, res: Response) => {
           totalUsers,
           adminUsers,
           studentUsers,
-          activeUsersToday: Math.max(activeUserIds.size, totalUsers > 0 ? 1 : 0),
+          activeUsersToday: activeUserIds.size,
           totalTasksTracked: totalTasks,
           totalHabitsActive: activeHabits,
           totalFocusHoursLogged: totalFocusHours,
@@ -138,26 +150,151 @@ adminRouter.get('/metrics', async (_req: Request, res: Response) => {
   }
 });
 
-// 2. GET /api/admin/users - Comprehensive User Directory & RBAC
+// 2. GET /api/admin/users - Comprehensive User Directory & RBAC (MongoDB-side filter/sort/pagination)
 adminRouter.get('/users', async (req: Request, res: Response) => {
   try {
     const { search, role, status, page, limit, sortBy, sortOrder } = req.query;
     const useMongo = await ensureAuthoritativeMongoReady('GET /api/admin/users');
 
-    let userList: AdminUserListItem[] = [];
+    const pageNum = Math.max(1, parseInt(page as string, 10) || 1);
+    const pageSize = Math.min(100, Math.max(1, parseInt(limit as string, 10) || 15));
+    const startIndex = (pageNum - 1) * pageSize;
+    const isAsc = sortOrder === 'asc';
+    const sortDir: 1 | -1 = isAsc ? 1 : -1;
+    const searchQuery = typeof search === 'string' ? search.trim() : '';
+
+    let paginatedUsers: AdminUserListItem[] = [];
+    let totalCount = 0;
 
     if (useMongo) {
       try {
-        const mongoUsers = await UserModel.find()
-          .select('-passwordHash -dailyNotes -dailyPriorities -streakProtection -dailyStudyTargets')
-          .sort({ createdAt: -1 })
-          .lean();
-        const userIds = mongoUsers.map((u) => u._id.toString());
-        const userEmails = mongoUsers.map((u) => u.email.toLowerCase());
+        const mongoFilter: Record<string, any> = {};
 
-        const userMatchValues = Array.from(new Set([...userIds, ...userEmails]));
+        if (role === 'admin' || role === 'user') {
+          mongoFilter.role = role;
+        }
+        if (status === 'active') {
+          mongoFilter.isDeactivated = { $ne: true };
+        } else if (status === 'suspended') {
+          mongoFilter.isDeactivated = true;
+        }
+        if (searchQuery) {
+          const escaped = searchQuery.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          const searchOr: Record<string, any>[] = [
+            { email: { $regex: escaped, $options: 'i' } },
+            { name: { $regex: escaped, $options: 'i' } },
+          ];
+          if (mongoose.Types.ObjectId.isValid(searchQuery)) {
+            searchOr.push({ _id: new mongoose.Types.ObjectId(searchQuery) });
+          }
+          mongoFilter.$or = searchOr;
+        }
 
-        // Aggregate per-user KPIs directly inside MongoDB instead of streaming full collections into Node RAM
+        const userProjection = {
+          _id: 1,
+          email: 1,
+          name: 1,
+          role: 1,
+          createdAt: 1,
+          lastLoginAt: 1,
+          isDeactivated: 1,
+          deactivatedAt: 1,
+          suspensionSource: 1,
+        };
+
+        let pageUsers: any[] = [];
+
+        if (sortBy === 'tasks') {
+          const [countRes, pagedRes] = await Promise.all([
+            UserModel.countDocuments(mongoFilter),
+            UserModel.aggregate([
+              { $match: mongoFilter },
+              { $project: { ...userProjection, __uidStr: { $toString: '$_id' } } },
+              {
+                $lookup: {
+                  from: TaskModel.collection.name,
+                  localField: '__uidStr',
+                  foreignField: 'userId',
+                  pipeline: [{ $count: 'count' }],
+                  as: '__taskMetric',
+                },
+              },
+              {
+                $addFields: {
+                  __sortMetric: { $ifNull: [{ $arrayElemAt: ['$__taskMetric.count', 0] }, 0] },
+                },
+              },
+              { $sort: { __sortMetric: sortDir, createdAt: -1 } },
+              { $skip: startIndex },
+              { $limit: pageSize },
+              { $project: { __taskMetric: 0, __sortMetric: 0, __uidStr: 0 } },
+            ]).option({ maxTimeMS: 8000 }),
+          ]);
+          totalCount = countRes;
+          pageUsers = pagedRes;
+        } else if (sortBy === 'studyTime') {
+          const [countRes, pagedRes] = await Promise.all([
+            UserModel.countDocuments(mongoFilter),
+            UserModel.aggregate([
+              { $match: mongoFilter },
+              { $project: { ...userProjection, __uidStr: { $toString: '$_id' } } },
+              {
+                $lookup: {
+                  from: FocusSessionModel.collection.name,
+                  localField: '__uidStr',
+                  foreignField: 'userId',
+                  pipeline: [
+                    {
+                      $group: {
+                        _id: null,
+                        total: {
+                          $sum: { $ifNull: ['$actualSecondsSpent', { $ifNull: ['$durationSeconds', 0] }] },
+                        },
+                      },
+                    },
+                  ],
+                  as: '__focusMetric',
+                },
+              },
+              {
+                $addFields: {
+                  __sortMetric: { $ifNull: [{ $arrayElemAt: ['$__focusMetric.total', 0] }, 0] },
+                },
+              },
+              { $sort: { __sortMetric: sortDir, createdAt: -1 } },
+              { $skip: startIndex },
+              { $limit: pageSize },
+              { $project: { __focusMetric: 0, __sortMetric: 0, __uidStr: 0 } },
+            ]).option({ maxTimeMS: 8000 }),
+          ]);
+          totalCount = countRes;
+          pageUsers = pagedRes;
+        } else {
+          const mongoSort: Record<string, 1 | -1> =
+            sortBy === 'name'
+              ? { name: sortDir, createdAt: -1 }
+              : sortBy === 'email'
+                ? { email: sortDir, createdAt: -1 }
+                : { createdAt: sortDir };
+
+          const [countRes, pagedRes] = await Promise.all([
+            UserModel.countDocuments(mongoFilter),
+            UserModel.find(mongoFilter)
+              .select('-passwordHash -dailyNotes -dailyPriorities -streakProtection -dailyStudyTargets')
+              .sort(mongoSort)
+              .skip(startIndex)
+              .limit(pageSize)
+              .lean(),
+          ]);
+          totalCount = countRes;
+          pageUsers = pagedRes;
+        }
+
+        // Scope cross-collection KPI aggregations strictly to the current page's user IDs/emails
+        const pageUserIds = pageUsers.map((u) => u._id.toString());
+        const pageUserEmails = pageUsers.map((u) => (u.email || '').toLowerCase()).filter(Boolean);
+        const userMatchValues = Array.from(new Set([...pageUserIds, ...pageUserEmails]));
+
         const [taskStatsAgg, habitStatsAgg, focusStatsAgg] =
           userMatchValues.length > 0
             ? await Promise.all([
@@ -215,7 +352,7 @@ adminRouter.get('/users', async (req: Request, res: Response) => {
         const habitStatsByKey = new Map<string, any>(habitStatsAgg.map((row: any) => [String(row._id), row]));
         const focusStatsByKey = new Map<string, any>(focusStatsAgg.map((row: any) => [String(row._id), row]));
 
-        userList = mongoUsers.map((u: any) => {
+        paginatedUsers = pageUsers.map((u: any) => {
           const uId = u._id.toString();
           const uEmail = (u.email || '').toLowerCase();
 
@@ -260,6 +397,7 @@ adminRouter.get('/users', async (req: Request, res: Response) => {
             createdAt: u.createdAt ? new Date(u.createdAt).toISOString() : new Date().toISOString(),
             isDeactivated: Boolean(u.isDeactivated),
             deactivatedAt: u.deactivatedAt ? new Date(u.deactivatedAt).toISOString() : null,
+            suspensionSource: u.suspensionSource || null,
             tasksCount,
             habitsCount,
             focusMinutesTotal: Math.round(totalFocusSecs / 60),
@@ -271,59 +409,48 @@ adminRouter.get('/users', async (req: Request, res: Response) => {
         throw classifyMongoPersistenceError(mongoErr, 'GET /api/admin/users');
       }
     } else {
-      userList = dbService.getAdminUserList();
-    }
+      let userList = dbService.getAdminUserList();
 
-    // 1. Filter by Search Query (Name or Email)
-    if (typeof search === 'string' && search.trim()) {
-      const q = search.trim().toLowerCase();
-      userList = userList.filter(
-        (u) =>
-          u.email.toLowerCase().includes(q) ||
-          (u.name && u.name.toLowerCase().includes(q)) ||
-          u.id.toLowerCase().includes(q)
-      );
-    }
+      if (searchQuery) {
+        const q = searchQuery.toLowerCase();
+        userList = userList.filter(
+          (u) =>
+            u.email.toLowerCase().includes(q) ||
+            (u.name && u.name.toLowerCase().includes(q)) ||
+            u.id.toLowerCase().includes(q)
+        );
+      }
+      if (role === 'admin' || role === 'user') {
+        userList = userList.filter((u) => u.role === role);
+      }
+      if (status === 'active') {
+        userList = userList.filter((u) => !u.isDeactivated);
+      } else if (status === 'suspended') {
+        userList = userList.filter((u) => u.isDeactivated);
+      }
 
-    // 2. Filter by Role
-    if (role === 'admin' || role === 'user') {
-      userList = userList.filter((u) => u.role === role);
-    }
+      if (sortBy === 'name') {
+        userList.sort((a, b) => (isAsc ? (a.name || '').localeCompare(b.name || '') : (b.name || '').localeCompare(a.name || '')));
+      } else if (sortBy === 'email') {
+        userList.sort((a, b) => (isAsc ? a.email.localeCompare(b.email) : b.email.localeCompare(a.email)));
+      } else if (sortBy === 'tasks') {
+        userList.sort((a, b) => (isAsc ? (a.tasksCount || 0) - (b.tasksCount || 0) : (b.tasksCount || 0) - (a.tasksCount || 0)));
+      } else if (sortBy === 'studyTime') {
+        userList.sort((a, b) => (isAsc ? (a.focusMinutesTotal || 0) - (b.focusMinutesTotal || 0) : (b.focusMinutesTotal || 0) - (a.focusMinutesTotal || 0)));
+      } else {
+        userList.sort((a, b) => (isAsc ? a.createdAt.localeCompare(b.createdAt) : b.createdAt.localeCompare(a.createdAt)));
+      }
 
-    // 3. Filter by Status
-    if (status === 'active') {
-      userList = userList.filter((u) => !u.isDeactivated);
-    } else if (status === 'suspended') {
-      userList = userList.filter((u) => u.isDeactivated);
+      totalCount = userList.length;
+      paginatedUsers = userList.slice(startIndex, startIndex + pageSize);
     }
-
-    // 4. Sort
-    const isAsc = sortOrder === 'asc';
-    if (sortBy === 'name') {
-      userList.sort((a, b) => (isAsc ? (a.name || '').localeCompare(b.name || '') : (b.name || '').localeCompare(a.name || '')));
-    } else if (sortBy === 'email') {
-      userList.sort((a, b) => (isAsc ? a.email.localeCompare(b.email) : b.email.localeCompare(a.email)));
-    } else if (sortBy === 'tasks') {
-      userList.sort((a, b) => (isAsc ? (a.tasksCount || 0) - (b.tasksCount || 0) : (b.tasksCount || 0) - (a.tasksCount || 0)));
-    } else if (sortBy === 'studyTime') {
-      userList.sort((a, b) => (isAsc ? (a.focusMinutesTotal || 0) - (b.focusMinutesTotal || 0) : (b.focusMinutesTotal || 0) - (a.focusMinutesTotal || 0)));
-    } else {
-      // Default: Registration date (descending = newest first)
-      userList.sort((a, b) => (isAsc ? a.createdAt.localeCompare(b.createdAt) : b.createdAt.localeCompare(a.createdAt)));
-    }
-
-    const totalCount = userList.length;
-    const pageNum = parseInt(page as string, 10) || 1;
-    const pageSize = parseInt(limit as string, 10) || 15;
-    const startIndex = (pageNum - 1) * pageSize;
-    const paginatedUsers = userList.slice(startIndex, startIndex + pageSize);
 
     return res.json({
       success: true,
       users: paginatedUsers,
-      allUsers: userList,
       total: totalCount,
       page: pageNum,
+      limit: pageSize,
       totalPages: Math.max(1, Math.ceil(totalCount / pageSize)),
     });
   } catch (err: any) {
@@ -426,6 +553,7 @@ adminRouter.get('/users/:userId/details', async (req: Request, res: Response) =>
       lastLoginAt: userRecord.lastLoginAt ? new Date(userRecord.lastLoginAt).toISOString() : null,
       isDeactivated: Boolean(userRecord.isDeactivated),
       deactivatedAt: userRecord.deactivatedAt ? new Date(userRecord.deactivatedAt).toISOString() : null,
+      suspensionSource: userRecord.suspensionSource || null,
       stats: {
         totalTasks: tasks.length,
         completedTasks: completedTasksCount,
@@ -585,7 +713,9 @@ adminRouter.patch('/users/:userId/role', async (req: Request, res: Response) => 
           timestamp: new Date().toISOString(),
           metadata: { newRole: role, sessionsInvalidated: true },
         });
-      } catch {}
+      } catch (auditErr: any) {
+        console.error('[AdminRoutes] AuditLog persistence failed (UPDATE_USER_ROLE):', sanitizeMongoErrorMessage(auditErr));
+      }
     }
 
     dbService.logAudit(adminEmail, 'UPDATE_USER_ROLE', auditText, ip, {
@@ -648,6 +778,7 @@ adminRouter.patch('/users/:userId/status', async (req: Request, res: Response) =
           }
           userDoc.isDeactivated = deactivate;
           userDoc.deactivatedAt = deactivate ? new Date() : null;
+          userDoc.suspensionSource = deactivate ? 'admin' : null;
           if (deactivate) {
             userDoc.tokenVersion = (typeof userDoc.tokenVersion === 'number' ? userDoc.tokenVersion : 0) + 1;
             newTokenVersion = userDoc.tokenVersion;
@@ -704,7 +835,9 @@ adminRouter.patch('/users/:userId/status', async (req: Request, res: Response) =
           ip,
           timestamp: new Date().toISOString(),
         });
-      } catch {}
+      } catch (auditErr: any) {
+        console.error('[AdminRoutes] AuditLog persistence failed (STATUS_UPDATE):', sanitizeMongoErrorMessage(auditErr));
+      }
     }
 
     dbService.logAudit(adminEmail, actionName, auditText, ip, {
@@ -732,8 +865,8 @@ adminRouter.post('/users/:userId/reset-password', async (req: Request, res: Resp
   try {
     const { userId } = req.params;
     const { newPassword } = req.body || {};
-    if (!newPassword || typeof newPassword !== 'string' || newPassword.length < 6 || newPassword.trim().length === 0) {
-      return res.status(400).json({ success: false, error: 'New password must be at least 6 characters.' });
+    if (!newPassword || typeof newPassword !== 'string' || newPassword.length < 8 || newPassword.trim().length === 0) {
+      return res.status(400).json({ success: false, error: 'New password must be at least 8 characters.' });
     }
     if (Buffer.byteLength(newPassword, 'utf8') > 72) {
       return res.status(400).json({ success: false, error: 'New password must be 72 characters or fewer.' });
@@ -803,7 +936,9 @@ adminRouter.post('/users/:userId/reset-password', async (req: Request, res: Resp
           timestamp: new Date().toISOString(),
           metadata: { sessionsInvalidated: true },
         });
-      } catch {}
+      } catch (auditErr: any) {
+        console.error('[AdminRoutes] AuditLog persistence failed (ADMIN_PASSWORD_RESET):', sanitizeMongoErrorMessage(auditErr));
+      }
     }
 
     dbService.logAudit(adminEmail, 'ADMIN_PASSWORD_RESET', auditText, ip, {
@@ -1049,16 +1184,45 @@ adminRouter.delete('/templates/:id', async (req: Request, res: Response) => {
   }
 });
 
-// 11. System Audit Logs
+// 11. System Audit Logs (MongoDB-side filtering + pagination)
 adminRouter.get('/audit-logs', async (req: Request, res: Response) => {
   try {
-    const { search, action } = req.query;
+    const { search, action, page, limit } = req.query;
+    const pageNum = Math.max(1, parseInt(String(page || '1'), 10) || 1);
+    const pageSize = Math.min(100, Math.max(1, parseInt(String(limit || '50'), 10) || 50));
+    const skip = (pageNum - 1) * pageSize;
+    const actionFilter = typeof action === 'string' && action !== 'all' && action.trim() ? action.trim() : '';
+    const searchFilter = typeof search === 'string' && search.trim() ? search.trim() : '';
+
     const useMongo = await ensureAuthoritativeMongoReady('GET /api/admin/audit-logs');
     let logs: SystemAuditLog[] = [];
+    let total = 0;
 
     if (useMongo) {
       try {
-        const mongoLogs = await AuditLogModel.find().sort({ createdAt: -1 }).limit(200).lean();
+        const mongoQuery: Record<string, any> = {};
+        if (actionFilter) {
+          mongoQuery.action = actionFilter;
+        }
+        if (searchFilter) {
+          const escaped = searchFilter.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          mongoQuery.$or = [
+            { adminEmail: { $regex: escaped, $options: 'i' } },
+            { action: { $regex: escaped, $options: 'i' } },
+            { details: { $regex: escaped, $options: 'i' } },
+            { targetUserEmail: { $regex: escaped, $options: 'i' } },
+          ];
+        }
+        const [countRes, mongoLogs] = await Promise.all([
+          AuditLogModel.countDocuments(mongoQuery).maxTimeMS(8000),
+          AuditLogModel.find(mongoQuery)
+            .sort({ createdAt: -1 })
+            .skip(skip)
+            .limit(pageSize)
+            .maxTimeMS(8000)
+            .lean(),
+        ]);
+        total = countRes;
         logs = mongoLogs.map((l: any) => ({
           id: l.id,
           adminEmail: l.adminEmail,
@@ -1076,60 +1240,332 @@ adminRouter.get('/audit-logs', async (req: Request, res: Response) => {
         throw classifyMongoPersistenceError(err, 'GET /api/admin/audit-logs');
       }
     } else {
-      logs = dbService.getAuditLogs();
+      let localLogs = dbService.getAuditLogs();
+      if (actionFilter) {
+        localLogs = localLogs.filter((l) => l.action === actionFilter);
+      }
+      if (searchFilter) {
+        const q = searchFilter.toLowerCase();
+        localLogs = localLogs.filter(
+          (l) =>
+            l.adminEmail.toLowerCase().includes(q) ||
+            l.action.toLowerCase().includes(q) ||
+            l.details.toLowerCase().includes(q) ||
+            (l.targetUserEmail && l.targetUserEmail.toLowerCase().includes(q))
+        );
+      }
+      localLogs.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+      total = localLogs.length;
+      logs = localLogs.slice(skip, skip + pageSize);
     }
 
-    // Filter
-    if (typeof action === 'string' && action !== 'all' && action.trim()) {
-      logs = logs.filter((l) => l.action === action.trim());
-    }
-    if (typeof search === 'string' && search.trim()) {
-      const q = search.trim().toLowerCase();
-      logs = logs.filter(
-        (l) =>
-          l.adminEmail.toLowerCase().includes(q) ||
-          l.action.toLowerCase().includes(q) ||
-          l.details.toLowerCase().includes(q) ||
-          (l.targetUserEmail && l.targetUserEmail.toLowerCase().includes(q))
-      );
-    }
-
-    // Sort descending by timestamp
-    logs.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
-
-    return res.json({ success: true, auditLogs: logs });
+    return res.json({
+      success: true,
+      auditLogs: logs,
+      pagination: {
+        page: pageNum,
+        limit: pageSize,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / pageSize)),
+      },
+    });
   } catch (err: any) {
     if (err instanceof DatabasePersistenceError) {
       return sendMongoPersistenceError(res, err);
     }
-    console.error('[AdminRoutes] GET /audit-logs error:', err?.message || err);
+    console.error('[AdminRoutes] GET /audit-logs error:', sanitizeMongoErrorMessage(err));
     return res.status(500).json({ success: false, error: 'Failed to get audit logs' });
   }
 });
 
-// 12. Admin Analytics & Time-Series Chart Data
-adminRouter.get('/analytics', (req: Request, res: Response) => {
+// 12. Admin Analytics & Time-Series Chart Data (MongoDB-backed with 60s TTL cache)
+adminRouter.get('/analytics', async (req: Request, res: Response) => {
   try {
-    const days = parseInt(req.query.days as string, 10) || 7;
-    const analytics = dbService.getAdminAnalytics(days);
-    return res.json({ success: true, analytics });
+    const rawDays = parseInt(req.query.days as string, 10) || 7;
+    const clampedDays = Math.min(30, Math.max(3, rawDays));
+    const useMongo = await ensureAuthoritativeMongoReady('GET /api/admin/analytics');
+
+    if (!useMongo) {
+      const analytics = dbService.getAdminAnalytics(clampedDays);
+      return res.json({ success: true, analytics });
+    }
+
+    const cached = adminAnalyticsCache.get(clampedDays);
+    if (cached && Date.now() - cached.cachedAt < ADMIN_ANALYTICS_CACHE_TTL_MS) {
+      return res.json({ success: true, analytics: cached.report });
+    }
+
+    const todayIST = getTodayISTStr();
+    const [ty, tm, td] = todayIST.split('-').map(Number);
+    const baseUtc = Date.UTC(ty, tm - 1, td);
+    const dateKeys: string[] = [];
+    for (let i = clampedDays - 1; i >= 0; i--) {
+      const d = new Date(baseUtc - i * 86_400_000);
+      const y = d.getUTCFullYear();
+      const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+      const day = String(d.getUTCDate()).padStart(2, '0');
+      dateKeys.push(`${y}-${m}-${day}`);
+    }
+    const startKey = dateKeys[0];
+    const endKey = dateKeys[dateKeys.length - 1];
+
+    const [focusAgg, taskCompAgg, habitCompAgg, subjectAgg, totalTasks] = await Promise.all([
+      FocusSessionModel.aggregate([
+        { $match: { date: { $gte: startKey, $lte: endKey } } },
+        {
+          $group: {
+            _id: '$date',
+            totalSecs: {
+              $sum: { $ifNull: ['$actualSecondsSpent', { $ifNull: ['$durationSeconds', 0] }] },
+            },
+            sessions: { $sum: 1 },
+            users: { $addToSet: '$userId' },
+          },
+        },
+      ]).option({ maxTimeMS: 8000 }),
+      TaskCompletionModel.aggregate([
+        { $match: { date: { $gte: startKey, $lte: endKey }, completed: true } },
+        {
+          $group: {
+            _id: '$date',
+            count: { $sum: 1 },
+            users: { $addToSet: '$userId' },
+          },
+        },
+      ]).option({ maxTimeMS: 8000 }),
+      HabitCompletionModel.aggregate([
+        { $match: { date: { $gte: startKey, $lte: endKey }, completed: true } },
+        {
+          $group: {
+            _id: '$date',
+            count: { $sum: 1 },
+            users: { $addToSet: '$userId' },
+          },
+        },
+      ]).option({ maxTimeMS: 8000 }),
+      TaskModel.aggregate([
+        {
+          $project: {
+            label: { $toLower: { $ifNull: ['$studySubject', { $ifNull: ['$category', ''] }] } },
+            minutes: { $ifNull: ['$studyDurationMinutes', 45] },
+          },
+        },
+        {
+          $group: {
+            _id: '$label',
+            totalMins: { $sum: '$minutes' },
+            count: { $sum: 1 },
+          },
+        },
+      ]).option({ maxTimeMS: 8000 }),
+      TaskModel.countDocuments({}).maxTimeMS(8000),
+    ]);
+
+    const focusByDate = new Map<string, { totalSecs: number; sessions: number; users: string[] }>(
+      focusAgg.map((r: any) => [String(r._id), r])
+    );
+    const taskByDate = new Map<string, { count: number; users: string[] }>(
+      taskCompAgg.map((r: any) => [String(r._id), r])
+    );
+    const habitByDate = new Map<string, { count: number; users: string[] }>(
+      habitCompAgg.map((r: any) => [String(r._id), r])
+    );
+
+    const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    const trend: AdminDailyTrendPoint[] = dateKeys.map((k) => {
+      const [y, m, d] = k.split('-').map(Number);
+      const dayOfWeek = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+      const f = focusByDate.get(k);
+      const tc = taskByDate.get(k);
+      const hc = habitByDate.get(k);
+      const activeIds = new Set<string>();
+      for (const id of f?.users || []) if (id) activeIds.add(String(id));
+      for (const id of tc?.users || []) if (id) activeIds.add(String(id));
+      for (const id of hc?.users || []) if (id) activeIds.add(String(id));
+
+      return {
+        date: k,
+        dayLabel: `${dayNames[dayOfWeek]} ${d}`,
+        focusHours: Number((((f?.totalSecs || 0) / 3600)).toFixed(1)),
+        focusSessions: f?.sessions || 0,
+        tasksCompleted: tc?.count || 0,
+        habitsCompleted: hc?.count || 0,
+        activeUsers: activeIds.size,
+      };
+    });
+
+    const subjectMap: Record<string, { hours: number; count: number; color: string }> = {
+      'Quantitative Aptitude': { hours: 0, count: 0, color: '#f59e0b' },
+      'Reasoning Ability': { hours: 0, count: 0, color: '#3b82f6' },
+      'English Language': { hours: 0, count: 0, color: '#8b5cf6' },
+      'General Awareness / GS': { hours: 0, count: 0, color: '#10b981' },
+      'Technical / CS': { hours: 0, count: 0, color: '#06b6d4' },
+      'General Learning': { hours: 0, count: 0, color: '#ec4899' },
+    };
+
+    for (const row of subjectAgg as any[]) {
+      const sub = String(row?._id || '');
+      let key = 'General Learning';
+      if (sub.includes('quant') || sub.includes('math')) key = 'Quantitative Aptitude';
+      else if (sub.includes('reason') || sub.includes('logic')) key = 'Reasoning Ability';
+      else if (sub.includes('eng') || sub.includes('vocab')) key = 'English Language';
+      else if (sub.includes('gk') || sub.includes('gs') || sub.includes('aware') || sub.includes('polity')) key = 'General Awareness / GS';
+      else if (sub.includes('tech') || sub.includes('cse') || sub.includes('code') || sub.includes('algo')) key = 'Technical / CS';
+      subjectMap[key].hours += Number(row?.totalMins || 0) / 60;
+      subjectMap[key].count += Number(row?.count || 0);
+    }
+
+    const subjectDistribution: AdminSubjectDistributionPoint[] = Object.entries(subjectMap).map(
+      ([subject, data]) => ({
+        subject,
+        hours: Number(data.hours.toFixed(1)),
+        tasksCount: data.count,
+        color: data.color,
+      })
+    );
+
+    const totalHours = trend.reduce((a, b) => a + b.focusHours, 0);
+    const avgDailyFocusHours = Number((totalHours / Math.max(1, trend.length)).toFixed(1));
+    const totalCompletions = trend.reduce((a, b) => a + b.tasksCompleted + b.habitsCompleted, 0);
+    const completionRate =
+      totalTasks > 0 ? Math.min(100, Math.round((totalCompletions / (totalTasks * clampedDays)) * 100)) : 0;
+
+    let topSubject = 'General Learning';
+    let maxSubHours = -1;
+    for (const s of subjectDistribution) {
+      if (s.hours > maxSubHours) {
+        maxSubHours = s.hours;
+        topSubject = s.subject;
+      }
+    }
+
+    const report: AdminAnalyticsReport = {
+      trend,
+      subjectDistribution,
+      summary: {
+        avgDailyFocusHours,
+        completionRate,
+        activeUsersTrailing7: Math.max(...trend.map((t) => t.activeUsers), 0),
+        topSubject,
+      },
+    };
+    adminAnalyticsCache.set(clampedDays, { cachedAt: Date.now(), report });
+
+    return res.json({ success: true, analytics: report });
   } catch (err: any) {
-    console.error('[AdminRoutes] GET /analytics error:', err?.message || err);
+    if (err instanceof DatabasePersistenceError) {
+      return sendMongoPersistenceError(res, err);
+    }
+    console.error('[AdminRoutes] GET /analytics error:', sanitizeMongoErrorMessage(err));
     return res.status(500).json({ success: false, error: 'Failed to generate analytics' });
   }
 });
 
-// 13. Smart AI & Heuristic Flow Suggestions for Admin (Persistent Dismissals)
+// 13. Smart AI & Heuristic Flow Suggestions for Admin (MongoDB-backed + Persistent Dismissals)
 adminRouter.get('/smart-suggestions', async (_req: Request, res: Response) => {
   try {
-    const dismissedIds = new Set(await platformConfigService.getDismissedSmartSuggestionIds());
-    const suggestions = dbService.getAdminSmartSuggestions().filter((s) => !dismissedIds.has(s.id));
+    const [dismissedList, useMongo, flow] = await Promise.all([
+      platformConfigService.getDismissedSmartSuggestionIds(),
+      ensureAuthoritativeMongoReady('GET /api/admin/smart-suggestions'),
+      platformConfigService.getSystemFlowSettings(),
+    ]);
+    const dismissedIds = new Set(dismissedList);
+
+    if (!useMongo) {
+      const suggestions = dbService.getAdminSmartSuggestions().filter((s) => !dismissedIds.has(s.id));
+      return res.json({ success: true, suggestions });
+    }
+
+    const [totalUsers, focusAgg, revisionTasksCount, mockAgg] = await Promise.all([
+      UserModel.countDocuments({}).maxTimeMS(8000),
+      FocusSessionModel.aggregate([
+        {
+          $group: {
+            _id: null,
+            totalSecs: {
+              $sum: { $ifNull: ['$actualSecondsSpent', { $ifNull: ['$durationSeconds', 0] }] },
+            },
+          },
+        },
+      ]).option({ maxTimeMS: 8000 }),
+      TaskModel.countDocuments({ isRevisionTask: true }).maxTimeMS(8000),
+      TaskModel.aggregate([
+        { $match: { isStudySession: true, questionsAttempted: { $gt: 0 } } },
+        {
+          $group: {
+            _id: null,
+            count: { $sum: 1 },
+            attempted: { $sum: { $ifNull: ['$questionsAttempted', 0] } },
+            correct: { $sum: { $ifNull: ['$questionsCorrect', 0] } },
+          },
+        },
+      ]).option({ maxTimeMS: 8000 }),
+    ]);
+
+    const suggestions: AdminSmartSuggestion[] = [];
+    const totalFocusHours = (focusAgg?.[0]?.totalSecs || 0) / 3600;
+
+    if (!dismissedIds.has('sug_target_align')) {
+      const avgHours = totalUsers > 0 ? totalFocusHours / Math.max(1, totalUsers) : 0;
+      if (avgHours < flow.defaultStudyTargetHours) {
+        suggestions.push({
+          id: 'sug_target_align',
+          category: 'flow',
+          title: 'Daily Study Target Calibration',
+          insight: `Average student study time is ${avgHours.toFixed(1)}h, below default target of ${flow.defaultStudyTargetHours}h.`,
+          recommendation: 'Recommend calibrating baseline target to 3.5h or broadcasting a 25-min Pomodoro starter challenge.',
+          priority: 'high',
+          metricHighlight: `${avgHours.toFixed(1)}h avg vs ${flow.defaultStudyTargetHours}h target`,
+          actionType: 'broadcast',
+          actionPayload: {
+            announcementTitle: 'Daily Target Tip: Start with 25-Min Sprints',
+            announcementMessage: 'Break your daily target into bite-sized 25-minute Zen Focus sprints to build momentum easily.',
+          },
+        });
+      }
+    }
+
+    if (!dismissedIds.has('sug_spaced_revision_boost') && revisionTasksCount < 5) {
+      suggestions.push({
+        id: 'sug_spaced_revision_boost',
+        category: 'curriculum',
+        title: 'Promote Spaced Revision for Retention',
+        insight: 'Few spaced revisions scheduled across students. Regular retention spacing improves long-term recall.',
+        recommendation: 'Pin a sprint curriculum template to encourage Day 1, 3, 7 review habits.',
+        priority: 'medium',
+        metricHighlight: `${revisionTasksCount} revisions currently scheduled`,
+        actionType: 'curriculum_push',
+      });
+    }
+
+    const mockSummary = mockAgg?.[0];
+    if (!dismissedIds.has('sug_mock_accuracy') && mockSummary && mockSummary.count > 0 && mockSummary.attempted > 0) {
+      const accuracy = Math.round((mockSummary.correct / mockSummary.attempted) * 100);
+      suggestions.push({
+        id: 'sug_mock_accuracy',
+        category: 'intervention',
+        title: 'Mock Test Speed & Accuracy Health',
+        insight: `Overall student mock accuracy is ${accuracy}% across ${mockSummary.attempted} practice questions.`,
+        recommendation:
+          accuracy < 70
+            ? 'Encourage error analysis and review of weak question topics before taking next test.'
+            : 'Performance is strong. Suggest taking full-length timed mocks to test stamina.',
+        priority: accuracy < 70 ? 'high' : 'medium',
+        metricHighlight: `${accuracy}% overall accuracy`,
+        actionType: 'broadcast',
+        actionPayload: {
+          announcementTitle: 'Mock Test Accuracy Advisory',
+          announcementMessage: 'Review incorrect solutions and re-attempt them before moving to new mock tests.',
+        },
+      });
+    }
+
     return res.json({ success: true, suggestions });
   } catch (err: any) {
     if (err instanceof DatabasePersistenceError) {
       return sendMongoPersistenceError(res, err);
     }
-    console.error('[AdminRoutes] GET /smart-suggestions error:', err?.message || err);
+    console.error('[AdminRoutes] GET /smart-suggestions error:', sanitizeMongoErrorMessage(err));
     return res.status(500).json({ success: false, error: 'Failed to generate suggestions' });
   }
 });

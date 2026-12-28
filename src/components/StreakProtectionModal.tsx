@@ -30,10 +30,30 @@ export const StreakProtectionModal: React.FC<StreakProtectionModalProps> = ({
   onGoToTasks,
 }) => {
   const [refreshNonce, setRefreshNonce] = useState(0);
+  const [isFlamePopping, setIsFlamePopping] = useState(false);
+  const [poppedDayDate, setPoppedDayDate] = useState<string | null>(null);
   const [actionMessage, setActionMessage] = useState<{
     type: 'success' | 'error';
     text: string;
   } | null>(null);
+
+  const pulseFlame = () => {
+    setIsFlamePopping(false);
+    if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+      window.requestAnimationFrame(() => setIsFlamePopping(true));
+    } else {
+      setIsFlamePopping(true);
+    }
+  };
+
+  const pulseDay = (date: string) => {
+    setPoppedDayDate(null);
+    if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+      window.requestAnimationFrame(() => setPoppedDayDate(date));
+    } else {
+      setPoppedDayDate(date);
+    }
+  };
 
   // Close on Escape key and clear transient messages when closed
   useEffect(() => {
@@ -183,9 +203,21 @@ export const StreakProtectionModal: React.FC<StreakProtectionModalProps> = ({
         {/* Header */}
         <div className="flex items-center justify-between px-5 sm:px-6 py-4 border-b border-stone-200 dark:border-stone-800">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-orange-500/10 dark:bg-orange-500/15 border border-orange-500/20 flex items-center justify-center text-orange-600 dark:text-orange-400 shrink-0">
-              <Flame className="w-5 h-5 fill-orange-500 text-orange-500" />
-            </div>
+            <button
+              type="button"
+              onClick={pulseFlame}
+              onAnimationEnd={(e) => {
+                if (e.animationName === 'streak-badge-pop') {
+                  setIsFlamePopping(false);
+                }
+              }}
+              aria-label="Daily streak badge"
+              className={`streak-badge-interactive w-9 h-9 rounded-xl bg-orange-500/10 dark:bg-orange-500/15 border border-orange-500/20 flex items-center justify-center text-orange-600 dark:text-orange-400 shrink-0 cursor-pointer ${
+                isFlamePopping ? 'streak-badge-pop' : ''
+              }`}
+            >
+              <Flame className="streak-badge-icon w-5 h-5 fill-orange-500 text-orange-500" />
+            </button>
             <div className="min-w-0">
               <h2
                 id="streak-modal-title"
@@ -312,6 +344,12 @@ export const StreakProtectionModal: React.FC<StreakProtectionModalProps> = ({
                 <span>Done</span>
                 <span aria-hidden="true">·</span>
                 <span>Frozen</span>
+                {recentDays.some((d) => d.status === 'recovered') && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span>Recovered</span>
+                  </>
+                )}
                 <span aria-hidden="true">·</span>
                 <span>Missed</span>
               </div>
@@ -319,7 +357,8 @@ export const StreakProtectionModal: React.FC<StreakProtectionModalProps> = ({
 
             <div className="grid grid-cols-7 gap-2">
               {recentDays.map((day) => {
-                const isDone = day.status === 'completed' || day.status === 'recovered';
+                const isDone = day.status === 'completed';
+                const isRecovered = day.status === 'recovered';
                 const isFrozen = day.status === 'frozen';
                 const isPending = day.status === 'pending';
 
@@ -340,9 +379,23 @@ export const StreakProtectionModal: React.FC<StreakProtectionModalProps> = ({
                     </span>
 
                     <div
+                      onClick={() => {
+                        if (isDone || isRecovered || isFrozen) {
+                          pulseDay(day.date);
+                        }
+                      }}
+                      onAnimationEnd={(e) => {
+                        if (e.animationName === 'streak-badge-pop') {
+                          setPoppedDayDate((prev) => (prev === day.date ? null : prev));
+                        }
+                      }}
                       className={`w-9 h-9 rounded-xl flex items-center justify-center transition-colors border ${
+                        isDone || isRecovered || isFrozen ? 'streak-day-badge cursor-pointer' : ''
+                      } ${poppedDayDate === day.date ? 'streak-badge-pop' : ''} ${
                         isDone
                           ? 'bg-emerald-600 border-emerald-600 text-white'
+                          : isRecovered
+                          ? 'bg-teal-500/15 border-dashed border-teal-500 dark:border-teal-400 text-teal-700 dark:text-teal-300'
                           : isFrozen
                           ? 'bg-sky-500/15 border-sky-400 dark:border-sky-600 text-sky-600 dark:text-sky-400'
                           : isPending
@@ -351,9 +404,11 @@ export const StreakProtectionModal: React.FC<StreakProtectionModalProps> = ({
                       }`}
                     >
                       {isDone ? (
-                        <Check className="w-4 h-4 stroke-[2.5]" />
+                        <Check className="streak-badge-icon w-4 h-4 stroke-[2.5]" />
+                      ) : isRecovered ? (
+                        <RotateCcw className="streak-badge-icon w-4 h-4" />
                       ) : isFrozen ? (
-                        <Snowflake className="w-4 h-4" />
+                        <Snowflake className="streak-badge-icon w-4 h-4" />
                       ) : (
                         <span className="text-xs font-mono tabular-nums font-medium">
                           {day.dayNum}

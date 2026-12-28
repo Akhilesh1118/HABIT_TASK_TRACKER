@@ -2,6 +2,10 @@ import express, { type Request, type Response } from 'express';
 import { authService } from '../services/authService.ts';
 import { AuthSecurityUnavailableError } from '../services/authSecurityStore.ts';
 import {
+  DatabasePersistenceError,
+  sendMongoPersistenceError,
+} from '../utils/mongoPersistence.ts';
+import {
   extractRawAuthTokens,
   getAuthCookieOptions,
   getClearAuthCookieOptions,
@@ -188,6 +192,7 @@ authRouter.get('/me', async (req: Request, res: Response) => {
       userId: user.userId,
       name: user.name,
       role: user.role,
+      ...(user.authProvider ? { authProvider: user.authProvider } : {}),
     },
   });
 });
@@ -250,10 +255,16 @@ authRouter.put('/profile', requireAuth, async (req: Request, res: Response) => {
         error: 'Please provide a valid display name.',
       });
     }
+    if (name.trim().length > 120) {
+      return res.status(400).json({
+        success: false,
+        error: 'Display name must be 120 characters or fewer.',
+      });
+    }
 
     const result = await authService.updateProfile(userId, { name: name.trim() });
     if (!result.success || !result.token) {
-      return res.status(400).json({
+      return res.status(result.statusCode || 400).json({
         success: false,
         error: result.error || 'Failed to update profile.',
       });
@@ -267,7 +278,10 @@ authRouter.put('/profile', requireAuth, async (req: Request, res: Response) => {
       user: result.user,
       token: result.token,
     });
-  } catch {
+  } catch (err: any) {
+    if (err instanceof DatabasePersistenceError) {
+      return sendMongoPersistenceError(res, err);
+    }
     return res.status(500).json({
       success: false,
       error: 'Failed to update profile. Please try again.',
@@ -280,7 +294,13 @@ authRouter.post('/deactivate', requireAuth, async (req: Request, res: Response) 
   try {
     const userId = (req as any).user.userId;
     const rawTokens = extractRawAuthTokens(req);
-    await authService.deactivateAccount(userId, rawTokens);
+    const result = await authService.deactivateAccount(userId, rawTokens);
+    if (!result.success) {
+      return res.status(result.statusCode || 400).json({
+        success: false,
+        error: result.error || 'Failed to deactivate account.',
+      });
+    }
 
     res.clearCookie('auth_token', getClearAuthCookieOptions(req));
 
@@ -288,7 +308,10 @@ authRouter.post('/deactivate', requireAuth, async (req: Request, res: Response) 
       success: true,
       message: 'Your account has been deactivated. You can reactivate anytime by logging back in.',
     });
-  } catch {
+  } catch (err: any) {
+    if (err instanceof DatabasePersistenceError) {
+      return sendMongoPersistenceError(res, err);
+    }
     return res.status(500).json({
       success: false,
       error: 'Failed to deactivate account. Please try again.',
@@ -300,12 +323,12 @@ authRouter.post('/deactivate', requireAuth, async (req: Request, res: Response) 
 authRouter.delete('/account', requireAuth, async (req: Request, res: Response) => {
   try {
     const userId = (req as any).user.userId;
-    const { password } = req.body || {};
+    const { password, googleCredential } = req.body || {};
     const rawTokens = extractRawAuthTokens(req);
 
-    const result = await authService.deleteAccount(userId, password, rawTokens);
+    const result = await authService.deleteAccount(userId, password, rawTokens, googleCredential);
     if (!result.success) {
-      return res.status(400).json({
+      return res.status(result.statusCode || 400).json({
         success: false,
         error: result.error || 'Failed to delete account.',
       });
@@ -317,7 +340,10 @@ authRouter.delete('/account', requireAuth, async (req: Request, res: Response) =
       success: true,
       message: 'Your account and all associated data have been permanently deleted.',
     });
-  } catch {
+  } catch (err: any) {
+    if (err instanceof DatabasePersistenceError) {
+      return sendMongoPersistenceError(res, err);
+    }
     return res.status(500).json({
       success: false,
       error: 'Failed to delete account. Please try again.',

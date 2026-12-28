@@ -646,6 +646,7 @@ test('Phase 3 Security #11: Google Sign-In verifies audience, email_verified, ex
           if (url.includes('valid_google_cred')) {
             return new Response(
               JSON.stringify({
+                iss: 'https://accounts.google.com',
                 aud: 'test-google-client-id.apps.googleusercontent.com',
                 email: googleEmail,
                 email_verified: true,
@@ -658,6 +659,7 @@ test('Phase 3 Security #11: Google Sign-In verifies audience, email_verified, ex
           if (url.includes('wrong_aud_cred')) {
             return new Response(
               JSON.stringify({
+                iss: 'https://accounts.google.com',
                 aud: 'other-client-id.apps.googleusercontent.com',
                 email: googleEmail,
                 email_verified: true,

@@ -15,6 +15,12 @@ import {
   getStartOfISTDayMs,
   type FocusInterval,
 } from '../utils/focusMidnightSplit';
+import { sanitizeFocusNotes, sanitizeFocusTags } from '../utils/focusSessionTags';
+
+export interface FocusSessionCompletionMeta {
+  notes?: string;
+  tags?: string[];
+}
 
 // Mode duration constants in minutes: [focusMinutes, breakMinutes]
 export const PRESET_MODES: Record<'25/5' | '50/10' | '90/15', { focus: number; break: number; label: string }> = {
@@ -54,7 +60,14 @@ function clearGlobalTimer(): void {
 
 export type FocusTaskCompleteResult = { ok: boolean; changed?: boolean; reverted?: boolean; error?: string };
 
-function buildSessionMetadata(state: ActiveFocusTimerState, wasCompletedNaturally: boolean, actualBreakSeconds?: number) {
+function buildSessionMetadata(
+  state: ActiveFocusTimerState,
+  wasCompletedNaturally: boolean,
+  actualBreakSeconds?: number,
+  extraMeta?: FocusSessionCompletionMeta
+) {
+  const cleanNotes = sanitizeFocusNotes(extraMeta?.notes);
+  const cleanTags = sanitizeFocusTags(extraMeta?.tags);
   return {
     entityType: resolveFocusSessionEntityType(state),
     taskId: state.taskId,
@@ -72,6 +85,8 @@ function buildSessionMetadata(state: ActiveFocusTimerState, wasCompletedNaturall
     wasCompletedNaturally,
     actualBreakSeconds,
     scheduledBreakSeconds: state.scheduledBreakSeconds,
+    ...(cleanNotes ? { notes: cleanNotes } : {}),
+    ...(cleanTags.length > 0 ? { tags: cleanTags } : {}),
   };
 }
 
@@ -321,6 +336,7 @@ export function useFocusTimer(
         minSecondsToSave: number;
         clampToTargetEnd?: boolean;
         overrideTotalSeconds?: number;
+        meta?: FocusSessionCompletionMeta;
       }
     ): FocusSession[] => {
       const parentSessionId = curr.parentSessionId || curr.sessionId;
@@ -335,7 +351,7 @@ export function useFocusTimer(
         const segments = buildSplitFocusSessions({
           parentSessionId,
           intervals,
-          metadata: buildSessionMetadata(curr, options.wasCompletedNaturally, totalBreakSecs),
+          metadata: buildSessionMetadata(curr, options.wasCompletedNaturally, totalBreakSecs, options.meta),
           forceSegmentedIds: hadPriorMidnightSplit,
         });
         const totalSegSeconds = segments.reduce((sum, s) => sum + s.actualSecondsSpent, 0);
@@ -378,6 +394,8 @@ export function useFocusTimer(
         startedAt: curr.startedAt,
         completedAt: new Date(nowMs).toISOString(),
         wasCompletedNaturally: options.wasCompletedNaturally,
+        ...(sanitizeFocusNotes(options.meta?.notes) ? { notes: sanitizeFocusNotes(options.meta?.notes) } : {}),
+        ...(sanitizeFocusTags(options.meta?.tags).length > 0 ? { tags: sanitizeFocusTags(options.meta?.tags) } : {}),
       };
       persistFocusSegments([fallbackRecord]);
       return [fallbackRecord];
@@ -667,7 +685,7 @@ export function useFocusTimer(
   }, []);
 
   // Actions: Stop (in-app confirmation handled by ZenFocusMode ConfirmDialog)
-  const stop = useCallback((_confirmPrompt: boolean = false) => {
+  const stop = useCallback((_confirmPrompt: boolean = false, meta?: FocusSessionCompletionMeta) => {
     const rawCurr = stateRef.current;
     const now = Date.now();
     const curr = checkpointMidnightIfCrossed(rawCurr, now);
@@ -684,6 +702,7 @@ export function useFocusTimer(
       wasCompletedNaturally: false,
       minSecondsToSave: 10,
       overrideTotalSeconds: totalFocusSecs,
+      meta,
     });
 
     setTimerState((prev) => {
@@ -715,7 +734,10 @@ export function useFocusTimer(
   }, [checkpointMidnightIfCrossed, persistFinalFocusSession]);
 
   // Actions: Complete session early or finalize
-  const complete = useCallback(async (markTaskDone: boolean = true): Promise<{
+  const complete = useCallback(async (
+    markTaskDone: boolean = true,
+    meta?: FocusSessionCompletionMeta
+  ): Promise<{
     completed: boolean;
     taskSyncOk: boolean;
     taskSyncError?: string;
@@ -738,6 +760,7 @@ export function useFocusTimer(
       wasCompletedNaturally: !curr.isBreakPhase && curr.remainingSeconds === 0,
       minSecondsToSave: 1,
       overrideTotalSeconds: totalFocusSecs,
+      meta,
     });
 
     if (soundEnabled) {

@@ -115,6 +115,10 @@ export interface DayActivity {
   completedItems: number;
   percentage: number;
   level: ActivityLevel;
+  isInCurrentStreak?: boolean;
+  isFrozen?: boolean;
+  isRecovered?: boolean;
+  isFuture?: boolean;
 }
 
 export interface DailySummaryItem {
@@ -326,6 +330,7 @@ export interface FocusSession {
   completedAt: string; // ISO string
   wasCompletedNaturally: boolean;
   notes?: string;
+  tags?: string[];
 }
 
 export interface ActiveFocusTimerState {
@@ -662,6 +667,7 @@ export interface AdminUserListItem {
   createdAt: string;
   isDeactivated?: boolean;
   deactivatedAt?: string | null;
+  suspensionSource?: 'admin' | 'self' | null;
   tasksCount?: number;
   habitsCount?: number;
   focusMinutesTotal?: number;

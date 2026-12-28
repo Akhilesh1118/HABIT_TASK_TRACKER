@@ -8,12 +8,23 @@ import { storageService } from './storageService';
 
 export type SyncState = 'online' | 'offline' | 'syncing' | 'pending' | 'synced' | 'error';
 
+export interface SyncQueueBreakdown {
+  tasks: number;
+  syllabus: number;
+  focus: number;
+  notes: number;
+  snapshot: number;
+  total: number;
+}
+
 export interface SyncStatusInfo {
   state: SyncState;
   isOnline: boolean;
   hasPendingChanges: boolean;
   lastSyncedAt: string | null;
   pendingCount: number;
+  queueBreakdown: SyncQueueBreakdown;
+  lastDurationMs?: number | null;
   message?: string;
   statusCode?: number | null;
   isAuthError?: boolean;
@@ -51,6 +62,7 @@ class OfflineSyncService {
   private isAuthError: boolean = false;
   private isReconnecting: boolean = false;
   private lastErrorMessage: string | null = null;
+  private lastDurationMs: number | null = null;
 
   constructor() {
     this.init();
@@ -80,9 +92,11 @@ class OfflineSyncService {
       }
     });
 
-    // Keep sync state aligned with durable task & syllabus outbox queues
+    // Keep sync state aligned with all durable outbox queues (tasks, syllabus, focus, notes)
     window.addEventListener('habits:task_pending_changed', this.handleDurableQueueChanged);
     window.addEventListener('habits:syllabus_pending_changed', this.handleDurableQueueChanged);
+    window.addEventListener('habits:focus_pending_changed', this.handleDurableQueueChanged);
+    window.addEventListener('habits:notes_pending_changed', this.handleDurableQueueChanged);
 
     // Preserve pending state when a save/outbox flush fails (distinguish 401 vs 4xx validation vs transient network/5xx)
     window.addEventListener('tracker:sync_failed', this.handleSyncFailedEvent);
@@ -121,15 +135,23 @@ class OfflineSyncService {
     }
   }
 
-  private getDurablePendingCount(): number {
+  private getQueueBreakdown(): SyncQueueBreakdown {
     try {
+      if (typeof storageService?.getPendingSyncBreakdown === 'function') {
+        return storageService.getPendingSyncBreakdown();
+      }
       if (typeof storageService?.getTotalPendingSyncCount === 'function') {
-        return Math.max(0, storageService.getTotalPendingSyncCount());
+        const total = Math.max(0, storageService.getTotalPendingSyncCount());
+        return { tasks: total, syllabus: 0, focus: 0, notes: 0, snapshot: 0, total };
       }
     } catch {
       // ignore
     }
-    return 0;
+    return { tasks: 0, syllabus: 0, focus: 0, notes: 0, snapshot: 0, total: 0 };
+  }
+
+  private getDurablePendingCount(): number {
+    return this.getQueueBreakdown().total;
   }
 
   private getManualPendingCount(): number {
@@ -419,13 +441,14 @@ class OfflineSyncService {
     this.notify();
 
     const runSync = async (): Promise<boolean> => {
+      const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
       try {
         // Notify Service Worker to flush any non-outbox Workbox background sync items
         if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && navigator.serviceWorker.controller) {
           navigator.serviceWorker.controller.postMessage({ type: 'TRIGGER_OFFLINE_SYNC' });
         }
 
-        // Step 1: Replay queued task/revision mutations first; never flush dependent syllabus/sync updates if task outbox fails
+        // Step 1: Replay queued task/revision mutations first; never flush dependent updates if task outbox fails
         const taskOutboxFlushed = await storageService.flushPendingTaskMutations();
         if (!taskOutboxFlushed) {
           if (!this.hasPendingChanges()) {
@@ -449,7 +472,35 @@ class OfflineSyncService {
           return false;
         }
 
-        // Step 3: Push snapshot state to /api/sync after outbox queues are cleanly drained
+        // Step 3: Replay queued focus session mutations (POST / PATCH / DELETE)
+        if (typeof storageService.flushPendingFocusMutations === 'function') {
+          const focusFlushed = await storageService.flushPendingFocusMutations();
+          if (!focusFlushed) {
+            if (!this.hasPendingChanges()) {
+              this.setManualPendingCount(1);
+            }
+            this.isReconnecting = false;
+            this.state = this.isOnline ? 'error' : 'offline';
+            this.notify();
+            return false;
+          }
+        }
+
+        // Step 4: Replay queued daily notes mutations (date-scoped, never overwriting other dates)
+        if (typeof storageService.flushPendingNoteMutations === 'function') {
+          const notesFlushed = await storageService.flushPendingNoteMutations();
+          if (!notesFlushed) {
+            if (!this.hasPendingChanges()) {
+              this.setManualPendingCount(1);
+            }
+            this.isReconnecting = false;
+            this.state = this.isOnline ? 'error' : 'offline';
+            this.notify();
+            return false;
+          }
+        }
+
+        // Step 5: Push snapshot state to /api/sync after all outbox queues are cleanly drained
         const pushed = await storageService.flushSyncToServer();
         if (!pushed) {
           if (!this.hasPendingChanges()) {
@@ -461,7 +512,7 @@ class OfflineSyncService {
           return false;
         }
 
-        // Step 4: Only pull authoritative data from server after all local pushes succeeded
+        // Step 6: Only pull authoritative data from server after all local pushes succeeded
         // so unsaved offline edits are never overwritten by stale server state.
         const loaded = await storageService.loadFromServer({ timeoutMs: 15000, force: true });
         if (!loaded) {
@@ -474,7 +525,7 @@ class OfflineSyncService {
         // Refresh authoritative syllabus state after pending syllabus edits have flushed cleanly
         await storageService.syncSyllabusFromServer({ force: true, timeoutMs: 15000 }).catch(() => {});
 
-        // Step 5: Never announce "All Changes Synced" if new local mutations were enqueued mid-sync
+        // Step 7: Never announce "All Changes Synced" if new local mutations were enqueued mid-sync
         if (this.getDurablePendingCount() > 0) {
           this.isReconnecting = false;
           this.state = this.isOnline ? 'pending' : 'offline';
@@ -482,6 +533,8 @@ class OfflineSyncService {
           return false;
         }
 
+        const finishedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+        this.lastDurationMs = Math.max(0, Math.round(finishedAt - startedAt));
         this.setManualPendingCount(0);
         this.lastErrorMessage = null;
         this.lastStatusCode = null;
@@ -523,12 +576,15 @@ class OfflineSyncService {
   }
 
   public getStatus(): SyncStatusInfo {
-    const pendingCount = this.getPendingCount();
+    const queueBreakdown = this.getQueueBreakdown();
+    const pendingCount = Math.max(queueBreakdown.total, this.getManualPendingCount());
     return {
       state: this.state,
       isOnline: this.isOnline,
       hasPendingChanges: pendingCount > 0,
       pendingCount,
+      queueBreakdown,
+      lastDurationMs: this.lastDurationMs,
       lastSyncedAt: this.getLastSyncedAt(),
       statusCode: this.lastStatusCode,
       isAuthError: this.isAuthError,

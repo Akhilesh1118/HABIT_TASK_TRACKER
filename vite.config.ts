@@ -94,8 +94,26 @@ export default defineConfig(() => {
             if (id.includes('/react/') || id.includes('/react-dom/') || id.includes('/scheduler/')) {
               return 'vendor-react';
             }
-            if (id.includes('/recharts/') || id.includes('/d3-') || id.includes('/victory-vendor/')) {
-              return 'vendor-charts';
+            if (id.includes('/recharts/')) {
+              return 'vendor-recharts';
+            }
+            if (
+              id.includes('/d3-') ||
+              id.includes('/internmap/') ||
+              id.includes('/delaunator/') ||
+              id.includes('/robust-predicates/') ||
+              id.includes('/victory-vendor/')
+            ) {
+              return 'vendor-d3';
+            }
+            if (
+              id.includes('/@reduxjs/toolkit/') ||
+              id.includes('/react-redux/') ||
+              id.includes('/redux/') ||
+              id.includes('/immer/') ||
+              id.includes('/reselect/')
+            ) {
+              return 'vendor-chart-state';
             }
             if (id.includes('/lucide-react/')) {
               return 'vendor-icons';

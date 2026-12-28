@@ -30,9 +30,21 @@ export interface StreakComputationResult {
   recoveryRequirementsMet: boolean;
   canRecover: boolean;
   reasonNotRecoverable?: string;
+  currentStreakDates: string[];
+  currentStreakFrozenDates: string[];
+  currentStreakRecoveredDates: string[];
+  frozenDatesNormalized: string[];
+  recoveredDatesNormalized: string[];
 }
 
 const DATE_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+export function isValidCalendarDateKey(value: unknown): value is string {
+  if (typeof value !== 'string' || !DATE_KEY_PATTERN.test(value)) return false;
+  const [y, m, d] = value.split('-').map(Number);
+  const utc = new Date(Date.UTC(y, m - 1, d));
+  return utc.getUTCFullYear() === y && utc.getUTCMonth() === m - 1 && utc.getUTCDate() === d;
+}
 
 function parseUtcDateKey(dateStr: string): Date {
   const [y, m, d] = dateStr.split('-').map(Number);
@@ -60,7 +72,8 @@ export function shiftDateKey(dateStr: string, deltaDays: number): string {
  *    differences can never shift a date by ±1 day.
  * 2. Deduplicates completions per day via Sets so multiple tasks/habits completed on the
  *    same day count as exactly 1 active day.
- * 3. Ignores invalid or future dates (> todayStr) so streaks can never be inflated.
+ * 3. Ignores invalid (including impossible calendar dates like 2026-02-30) or future dates
+ *    (> todayStr) so streaks can never be inflated or shifted.
  * 4. Consistent 1-day miss grace period: applies ONLY to yesterday (never silently bridging
  *    arbitrary older gaps and then dropping overnight when today transitions to tomorrow).
  * 5. Includes `activeFreezeDate` consistently alongside `frozenDates`.
@@ -75,20 +88,20 @@ export function computeCanonicalStreak(input: StreakComputationInput): StreakCom
 
   const activeSet = new Set<string>();
   for (const d of input.activeDates) {
-    if (typeof d === 'string' && DATE_KEY_PATTERN.test(d) && d <= todayStr) {
+    if (isValidCalendarDateKey(d) && d <= todayStr) {
       activeSet.add(d);
     }
   }
 
   const frozenSet = new Set<string>();
   for (const d of streakState.frozenDates || []) {
-    if (typeof d === 'string' && DATE_KEY_PATTERN.test(d) && d <= todayStr) {
+    if (isValidCalendarDateKey(d) && d <= todayStr) {
       frozenSet.add(d);
     }
   }
   if (
     streakState.activeFreezeDate &&
-    DATE_KEY_PATTERN.test(streakState.activeFreezeDate) &&
+    isValidCalendarDateKey(streakState.activeFreezeDate) &&
     streakState.activeFreezeDate <= todayStr
   ) {
     frozenSet.add(streakState.activeFreezeDate);
@@ -96,27 +109,40 @@ export function computeCanonicalStreak(input: StreakComputationInput): StreakCom
 
   const recoveredSet = new Set<string>();
   for (const d of streakState.recoveredDates || []) {
-    if (typeof d === 'string' && DATE_KEY_PATTERN.test(d) && d <= todayStr) {
+    if (isValidCalendarDateKey(d) && d <= todayStr) {
       recoveredSet.add(d);
     }
   }
 
-  const countBackwardFrom = (startDateStr: string): number => {
+  const collectBackwardStreak = (
+    startDateStr: string
+  ): { count: number; active: string[]; frozen: string[]; recovered: string[] } => {
     let count = 0;
     let cursor = startDateStr;
+    const active: string[] = [];
+    const frozen: string[] = [];
+    const recovered: string[] = [];
     // Bound loop to 10 years max as a defensive guard
     for (let i = 0; i < 3660; i++) {
       if (activeSet.has(cursor)) {
         count += 1;
-      } else if (frozenSet.has(cursor) || recoveredSet.has(cursor)) {
-        // Streak freeze / recovery bridges continuity without fabricating completed days
+        active.push(cursor);
+      } else if (frozenSet.has(cursor)) {
+        // Streak freeze bridges continuity without fabricating completed days
+        frozen.push(cursor);
+      } else if (recoveredSet.has(cursor)) {
+        // Recovery bridges continuity without fabricating completed days
+        recovered.push(cursor);
       } else {
         break;
       }
       cursor = shiftDateKey(cursor, -1);
     }
-    return count;
+    return { count, active, frozen, recovered };
   };
+
+  const countBackwardFrom = (startDateStr: string): number =>
+    collectBackwardStreak(startDateStr).count;
 
   const yesterdayStr = shiftDateKey(todayStr, -1);
   const dayBeforeYesterdayStr = shiftDateKey(todayStr, -2);
@@ -134,15 +160,27 @@ export function computeCanonicalStreak(input: StreakComputationInput): StreakCom
   let currentStreak = 0;
   let consecutiveMissedDays = 0;
   let isInGracePeriod = false;
+  const currentStreakActiveList: string[] = [];
+  const currentStreakFrozenList: string[] = [];
+  const currentStreakRecoveredList: string[] = [];
 
   if (isTodayActive) {
+    currentStreakActiveList.push(todayStr);
     if (isYesterdayCovered) {
-      currentStreak = 1 + countBackwardFrom(yesterdayStr);
+      const back = collectBackwardStreak(yesterdayStr);
+      currentStreak = 1 + back.count;
+      currentStreakActiveList.push(...back.active);
+      currentStreakFrozenList.push(...back.frozen);
+      currentStreakRecoveredList.push(...back.recovered);
       consecutiveMissedDays = 0;
     } else if (isDayBeforeYesterdayCovered) {
       // Yesterday was missed (1-day grace period), and completing a task today bridged it!
       // Only yesterday's single gap is bridged — older breaks remain real breaks.
-      currentStreak = 1 + countBackwardFrom(dayBeforeYesterdayStr);
+      const back = collectBackwardStreak(dayBeforeYesterdayStr);
+      currentStreak = 1 + back.count;
+      currentStreakActiveList.push(...back.active);
+      currentStreakFrozenList.push(...back.frozen);
+      currentStreakRecoveredList.push(...back.recovered);
       consecutiveMissedDays = 0;
     } else {
       // Missed >= 2 days before today; today starts a fresh 1-day streak unless recovered
@@ -151,11 +189,19 @@ export function computeCanonicalStreak(input: StreakComputationInput): StreakCom
     }
   } else if (isYesterdayCovered) {
     // Today is still pending (or frozen), yesterday was active/covered -> streak stays alive
-    currentStreak = countBackwardFrom(yesterdayStr);
+    const back = collectBackwardStreak(yesterdayStr);
+    currentStreak = back.count;
+    currentStreakActiveList.push(...back.active);
+    currentStreakFrozenList.push(...back.frozen);
+    currentStreakRecoveredList.push(...back.recovered);
     consecutiveMissedDays = 0;
   } else if (isDayBeforeYesterdayCovered) {
     // Missed yesterday only -> 1-day grace period active!
-    currentStreak = countBackwardFrom(dayBeforeYesterdayStr);
+    const back = collectBackwardStreak(dayBeforeYesterdayStr);
+    currentStreak = back.count;
+    currentStreakActiveList.push(...back.active);
+    currentStreakFrozenList.push(...back.frozen);
+    currentStreakRecoveredList.push(...back.recovered);
     consecutiveMissedDays = isTodayFrozen ? 0 : 1;
     isInGracePeriod = !isTodayFrozen && currentStreak > 0;
   } else {
@@ -164,6 +210,12 @@ export function computeCanonicalStreak(input: StreakComputationInput): StreakCom
     consecutiveMissedDays = 2;
     isInGracePeriod = false;
   }
+
+  const currentStreakDates = Array.from(new Set(currentStreakActiveList)).sort();
+  const currentStreakFrozenDates = Array.from(new Set(currentStreakFrozenList)).sort();
+  const currentStreakRecoveredDates = Array.from(new Set(currentStreakRecoveredList)).sort();
+  const frozenDatesNormalized = Array.from(frozenSet).sort();
+  const recoveredDatesNormalized = Array.from(recoveredSet).sort();
 
   // Compute all-time longest streak across all historical active/recovered/frozen dates <= todayStr
   const allKnownDates = new Set<string>([...activeSet, ...recoveredSet, ...frozenSet]);
@@ -269,5 +321,10 @@ export function computeCanonicalStreak(input: StreakComputationInput): StreakCom
     recoveryRequirementsMet,
     canRecover,
     reasonNotRecoverable,
+    currentStreakDates,
+    currentStreakFrozenDates,
+    currentStreakRecoveredDates,
+    frozenDatesNormalized,
+    recoveredDatesNormalized,
   };
 }

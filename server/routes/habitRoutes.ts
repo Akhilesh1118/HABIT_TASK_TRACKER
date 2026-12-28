@@ -15,7 +15,16 @@ function sanitizeUpdateBody(input: unknown): Record<string, any> {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return {};
   const clean: Record<string, any> = {};
   for (const [key, value] of Object.entries(input as Record<string, any>)) {
-    if (key.startsWith('$') || key === '_id' || key === '__v' || key === '__proto__' || key === 'constructor' || key === 'prototype') {
+    if (
+      key.startsWith('$') ||
+      key.includes('.') ||
+      key === '_id' ||
+      key === '__v' ||
+      key === '__proto__' ||
+      key === 'constructor' ||
+      key === 'prototype' ||
+      key === 'userId'
+    ) {
       continue;
     }
     clean[key] = value;
@@ -52,9 +61,10 @@ habitRouter.get('/', requireAuth, async (req: Request, res: Response) => {
     if (err instanceof DatabasePersistenceError) {
       return sendMongoPersistenceError(res, err);
     }
+    console.error('[HabitRoutes] GET / error:', err?.message || err);
     return res.status(500).json({
       success: false,
-      error: err?.message || 'Failed to retrieve habits',
+      error: 'Failed to retrieve habits',
     });
   }
 });
@@ -71,11 +81,29 @@ habitRouter.post('/', requireAuth, async (req: Request, res: Response) => {
         error: 'Habit name is required',
       });
     }
+    if (body.name.trim().length > 200) {
+      return res.status(400).json({
+        success: false,
+        error: 'Habit name must be 200 characters or fewer',
+      });
+    }
 
     if (typeof body.category !== 'string' || !body.category.trim()) {
       return res.status(400).json({
         success: false,
         error: 'Habit category is required',
+      });
+    }
+    if (body.category.trim().length > 100) {
+      return res.status(400).json({
+        success: false,
+        error: 'Habit category must be 100 characters or fewer',
+      });
+    }
+    if (typeof body.description === 'string' && body.description.length > 2000) {
+      return res.status(400).json({
+        success: false,
+        error: 'Habit description must be 2000 characters or fewer',
       });
     }
 
@@ -103,11 +131,18 @@ habitRouter.post('/', requireAuth, async (req: Request, res: Response) => {
 
     if (useMongo) {
       try {
-        await HabitModel.findOneAndUpdate(
+        const { createdAt: habitCreatedAt, ...mutableHabitFields } = newHabit;
+        const savedDoc = await HabitModel.findOneAndUpdate(
           { id: habitId, userId },
-          { $set: newHabit },
+          {
+            $set: mutableHabitFields,
+            $setOnInsert: { createdAt: habitCreatedAt },
+          },
           { upsert: true, returnDocument: 'after' }
         );
+        if (savedDoc && (savedDoc as any).createdAt) {
+          newHabit.createdAt = (savedDoc as any).createdAt;
+        }
       } catch (dbErr: any) {
         throw classifyMongoPersistenceError(dbErr, 'POST /api/habits');
       }
@@ -125,9 +160,10 @@ habitRouter.post('/', requireAuth, async (req: Request, res: Response) => {
     if (err instanceof DatabasePersistenceError) {
       return sendMongoPersistenceError(res, err);
     }
+    console.error('[HabitRoutes] POST / error:', err?.message || err);
     return res.status(500).json({
       success: false,
-      error: err?.message || 'Failed to create habit',
+      error: 'Failed to create habit',
     });
   }
 });
@@ -196,9 +232,10 @@ async function handleUpdateHabit(req: Request, res: Response) {
     if (err instanceof DatabasePersistenceError) {
       return sendMongoPersistenceError(res, err);
     }
+    console.error('[HabitRoutes] UPDATE /:id error:', err?.message || err);
     return res.status(500).json({
       success: false,
-      error: err?.message || 'Failed to update habit',
+      error: 'Failed to update habit',
     });
   }
 }
@@ -267,9 +304,10 @@ habitRouter.delete('/:id', requireAuth, async (req: Request, res: Response) => {
     if (err instanceof DatabasePersistenceError) {
       return sendMongoPersistenceError(res, err);
     }
+    console.error('[HabitRoutes] DELETE /:id error:', err?.message || err);
     return res.status(500).json({
       success: false,
-      error: err?.message || 'Failed to delete habit',
+      error: 'Failed to delete habit',
     });
   }
 });
@@ -300,9 +338,10 @@ habitRouter.get('/completions', requireAuth, async (req: Request, res: Response)
     if (err instanceof DatabasePersistenceError) {
       return sendMongoPersistenceError(res, err);
     }
+    console.error('[HabitRoutes] GET /completions error:', err?.message || err);
     return res.status(500).json({
       success: false,
-      error: err?.message || 'Failed to retrieve habit completions',
+      error: 'Failed to retrieve habit completions',
     });
   }
 });
@@ -314,10 +353,10 @@ habitRouter.post('/:id/toggle', requireAuth, async (req: Request, res: Response)
     const habitId = req.params.id;
     const { date, completed } = req.body || {};
 
-    if (!habitId || !date) {
+    if (!habitId || typeof habitId !== 'string' || habitId.length > 128 || !/^[a-zA-Z0-9._:-]+$/.test(habitId) || !date) {
       return res.status(400).json({
         success: false,
-        error: 'Habit ID and date are required',
+        error: 'Valid habit ID and date are required',
       });
     }
 
@@ -348,6 +387,13 @@ habitRouter.post('/:id/toggle', requireAuth, async (req: Request, res: Response)
     if (useMongo) {
       try {
         if (newStatus) {
+          const ownedHabit = await HabitModel.exists({ id: habitId, userId });
+          if (!ownedHabit) {
+            return res.status(404).json({
+              success: false,
+              error: 'Habit not found',
+            });
+          }
           await HabitCompletionModel.findOneAndUpdate(
             { habitId, date, userId },
             { $set: { id: completionId, habitId, userId, date, completed: true } },
@@ -358,6 +404,16 @@ habitRouter.post('/:id/toggle', requireAuth, async (req: Request, res: Response)
         }
       } catch (dbErr: any) {
         throw classifyMongoPersistenceError(dbErr, 'POST /api/habits/:id/toggle');
+      }
+    } else if (newStatus) {
+      const ownedLocalHabit = dbService
+        .getHabits(userId)
+        .some((h) => h.id === habitId);
+      if (!ownedLocalHabit) {
+        return res.status(404).json({
+          success: false,
+          error: 'Habit not found',
+        });
       }
     }
 
@@ -386,9 +442,10 @@ habitRouter.post('/:id/toggle', requireAuth, async (req: Request, res: Response)
     if (err instanceof DatabasePersistenceError) {
       return sendMongoPersistenceError(res, err);
     }
+    console.error('[HabitRoutes] POST /:id/toggle error:', err?.message || err);
     return res.status(500).json({
       success: false,
-      error: err?.message || 'Failed to toggle habit completion',
+      error: 'Failed to toggle habit completion',
     });
   }
 });
