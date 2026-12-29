@@ -85,6 +85,8 @@ const THEME_STYLES: Record<
     bg: string;
     glow: string;
     ambientHalo: string;
+    swatch: string;
+    progressBar: string;
     accent: string;
     accentText: string;
     timerColor: string;
@@ -97,7 +99,9 @@ const THEME_STYLES: Record<
     bg: 'bg-[#070809]',
     glow: 'from-[#0a1310] via-[#08090b] to-[#050607]',
     ambientHalo: 'bg-emerald-500/[0.08]',
-    accent: 'bg-emerald-500 hover:bg-emerald-400 text-stone-950 shadow-[0_14px_38px_-10px_rgba(16,185,129,0.5)]',
+    swatch: 'bg-emerald-400',
+    progressBar: 'bg-emerald-400',
+    accent: 'bg-emerald-500 hover:bg-emerald-400 text-stone-950 shadow-[0_12px_32px_-12px_rgba(16,185,129,0.5)]',
     accentText: 'text-emerald-400',
     timerColor: 'text-emerald-400',
     border: 'border-white/[0.08]',
@@ -108,7 +112,9 @@ const THEME_STYLES: Record<
     bg: 'bg-[#05100a]',
     glow: 'from-emerald-950/35 via-[#06120c] to-[#040a07]',
     ambientHalo: 'bg-emerald-400/[0.09]',
-    accent: 'bg-emerald-400 hover:bg-emerald-300 text-emerald-950 shadow-[0_14px_38px_-10px_rgba(52,211,153,0.45)]',
+    swatch: 'bg-emerald-300',
+    progressBar: 'bg-emerald-300',
+    accent: 'bg-emerald-400 hover:bg-emerald-300 text-emerald-950 shadow-[0_12px_32px_-12px_rgba(52,211,153,0.45)]',
     accentText: 'text-emerald-300',
     timerColor: 'text-emerald-300',
     border: 'border-emerald-900/50',
@@ -119,7 +125,9 @@ const THEME_STYLES: Record<
     bg: 'bg-[#070913]',
     glow: 'from-indigo-950/35 via-[#080b16] to-[#05070e]',
     ambientHalo: 'bg-indigo-400/[0.09]',
-    accent: 'bg-indigo-400 hover:bg-indigo-300 text-indigo-950 shadow-[0_14px_38px_-10px_rgba(129,140,248,0.45)]',
+    swatch: 'bg-indigo-400',
+    progressBar: 'bg-indigo-400',
+    accent: 'bg-indigo-400 hover:bg-indigo-300 text-indigo-950 shadow-[0_12px_32px_-12px_rgba(129,140,248,0.45)]',
     accentText: 'text-indigo-300',
     timerColor: 'text-indigo-300',
     border: 'border-indigo-900/50',
@@ -130,7 +138,9 @@ const THEME_STYLES: Record<
     bg: 'bg-[#100904]',
     glow: 'from-amber-950/35 via-[#120a05] to-[#090502]',
     ambientHalo: 'bg-amber-400/[0.08]',
-    accent: 'bg-amber-500 hover:bg-amber-400 text-amber-950 shadow-[0_14px_38px_-10px_rgba(245,158,11,0.45)]',
+    swatch: 'bg-amber-400',
+    progressBar: 'bg-amber-400',
+    accent: 'bg-amber-500 hover:bg-amber-400 text-amber-950 shadow-[0_12px_32px_-12px_rgba(245,158,11,0.45)]',
     accentText: 'text-amber-400',
     timerColor: 'text-amber-400',
     border: 'border-amber-900/50',
@@ -799,26 +809,32 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
           </div>
 
           {/* Compact Focus / Break Preservation Readout */}
-          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs sm:text-sm font-mono tabular-nums text-stone-400 px-2">
-            <span>
-              Original: <strong className="text-stone-200">{formatCompactDuration(originalFocusSeconds)}</strong>
-            </span>
-            <span>
-              Focused: <strong className="text-emerald-300">{formatCompactDuration(completedFocusSeconds)}</strong>
-            </span>
-            <span>
-              Remaining Focus:{' '}
-              <strong className={isBreak ? 'text-amber-300' : 'text-stone-200'}>
+          <div className="flex flex-wrap items-stretch justify-center divide-x divide-stone-800/90 tabular-nums px-2">
+            <div className="px-3 sm:px-4 text-center">
+              <div className="text-[10px] uppercase tracking-wider text-stone-500">Original</div>
+              <div className="mt-0.5 text-xs sm:text-sm font-mono font-medium text-stone-200">
+                {formatCompactDuration(originalFocusSeconds)}
+              </div>
+            </div>
+            <div className="px-3 sm:px-4 text-center">
+              <div className="text-[10px] uppercase tracking-wider text-stone-500">Focused</div>
+              <div className="mt-0.5 text-xs sm:text-sm font-mono font-medium text-emerald-300">
+                {formatCompactDuration(completedFocusSeconds)}
+              </div>
+            </div>
+            <div className="px-3 sm:px-4 text-center">
+              <div className="text-[10px] uppercase tracking-wider text-stone-500">Remaining</div>
+              <div className={`mt-0.5 text-xs sm:text-sm font-mono font-medium ${isBreak ? 'text-amber-300' : 'text-stone-200'}`}>
                 {formatTime(remainingFocusSeconds)}
-              </strong>
-            </span>
+              </div>
+            </div>
             {(isBreak || actualBreakSeconds > 0) && (
-              <span>
-                Break:{' '}
-                <strong className="text-sky-300">
+              <div className="px-3 sm:px-4 text-center">
+                <div className="text-[10px] uppercase tracking-wider text-stone-500">Break</div>
+                <div className="mt-0.5 text-xs sm:text-sm font-mono font-medium text-sky-300">
                   {formatCompactDuration(actualBreakSeconds)} / {formatCompactDuration(scheduledBreakSeconds)}
-                </strong>
-              </span>
+                </div>
+              </div>
             )}
           </div>
 
@@ -929,25 +945,25 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
           UNIFIED RESPONSIVE HEADER (Single instance across Mobile,
           Landscape, Tablet & Desktop — zero duplicated buttons)
          ======================================================== */}
-      <header className="relative z-20 w-full max-w-6xl mx-auto flex flex-wrap md:flex-nowrap items-center justify-between gap-2 shrink-0 px-2.5 py-2 sm:px-3.5 sm:py-2 rounded-2xl bg-white/[0.025] backdrop-blur-md border border-white/[0.07] shadow-[0_12px_36px_-18px_rgba(0,0,0,0.85)] landscape-header-bar">
+      <header className="relative z-20 w-full max-w-6xl mx-auto flex flex-wrap md:flex-nowrap items-center justify-between gap-2 shrink-0 px-2.5 py-2 sm:px-3.5 rounded-2xl bg-white/[0.02] backdrop-blur-md border border-white/[0.06] landscape-header-bar">
         {/* Left: Mode Indicator & Title (never wraps onto multiple lines) */}
-        <div className="order-1 flex items-center space-x-2.5 shrink-0 whitespace-nowrap pl-1">
+        <div className="order-1 flex items-center space-x-2 shrink-0 whitespace-nowrap pl-1.5">
           <span
             className={`inline-block w-2 h-2 rounded-full shrink-0 transition-colors duration-300 ${
               isRunning
                 ? isBreak
-                  ? 'bg-sky-400 animate-pulse shadow-[0_0_10px_rgba(56,189,248,0.8)]'
-                  : 'bg-emerald-400 animate-pulse shadow-[0_0_10px_rgba(52,211,153,0.8)]'
-                : 'bg-stone-500'
+                  ? 'bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.65)]'
+                  : `${currentTheme.swatch} shadow-[0_0_8px_rgba(52,211,153,0.55)]`
+                : 'bg-stone-600'
             }`}
           />
-          <span className="text-xs sm:text-[13px] font-semibold tracking-[0.14em] uppercase text-stone-200 whitespace-nowrap">
+          <span className="text-xs sm:text-[13px] font-semibold tracking-[0.12em] uppercase text-stone-200 whitespace-nowrap">
             {isBreak ? 'Restorative Break' : 'Zen Deep Work'}
           </span>
         </div>
 
-        {/* Center/Utility Toolbar: Single Theme, Preset, Subject Selector, Checklist, History & Breathing Controls */}
-        <div className="order-3 md:order-2 w-full md:w-auto md:flex-1 min-w-0 flex items-center md:justify-center gap-1.5 overflow-x-auto whitespace-nowrap py-0.5 md:py-0 scrollbar-none [scrollbar-width:none] [-ms-overflow-style:none]">
+        {/* Center/Utility Toolbar: Calm borderless-at-rest controls */}
+        <div className="order-3 md:order-2 w-full md:w-auto md:flex-1 min-w-0 flex items-center md:justify-center gap-1 overflow-x-auto whitespace-nowrap py-0.5 md:py-0 scrollbar-none [scrollbar-width:none] [-ms-overflow-style:none]">
           {/* Theme Dropdown Trigger */}
           <button
             id="zen-theme-selector-btn"
@@ -958,12 +974,12 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
               setShowTaskMenu(false);
               setShowPresetsMenu(false);
             }}
-            className="min-h-[34px] px-2.5 py-1 text-xs font-medium rounded-xl bg-white/[0.035] hover:bg-white/[0.08] border border-white/[0.08] hover:border-white/[0.15] text-stone-300 hover:text-white transition-all duration-150 ease-out flex items-center space-x-1.5 shrink-0 whitespace-nowrap cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
+            className="min-h-[34px] px-2.5 py-1 text-xs font-medium rounded-lg hover:bg-white/[0.07] text-stone-300 hover:text-white transition-all duration-150 ease-out flex items-center space-x-1.5 shrink-0 whitespace-nowrap cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
             title="Select Zen Theme"
           >
-            <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block shrink-0" />
+            <span className={`w-2 h-2 rounded-full inline-block shrink-0 ${currentTheme.swatch}`} />
             <span>{currentTheme.name}</span>
-            <ChevronDown className="w-3 h-3 text-stone-400 shrink-0" />
+            <ChevronDown className="w-3 h-3 text-stone-500 shrink-0" />
           </button>
 
           {/* Presets Mode Selector (25/5, 50/10, 90/15, Custom) */}
@@ -980,15 +996,15 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
                 }
               }}
               disabled={timerState.status === 'running'}
-              className={`min-h-[34px] px-2.5 py-1 text-xs font-mono tabular-nums rounded-xl border transition-all duration-150 ease-out flex items-center space-x-1 shrink-0 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 ${
+              className={`min-h-[34px] px-2.5 py-1 text-xs font-mono tabular-nums rounded-lg transition-all duration-150 ease-out flex items-center space-x-1 shrink-0 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 ${
                 timerState.status === 'running'
-                  ? 'bg-white/[0.02] border-white/[0.05] text-stone-500 cursor-default'
-                  : 'bg-white/[0.035] hover:bg-white/[0.08] border-white/[0.08] hover:border-white/[0.15] text-stone-300 hover:text-white cursor-pointer active:scale-95'
+                  ? 'text-stone-500 cursor-default'
+                  : 'hover:bg-white/[0.07] text-stone-300 hover:text-white cursor-pointer active:scale-95'
               }`}
               title={timerState.status === 'running' ? 'Mode locked during session' : 'Select Focus Preset'}
             >
               <span>{timerState.mode === 'custom' ? `${timerState.focusMinutes}/${timerState.breakMinutes}` : timerState.mode}</span>
-              {timerState.status !== 'running' && <ChevronDown className="w-3 h-3 text-stone-400 shrink-0" />}
+              {timerState.status !== 'running' && <ChevronDown className="w-3 h-3 text-stone-500 shrink-0" />}
             </button>
           )}
 
@@ -1005,21 +1021,21 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
               }
             }}
             disabled={timerState.status === 'running'}
-            className={`min-h-[34px] px-3 py-1 rounded-xl border text-xs max-w-[210px] sm:max-w-[260px] lg:max-w-sm truncate transition-all duration-150 ease-out flex items-center space-x-1.5 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 ${
+            className={`min-h-[34px] px-3 py-1 rounded-lg border text-xs max-w-[210px] sm:max-w-[260px] lg:max-w-sm truncate transition-all duration-150 ease-out flex items-center space-x-1.5 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 ${
               timerState.status === 'running'
-                ? 'bg-white/[0.025] border-white/[0.06] cursor-default text-stone-300'
-                : 'bg-white/[0.045] hover:bg-white/[0.09] border-white/[0.09] text-stone-100 hover:border-white/[0.18] cursor-pointer active:scale-95'
+                ? 'bg-white/[0.02] border-white/[0.05] cursor-default text-stone-300'
+                : 'bg-white/[0.04] hover:bg-white/[0.08] border-white/[0.08] text-stone-100 hover:border-white/[0.14] cursor-pointer active:scale-95'
             }`}
             title={timerState.status === 'running' ? 'Goal locked during active session' : 'Select Focus Goal / Subject'}
             aria-label="Select Focus Goal"
           >
             {timerState.isHabit ? (
-              <span className="hidden lg:inline-flex text-[10px] px-1.5 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-400/25 font-mono shrink-0">
-                Habit
+              <span className="hidden lg:inline-flex text-[10px] text-emerald-300 font-medium shrink-0">
+                Habit ·
               </span>
             ) : timerState.taskCategory ? (
-              <span className="hidden lg:inline-flex text-[10px] px-1.5 py-0.5 rounded-md bg-white/[0.07] text-stone-300 font-mono shrink-0">
-                {timerState.taskCategory}
+              <span className="hidden lg:inline-flex text-[10px] text-stone-400 font-medium shrink-0">
+                {timerState.taskCategory} ·
               </span>
             ) : null}
             <span className="truncate font-medium">
@@ -1027,6 +1043,8 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
             </span>
             {timerState.status !== 'running' && <ChevronDown className="w-3 h-3 text-stone-400 shrink-0" />}
           </button>
+
+          <span className="hidden md:inline-block h-4 w-px bg-white/[0.08] mx-1 shrink-0" aria-hidden="true" />
 
           {/* Micro-Checklist Drawer Toggle */}
           <button
@@ -1036,10 +1054,10 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
               setShowChecklist(!showChecklist);
               setShowHistory(false);
             }}
-            className={`min-h-[34px] px-2.5 py-1 rounded-xl border transition-all duration-150 ease-out active:scale-95 flex items-center space-x-1 shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 ${
+            className={`min-h-[34px] px-2.5 py-1 rounded-lg transition-all duration-150 ease-out active:scale-95 flex items-center space-x-1 shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 ${
               showChecklist
-                ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-200'
-                : 'bg-white/[0.035] hover:bg-white/[0.08] border-white/[0.08] hover:border-white/[0.15] text-stone-300 hover:text-white'
+                ? 'bg-emerald-500/15 text-emerald-200'
+                : 'hover:bg-white/[0.07] text-stone-300 hover:text-white'
             }`}
             title="Toggle Step-by-Step Micro-Checklist (C)"
             aria-label="Toggle Micro-Checklist"
@@ -1047,7 +1065,7 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
             <ListCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
             <span className="text-xs font-medium sm:hidden xl:inline">Tasks</span>
             {checklistItems.length > 0 && (
-              <span className="text-[10px] px-1 bg-white/[0.09] text-emerald-300 rounded-md font-mono font-semibold">
+              <span className="text-[10px] text-emerald-300 font-mono tabular-nums font-semibold">
                 {checklistItems.filter((c) => c.done).length}/{checklistItems.length}
               </span>
             )}
@@ -1061,10 +1079,10 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
               setShowHistory(!showHistory);
               setShowChecklist(false);
             }}
-            className={`min-h-[34px] px-2.5 py-1 rounded-xl border transition-all duration-150 ease-out active:scale-95 flex items-center space-x-1 shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 ${
+            className={`min-h-[34px] px-2.5 py-1 rounded-lg transition-all duration-150 ease-out active:scale-95 flex items-center space-x-1 shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 ${
               showHistory
-                ? 'bg-white/[0.12] border-white/[0.2] text-white'
-                : 'bg-white/[0.035] hover:bg-white/[0.08] border-white/[0.08] hover:border-white/[0.15] text-stone-300 hover:text-white'
+                ? 'bg-white/[0.1] text-white'
+                : 'hover:bg-white/[0.07] text-stone-300 hover:text-white'
             }`}
             title="Today's Focus Log"
             aria-label="Today's Focus Log"
@@ -1078,10 +1096,10 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
             id="zen-breathe-toggle-btn"
             type="button"
             onClick={() => setShowBreathingGuide(!showBreathingGuide)}
-            className={`min-h-[34px] px-2.5 py-1 rounded-xl border transition-all duration-150 ease-out active:scale-95 flex items-center space-x-1 shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 ${
+            className={`min-h-[34px] px-2.5 py-1 rounded-lg transition-all duration-150 ease-out active:scale-95 flex items-center space-x-1 shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 ${
               showBreathingGuide
-                ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-200'
-                : 'bg-white/[0.035] hover:bg-white/[0.08] border-white/[0.08] hover:border-white/[0.15] text-stone-300 hover:text-white'
+                ? 'bg-emerald-500/15 text-emerald-200'
+                : 'hover:bg-white/[0.07] text-stone-300 hover:text-white'
             }`}
             title="Toggle Box Breathing (Pranayama) visual guide (B)"
             aria-label="Toggle Box Breathing guide"
@@ -1092,7 +1110,7 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
         </div>
 
         {/* Right Critical Controls: Always visible & never clipped on any screen size */}
-        <div className="order-2 md:order-3 flex items-center gap-1.5 shrink-0">
+        <div className="order-2 md:order-3 flex items-center gap-0.5 shrink-0">
           {/* Ambient Music Toggle & Menu */}
           <button
             id="zen-audio-toggle-btn"
@@ -1103,10 +1121,10 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
               setShowTaskMenu(false);
               setShowPresetsMenu(false);
             }}
-            className={`min-w-[36px] min-h-[36px] px-2.5 py-1.5 rounded-xl border transition-all duration-150 ease-out active:scale-95 flex items-center justify-center space-x-1.5 shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 ${
+            className={`min-w-[36px] min-h-[36px] px-2 py-1.5 rounded-lg transition-all duration-150 ease-out active:scale-95 flex items-center justify-center space-x-1.5 shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 ${
               ambientSound !== 'off'
-                ? 'bg-sky-500/15 border-sky-400/40 text-sky-200'
-                : 'bg-white/[0.035] hover:bg-white/[0.08] border-white/[0.08] hover:border-white/[0.15] text-stone-400 hover:text-stone-100'
+                ? 'bg-sky-500/15 text-sky-200'
+                : 'hover:bg-white/[0.07] text-stone-400 hover:text-stone-100'
             }`}
             title="Meditation & Focus Ambient Soundscape (M)"
             aria-label="Ambient soundscapes"
@@ -1122,7 +1140,7 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
             id="zen-chime-toggle-btn"
             type="button"
             onClick={onToggleSound}
-            className="min-w-[36px] min-h-[36px] p-2 rounded-xl bg-white/[0.035] hover:bg-white/[0.08] border border-white/[0.08] hover:border-white/[0.15] text-stone-400 hover:text-stone-100 transition-all duration-150 ease-out active:scale-95 flex items-center justify-center shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
+            className="min-w-[36px] min-h-[36px] p-2 rounded-lg hover:bg-white/[0.07] text-stone-400 hover:text-stone-100 transition-all duration-150 ease-out active:scale-95 flex items-center justify-center shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
             title={soundEnabled ? 'Bell chime enabled' : 'Bell chime muted'}
             aria-label={soundEnabled ? 'Bell chime enabled' : 'Bell chime muted'}
           >
@@ -1138,10 +1156,10 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
                 void onOpenFloatingTimer();
               }
             }}
-            className={`min-w-[36px] min-h-[36px] p-2 rounded-xl border transition-all duration-150 ease-out active:scale-95 flex items-center justify-center shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 ${
+            className={`min-w-[36px] min-h-[36px] p-2 rounded-lg transition-all duration-150 ease-out active:scale-95 flex items-center justify-center shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 ${
               isFloatingTimerOpen
-                ? 'bg-emerald-500/15 border-emerald-400/45 text-emerald-300 shadow-[0_0_16px_-4px_rgba(16,185,129,0.5)]'
-                : 'bg-white/[0.035] hover:bg-white/[0.08] border-white/[0.08] hover:border-emerald-400/35 text-stone-300 hover:text-emerald-300'
+                ? 'bg-emerald-500/15 text-emerald-300'
+                : 'hover:bg-white/[0.07] text-stone-400 hover:text-emerald-300'
             }`}
             title="Open Floating Timer"
             aria-label="Open Floating Timer"
@@ -1154,19 +1172,21 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
             id="zen-fullscreen-toggle-btn"
             type="button"
             onClick={handleEnterMinimalFullscreen}
-            className="min-w-[36px] min-h-[36px] p-2 rounded-xl bg-white/[0.035] hover:bg-white/[0.08] border border-white/[0.08] hover:border-emerald-400/35 text-stone-400 hover:text-emerald-400 transition-all duration-150 ease-out flex items-center justify-center shrink-0 cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
+            className="min-w-[36px] min-h-[36px] p-2 rounded-lg hover:bg-white/[0.07] text-stone-400 hover:text-emerald-400 transition-all duration-150 ease-out flex items-center justify-center shrink-0 cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
             title="Fullscreen Timer"
             aria-label="Fullscreen Timer"
           >
             <Maximize2 className="w-4 h-4" />
           </button>
 
+          <span className="h-4 w-px bg-white/[0.08] mx-0.5 shrink-0" aria-hidden="true" />
+
           {/* Close / Minimize Button */}
           <button
             id="zen-close-btn"
             type="button"
             onClick={onClose}
-            className="min-w-[36px] min-h-[36px] p-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.1] border border-white/[0.09] text-stone-300 hover:text-white transition-all duration-150 ease-out active:scale-95 flex items-center justify-center shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
+            className="min-w-[36px] min-h-[36px] p-2 rounded-lg hover:bg-white/[0.09] text-stone-300 hover:text-white transition-all duration-150 ease-out active:scale-95 flex items-center justify-center shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
             title="Minimize Focus Mode (Esc)"
             aria-label="Close Focus Mode"
           >
@@ -1216,22 +1236,35 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
          ======================================================== */}
       {/* Theme Picker Dropdown */}
       {showThemeMenu && (
-        <div className="fixed inset-x-3 top-14 md:absolute md:inset-x-auto md:left-6 md:top-14 w-auto md:w-52 max-w-sm mx-auto max-h-[calc(100dvh-4.5rem)] overflow-y-auto bg-stone-900/95 backdrop-blur-md border border-stone-800 rounded-2xl shadow-2xl z-50 p-2 space-y-1 animate-in fade-in zoom-in-95 duration-150">
-          <div className="flex items-center justify-between pb-1.5 px-2 border-b border-stone-800/80 mb-1">
-            <span className="text-[11px] font-bold text-stone-400 uppercase tracking-wider">Zen Theme</span>
-            <button onClick={() => setShowThemeMenu(false)} className="text-stone-500 hover:text-stone-300 text-xs p-1 transition-all duration-150 ease-out active:scale-95 cursor-pointer">✕</button>
+        <div className="fixed inset-x-3 top-14 md:absolute md:inset-x-auto md:left-6 md:top-16 w-auto md:w-56 max-w-sm mx-auto max-h-[calc(100dvh-4.5rem)] overflow-y-auto bg-stone-950/95 backdrop-blur-xl border border-white/[0.1] rounded-2xl shadow-2xl z-50 p-2 space-y-1 animate-in fade-in zoom-in-95 duration-150">
+          <div className="flex items-center justify-between pb-1.5 px-2 border-b border-white/[0.07] mb-1">
+            <span className="text-[11px] font-semibold text-stone-400 uppercase tracking-wider">Zen Theme</span>
+            <button
+              type="button"
+              onClick={() => setShowThemeMenu(false)}
+              aria-label="Close theme menu"
+              className="text-stone-500 hover:text-stone-200 p-1 rounded-md hover:bg-white/[0.06] transition-colors cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
           </div>
           {(Object.keys(THEME_STYLES) as ZenTheme[]).map((tKey) => {
             const t = THEME_STYLES[tKey];
             return (
               <button
                 key={tKey}
+                type="button"
                 onClick={() => handleSelectTheme(tKey)}
-                className={`w-full text-left px-3 py-2 rounded-xl text-xs flex items-center justify-between transition-all duration-150 ease-out active:scale-95 cursor-pointer ${
-                  theme === tKey ? 'bg-stone-800 text-white font-semibold' : 'text-stone-400 hover:bg-stone-850 hover:text-stone-200'
+                className={`w-full text-left px-3 py-2 rounded-xl text-xs flex items-center justify-between transition-colors cursor-pointer ${
+                  theme === tKey
+                    ? 'bg-white/[0.08] text-white font-semibold'
+                    : 'text-stone-400 hover:bg-white/[0.05] hover:text-stone-200'
                 }`}
               >
-                <span>{t.name}</span>
+                <span className="flex items-center gap-2">
+                  <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${t.swatch}`} />
+                  <span>{t.name}</span>
+                </span>
                 {theme === tKey && <Check className="w-3.5 h-3.5 text-emerald-400" />}
               </button>
             );
@@ -1241,10 +1274,17 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
 
       {/* Presets Mode Selector (25/5, 50/10, 90/15, Custom) */}
       {showPresetsMenu && onSelectMode && (
-        <div className="fixed inset-x-3 top-14 md:absolute md:inset-x-auto md:left-28 md:top-14 w-auto md:w-56 max-w-sm mx-auto max-h-[calc(100dvh-4.5rem)] overflow-y-auto bg-stone-900/95 backdrop-blur-md border border-stone-800 rounded-2xl shadow-2xl z-50 p-2 space-y-1 animate-in fade-in zoom-in-95 duration-150">
-          <div className="flex items-center justify-between pb-1.5 px-2 border-b border-stone-800/80 mb-1">
-            <span className="text-[11px] font-bold text-stone-400 uppercase tracking-wider">Session Interval</span>
-            <button onClick={() => setShowPresetsMenu(false)} className="text-stone-500 hover:text-stone-300 text-xs p-1 transition-all duration-150 ease-out active:scale-95 cursor-pointer">✕</button>
+        <div className="fixed inset-x-3 top-14 md:absolute md:inset-x-auto md:left-28 md:top-16 w-auto md:w-56 max-w-sm mx-auto max-h-[calc(100dvh-4.5rem)] overflow-y-auto bg-stone-950/95 backdrop-blur-xl border border-white/[0.1] rounded-2xl shadow-2xl z-50 p-2 space-y-1 animate-in fade-in zoom-in-95 duration-150">
+          <div className="flex items-center justify-between pb-1.5 px-2 border-b border-white/[0.07] mb-1">
+            <span className="text-[11px] font-semibold text-stone-400 uppercase tracking-wider">Session Interval</span>
+            <button
+              type="button"
+              onClick={() => setShowPresetsMenu(false)}
+              aria-label="Close preset menu"
+              className="text-stone-500 hover:text-stone-200 p-1 rounded-md hover:bg-white/[0.06] transition-colors cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
           </div>
           {[
             { mode: '25/5' as FocusPresetMode, label: '25 / 5', desc: 'Standard Pomodoro' },
@@ -1253,18 +1293,19 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
           ].map((p) => (
             <button
               key={p.mode}
+              type="button"
               onClick={() => {
                 onSelectMode(p.mode);
                 setShowPresetsMenu(false);
               }}
-              className={`w-full text-left px-3 py-2 rounded-xl text-xs flex items-center justify-between transition-all duration-150 ease-out active:scale-95 cursor-pointer ${
+              className={`w-full text-left px-3 py-2 rounded-xl text-xs flex items-center justify-between transition-colors cursor-pointer ${
                 timerState.mode === p.mode
-                  ? 'bg-stone-800 text-white font-semibold'
-                  : 'text-stone-300 hover:bg-stone-850 hover:text-stone-100'
+                  ? 'bg-white/[0.08] text-white font-semibold'
+                  : 'text-stone-300 hover:bg-white/[0.05] hover:text-stone-100'
               }`}
             >
               <div>
-                <div className="font-mono font-medium">{p.label}</div>
+                <div className="font-mono font-medium tabular-nums">{p.label}</div>
                 <div className="text-[10px] text-stone-500">{p.desc}</div>
               </div>
               {timerState.mode === p.mode && <Check className="w-3.5 h-3.5 text-emerald-400" />}
@@ -1272,18 +1313,19 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
           ))}
 
           <button
+            type="button"
             onClick={() => {
               setShowPresetsMenu(false);
               setShowCustomModal(true);
             }}
-            className={`w-full text-left px-3 py-2 rounded-xl text-xs flex items-center justify-between transition-all duration-150 ease-out active:scale-95 cursor-pointer border-t border-stone-800/80 pt-2 ${
+            className={`w-full text-left px-3 py-2 rounded-xl text-xs flex items-center justify-between transition-colors cursor-pointer border-t border-white/[0.07] mt-1 pt-2 ${
               timerState.mode === 'custom'
-                ? 'bg-stone-800 text-white font-semibold'
-                : 'text-stone-300 hover:bg-stone-850 hover:text-white'
+                ? 'bg-white/[0.08] text-white font-semibold'
+                : 'text-stone-300 hover:bg-white/[0.05] hover:text-white'
             }`}
           >
             <div>
-              <div className="font-mono font-medium">
+              <div className="font-mono font-medium tabular-nums">
                 {timerState.mode === 'custom'
                   ? `Custom (${timerState.focusMinutes} / ${timerState.breakMinutes})`
                   : 'Custom Interval...'}
@@ -1300,10 +1342,17 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
 
       {/* Task Picker Menu */}
       {showTaskMenu && onSelectTask && (
-        <div className="fixed inset-x-3 top-14 md:absolute md:inset-x-auto md:left-1/2 md:-translate-x-1/2 md:top-14 w-auto md:w-80 max-w-sm mx-auto max-h-[calc(100dvh-4.5rem)] overflow-y-auto bg-stone-900/95 backdrop-blur-md border border-stone-800 rounded-2xl shadow-2xl z-50 p-3 text-left space-y-2 animate-in fade-in zoom-in-95 duration-150">
-          <div className="px-1 py-1 text-[11px] font-bold text-stone-400 uppercase tracking-wider flex items-center justify-between border-b border-stone-800/80 pb-2">
+        <div className="fixed inset-x-3 top-14 md:absolute md:inset-x-auto md:left-1/2 md:-translate-x-1/2 md:top-16 w-auto md:w-80 max-w-sm mx-auto max-h-[calc(100dvh-4.5rem)] overflow-y-auto bg-stone-950/95 backdrop-blur-xl border border-white/[0.1] rounded-2xl shadow-2xl z-50 p-3 text-left space-y-2 animate-in fade-in zoom-in-95 duration-150">
+          <div className="px-1 py-1 text-[11px] font-semibold text-stone-400 uppercase tracking-wider flex items-center justify-between border-b border-white/[0.07] pb-2">
             <span>Select Focus Goal</span>
-            <button onClick={() => setShowTaskMenu(false)} className="text-stone-500 hover:text-stone-300 text-xs p-1 transition-all duration-150 ease-out active:scale-95 cursor-pointer">✕</button>
+            <button
+              type="button"
+              onClick={() => setShowTaskMenu(false)}
+              aria-label="Close goal menu"
+              className="text-stone-500 hover:text-stone-200 p-1 rounded-md hover:bg-white/[0.06] transition-colors cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
           </div>
 
           {/* Custom one-off task input */}
@@ -1316,11 +1365,13 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
               onKeyDown={(e) => {
                 if (e.key === 'Enter') handleAddCustomTask();
               }}
-              className="flex-1 bg-stone-950 border border-stone-800 rounded-xl px-3 py-1.5 text-xs text-white placeholder-stone-600 focus:outline-none focus:border-emerald-500"
+              className="flex-1 bg-white/[0.04] border border-white/[0.09] rounded-xl px-3 py-1.5 text-xs text-white placeholder-stone-500 focus:outline-none focus:border-emerald-500/70"
             />
             <button
+              type="button"
               onClick={handleAddCustomTask}
-              className="p-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-stone-950 font-bold transition-all duration-150 ease-out active:scale-95 cursor-pointer"
+              aria-label="Apply custom focus task"
+              className="p-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-bold transition-colors active:scale-95 cursor-pointer"
               title="Apply custom focus task"
             >
               <Plus className="w-3.5 h-3.5" />
@@ -1340,6 +1391,7 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
                 return (
                   <button
                     key={item.id}
+                    type="button"
                     onClick={() => {
                       const entityType = item.isHabit
                         ? 'habit'
@@ -1367,10 +1419,10 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
                       });
                       setShowTaskMenu(false);
                     }}
-                    className={`w-full text-left px-2.5 py-2 rounded-xl text-xs flex items-center justify-between transition-all duration-150 ease-out active:scale-95 cursor-pointer ${
+                    className={`w-full text-left px-2.5 py-2 rounded-xl text-xs flex items-center justify-between transition-colors cursor-pointer ${
                       isSelected
-                        ? 'bg-stone-800 text-white font-medium'
-                        : 'text-stone-300 hover:bg-stone-850'
+                        ? 'bg-white/[0.08] text-white font-medium'
+                        : 'text-stone-300 hover:bg-white/[0.05]'
                     }`}
                   >
                     <div className="truncate pr-2">
@@ -1391,16 +1443,18 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
 
       {/* Sound Menu */}
       {showSoundMenu && (
-        <div className="fixed inset-x-3 top-14 md:absolute md:inset-x-auto md:right-4 md:top-14 w-auto md:w-72 max-w-sm mx-auto max-h-[calc(100dvh-4.5rem)] overflow-y-auto bg-stone-900/95 backdrop-blur-md border border-stone-800 rounded-2xl shadow-2xl z-50 p-3 space-y-3 animate-in fade-in zoom-in-95 duration-150">
-          <div className="flex items-center justify-between pb-2 border-b border-stone-800">
-            <span className="text-xs font-bold text-stone-300 uppercase tracking-wide">
-              Ambient Meditation Audio
+        <div className="fixed inset-x-3 top-14 md:absolute md:inset-x-auto md:right-4 md:top-16 w-auto md:w-72 max-w-sm mx-auto max-h-[calc(100dvh-4.5rem)] overflow-y-auto bg-stone-950/95 backdrop-blur-xl border border-white/[0.1] rounded-2xl shadow-2xl z-50 p-3 space-y-3 animate-in fade-in zoom-in-95 duration-150">
+          <div className="flex items-center justify-between pb-2 border-b border-white/[0.07]">
+            <span className="text-[11px] font-semibold text-stone-300 uppercase tracking-wider">
+              Ambient Audio
             </span>
             <button
+              type="button"
               onClick={() => setShowSoundMenu(false)}
-              className="text-stone-500 hover:text-stone-300 text-xs p-1 transition-all duration-150 ease-out active:scale-95 cursor-pointer"
+              aria-label="Close audio menu"
+              className="text-stone-500 hover:text-stone-200 p-1 rounded-md hover:bg-white/[0.06] transition-colors cursor-pointer"
             >
-              ✕
+              <X className="w-3.5 h-3.5" />
             </button>
           </div>
 
@@ -1408,7 +1462,7 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
           <div className="space-y-1.5 px-1">
             <div className="flex justify-between text-[11px] text-stone-400">
               <span>Master Volume</span>
-              <span className="font-mono">{Math.round(ambientVolume * 100)}%</span>
+              <span className="font-mono tabular-nums">{Math.round(ambientVolume * 100)}%</span>
             </div>
             <input
               type="range"
@@ -1417,7 +1471,8 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
               step="0.05"
               value={ambientVolume}
               onChange={handleVolumeChange}
-              className="w-full accent-sky-400 cursor-pointer h-1.5 bg-stone-800 rounded-lg"
+              aria-label="Ambient audio volume"
+              className="w-full accent-sky-400 cursor-pointer h-1.5 bg-white/[0.08] rounded-lg"
             />
           </div>
 
@@ -1426,11 +1481,12 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
             {SOUND_OPTIONS.map((s) => (
               <button
                 key={s.type}
+                type="button"
                 onClick={() => handleSelectAmbient(s.type)}
-                className={`w-full text-left px-2.5 py-2 rounded-xl text-xs transition-all duration-150 ease-out active:scale-95 cursor-pointer flex items-center justify-between ${
+                className={`w-full text-left px-2.5 py-2 rounded-xl text-xs transition-colors cursor-pointer flex items-center justify-between ${
                   ambientSound === s.type
-                    ? 'bg-sky-950/60 border border-sky-800 text-sky-200'
-                    : 'text-stone-400 hover:bg-stone-850 hover:text-stone-200'
+                    ? 'bg-sky-500/15 border border-sky-400/30 text-sky-200'
+                    : 'text-stone-400 hover:bg-white/[0.05] hover:text-stone-200'
                 }`}
               >
                 <div>
@@ -1448,25 +1504,27 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
       <div className="relative flex-1 flex flex-col items-center justify-between gap-4 min-h-0 w-full max-w-5xl mx-auto landscape-split-grid">
         {/* Slide-Over Checklist Drawer */}
         {showChecklist && (
-          <div className="absolute right-0 top-0 bottom-0 w-80 max-w-[calc(100vw-1rem)] bg-stone-900/95 backdrop-blur-md border-l border-stone-800 p-4 shadow-2xl z-40 flex flex-col justify-between animate-in slide-in-from-right duration-200">
+          <div className="absolute right-0 top-0 bottom-0 w-80 max-w-[calc(100vw-1rem)] bg-stone-950/95 backdrop-blur-xl border-l border-white/[0.08] p-4 shadow-2xl z-40 flex flex-col justify-between animate-in slide-in-from-right duration-200">
             <div>
-              <div className="flex items-center justify-between pb-3 border-b border-stone-800 mb-3">
+              <div className="flex items-center justify-between pb-3 border-b border-white/[0.07] mb-3">
                 <div className="flex items-center space-x-2">
                   <ListCheck className="w-4 h-4 text-emerald-400" />
-                  <span className="text-xs font-bold text-stone-200 uppercase tracking-wide">
+                  <span className="text-xs font-semibold text-stone-200 uppercase tracking-wider">
                     Session Sub-Tasks
                   </span>
                 </div>
                 <button
+                  type="button"
                   onClick={() => setShowChecklist(false)}
-                  className="text-stone-500 hover:text-stone-300 text-xs transition-all duration-150 ease-out active:scale-95 cursor-pointer"
+                  aria-label="Close session sub-tasks"
+                  className="text-stone-500 hover:text-stone-200 p-1 rounded-md hover:bg-white/[0.06] transition-colors cursor-pointer"
                 >
-                  ✕
+                  <X className="w-3.5 h-3.5" />
                 </button>
               </div>
 
               {/* Add Checklist Input */}
-              <div className="flex items-center space-x-1 mb-3">
+              <div className="flex items-center space-x-1.5 mb-3">
                 <input
                   type="text"
                   placeholder="Add step or milestone..."
@@ -1475,11 +1533,13 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') handleAddChecklistItem();
                   }}
-                  className="flex-1 bg-stone-950 border border-stone-800 rounded-lg px-2.5 py-1.5 text-xs text-white placeholder-stone-600 focus:outline-none focus:border-emerald-500"
+                  className="flex-1 bg-white/[0.04] border border-white/[0.09] rounded-lg px-2.5 py-1.5 text-xs text-white placeholder-stone-500 focus:outline-none focus:border-emerald-500/70"
                 />
                 <button
+                  type="button"
                   onClick={handleAddChecklistItem}
-                  className="p-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-stone-950 font-bold transition-all duration-150 ease-out active:scale-95 cursor-pointer"
+                  aria-label="Add sub-task"
+                  className="p-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-bold transition-colors active:scale-95 cursor-pointer"
                 >
                   <Plus className="w-4 h-4" />
                 </button>
@@ -1488,24 +1548,25 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
               {/* Items List */}
               <div className="space-y-1.5 max-h-[48vh] overflow-y-auto pr-1">
                 {checklistItems.length === 0 ? (
-                  <p className="text-xs text-stone-500 py-3 text-center">
+                  <p className="text-xs text-stone-500 py-4 text-center">
                     Break your session into micro-steps to stay accountable.
                   </p>
                 ) : (
                   checklistItems.map((item) => (
                     <div
                       key={item.id}
-                      className="flex items-center justify-between p-2 rounded-lg bg-stone-950/70 border border-stone-850 group"
+                      className="flex items-center justify-between p-2 rounded-lg bg-white/[0.03] hover:bg-white/[0.05] transition-colors group"
                     >
                       <button
+                        type="button"
                         onClick={() => handleToggleChecklistItem(item.id)}
-                        className="flex items-center space-x-2 flex-1 text-left min-w-0 transition-transform duration-150 ease-out active:scale-95 cursor-pointer"
+                        className="flex items-center space-x-2 flex-1 text-left min-w-0 cursor-pointer"
                       >
                         <span
-                          className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 ${
+                          className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 transition-colors ${
                             item.done
                               ? 'bg-emerald-500 border-emerald-500 text-stone-950'
-                              : 'border-stone-700 bg-stone-900'
+                              : 'border-stone-600 bg-transparent'
                           }`}
                         >
                           {item.done && <Check className="w-3 h-3 stroke-[3]" />}
@@ -1519,8 +1580,10 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
                         </span>
                       </button>
                       <button
+                        type="button"
                         onClick={() => handleDeleteChecklistItem(item.id)}
-                        className="opacity-0 group-hover:opacity-100 text-stone-600 hover:text-red-400 transition-all duration-150 ease-out active:scale-95 cursor-pointer p-1"
+                        aria-label={`Remove sub-task ${item.text}`}
+                        className="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 text-stone-500 hover:text-rose-400 transition-opacity cursor-pointer p-1"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -1530,54 +1593,56 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
               </div>
             </div>
 
-            <div className="text-[11px] text-stone-500 pt-2 border-t border-stone-800">
-              Press <kbd className="px-1 py-0.5 rounded bg-stone-800 text-stone-400">C</kbd> to toggle
+            <div className="text-[11px] text-stone-500 pt-2 border-t border-white/[0.07]">
+              Press <kbd className="px-1 py-0.5 rounded bg-white/[0.06] text-stone-400">C</kbd> to toggle
             </div>
           </div>
         )}
 
         {/* Slide-Over History Drawer */}
         {showHistory && (
-          <div className="absolute left-0 top-0 bottom-0 w-80 max-w-[calc(100vw-1rem)] bg-stone-900/95 backdrop-blur-md border-r border-stone-800 p-4 shadow-2xl z-40 flex flex-col justify-between animate-in slide-in-from-left duration-200">
+          <div className="absolute left-0 top-0 bottom-0 w-80 max-w-[calc(100vw-1rem)] bg-stone-950/95 backdrop-blur-xl border-r border-white/[0.08] p-4 shadow-2xl z-40 flex flex-col justify-between animate-in slide-in-from-left duration-200">
             <div>
-              <div className="flex items-center justify-between pb-3 border-b border-stone-800 mb-3">
+              <div className="flex items-center justify-between pb-3 border-b border-white/[0.07] mb-3">
                 <div className="flex items-center space-x-2">
                   <History className="w-4 h-4 text-emerald-400" />
-                  <span className="text-xs font-bold text-stone-200 uppercase tracking-wide">
+                  <span className="text-xs font-semibold text-stone-200 uppercase tracking-wider">
                     Today's Focus Log
                   </span>
                 </div>
                 <button
+                  type="button"
                   onClick={() => setShowHistory(false)}
-                  className="text-stone-500 hover:text-stone-300 text-xs transition-all duration-150 ease-out active:scale-95 cursor-pointer"
+                  aria-label="Close focus log"
+                  className="text-stone-500 hover:text-stone-200 p-1 rounded-md hover:bg-white/[0.06] transition-colors cursor-pointer"
                 >
-                  ✕
+                  <X className="w-3.5 h-3.5" />
                 </button>
               </div>
 
               {/* Sessions List */}
               <div className="space-y-2 max-h-[50vh] overflow-y-auto pr-1">
                 {todaySessions.length === 0 ? (
-                  <p className="text-xs text-stone-500 py-3 text-center">
-                    No completed focus intervals yet today. Start your first session!
+                  <p className="text-xs text-stone-500 py-4 text-center">
+                    No completed focus intervals yet today. Start your first session.
                   </p>
                 ) : (
                   todaySessions.map((s) => (
                     <div
                       key={s.id}
-                      className="p-2.5 rounded-xl bg-stone-950/70 border border-stone-850 space-y-1"
+                      className="p-2.5 rounded-xl bg-white/[0.03] border border-white/[0.06] space-y-1"
                     >
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-semibold text-stone-200 truncate pr-2">
+                      <div className="flex items-center justify-between text-xs gap-2">
+                        <span className="font-medium text-stone-200 truncate">
                           {s.taskTitle}
                         </span>
-                        <span className="font-mono text-emerald-400 font-bold shrink-0">
+                        <span className="font-mono tabular-nums text-emerald-400 font-semibold shrink-0">
                           {Math.round(s.actualSecondsSpent / 60)} min
                         </span>
                       </div>
                       <div className="flex items-center justify-between text-[10px] text-stone-500">
                         <span>{s.taskCategory || 'General'}</span>
-                        <span>{s.mode}</span>
+                        <span className="font-mono tabular-nums">{s.mode}</span>
                       </div>
                       {Array.isArray(s.tags) && s.tags.length > 0 && (
                         <div className="text-[10px] text-emerald-400/90 font-medium truncate">
@@ -1595,9 +1660,9 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
               </div>
             </div>
 
-            <div className="text-[11px] text-stone-400 pt-2 border-t border-stone-800 flex justify-between font-mono">
-              <span>Total Focused:</span>
-              <span className="text-emerald-400 font-bold">
+            <div className="text-[11px] text-stone-400 pt-2 border-t border-white/[0.07] flex justify-between font-mono tabular-nums">
+              <span>Total Focused</span>
+              <span className="text-emerald-400 font-semibold">
                 {Math.round(todaySessions.reduce((acc, curr) => acc + curr.actualSecondsSpent, 0) / 60)} mins
               </span>
             </div>
@@ -1650,87 +1715,82 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
           {/* Centered Large Responsive Countdown Timer */}
           <div className="relative flex flex-col items-center justify-center my-1 sm:my-4">
             <div
-              className={`font-mono font-extralight tracking-tighter tabular-nums text-[clamp(3.8rem,16vw,7rem)] md:text-[11rem] leading-none transition-colors duration-500 landscape-timer-digits ${
-                isBreak
-                  ? 'text-sky-300 drop-shadow-[0_0_40px_rgba(56,189,248,0.18)]'
-                  : `${currentTheme.timerColor} drop-shadow-[0_0_42px_rgba(16,185,129,0.18)]`
+              className={`font-mono font-extralight tracking-tighter tabular-nums text-[clamp(3.8rem,16vw,7rem)] md:text-[10.5rem] leading-none transition-colors duration-500 landscape-timer-digits ${
+                isBreak ? 'text-sky-300' : currentTheme.timerColor
               }`}
             >
               {formatTime(timerState.remainingSeconds)}
             </div>
 
-            {/* Smooth Progress Bar */}
+            {/* Smooth Hairline Progress Bar */}
             <div
               role="progressbar"
               aria-valuenow={progressPercent}
               aria-valuemin={0}
               aria-valuemax={100}
               aria-label="Focus session progress"
-              className="w-56 xs:w-64 sm:w-80 md:w-96 h-1.5 bg-white/[0.07] rounded-full overflow-hidden mt-3 sm:mt-6 border border-white/[0.08] landscape-progress-bar"
+              className="w-56 xs:w-64 sm:w-80 md:w-96 h-1 bg-white/[0.08] rounded-full overflow-hidden mt-4 sm:mt-6 landscape-progress-bar"
             >
               <div
                 className={`h-full transition-[width] duration-700 ease-out rounded-full ${
-                  isBreak
-                    ? 'bg-gradient-to-r from-sky-500 via-sky-400 to-cyan-300 shadow-[0_0_12px_rgba(56,189,248,0.45)]'
-                    : 'bg-gradient-to-r from-emerald-500 via-emerald-400 to-teal-300 shadow-[0_0_12px_rgba(16,185,129,0.45)]'
+                  isBreak ? 'bg-sky-400' : currentTheme.progressBar
                 }`}
                 style={{ width: `${progressPercent}%` }}
               />
             </div>
 
-            {/* Metrics & Structured Session Breakdown */}
-            <div className="flex items-center space-x-2 sm:space-x-3 text-[11px] sm:text-xs text-stone-400 mt-2.5 font-mono tabular-nums landscape-metrics-text">
-              <span className={isBreak ? 'text-sky-300 font-semibold' : 'text-emerald-300 font-semibold'}>
+            {/* Metrics line */}
+            <div className="flex items-center space-x-2 sm:space-x-3 text-[11px] sm:text-xs text-stone-400 mt-3 font-mono tabular-nums landscape-metrics-text">
+              <span className={isBreak ? 'text-sky-300 font-semibold' : `${currentTheme.accentText} font-semibold`}>
                 {sessionStatusLabel}
               </span>
-              <span className="text-stone-600">·</span>
+              <span className="text-stone-700">·</span>
               <span className="text-stone-300">{progressPercent}% Complete</span>
-              <span className="text-stone-600">·</span>
+              <span className="text-stone-700">·</span>
               <span>{Math.floor(timerState.elapsedSeconds / 60)}m Elapsed</span>
             </div>
 
-            {/* Session Duration Breakdown Strip (Original, Focused, Remaining Focus, Break) */}
+            {/* Clean Hairline Session Duration Breakdown Strip */}
             <div
               id="zen-session-breakdown"
-              className="mt-3 flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 px-3.5 py-2 rounded-xl bg-white/[0.03] border border-white/[0.07] text-[11px] sm:text-xs font-mono tabular-nums text-stone-400 max-w-xl"
+              className="mt-4 flex flex-wrap items-stretch justify-center divide-x divide-white/[0.08] rounded-xl bg-white/[0.025] py-2 px-1 tabular-nums max-w-xl"
             >
-              <span>
-                Original:{' '}
-                <strong className="text-stone-200">{formatCompactDuration(originalFocusSeconds)}</strong>
-              </span>
-              <span className="text-stone-700">|</span>
-              <span>
-                Focused:{' '}
-                <strong className="text-emerald-300">{formatCompactDuration(completedFocusSeconds)}</strong>
-              </span>
-              <span className="text-stone-700">|</span>
-              <span>
-                Remaining Focus:{' '}
-                <strong className={isBreak ? 'text-amber-300' : 'text-stone-200'}>
+              <div className="px-3.5 text-center">
+                <div className="text-[10px] uppercase tracking-wider text-stone-500">Original</div>
+                <div className="mt-0.5 text-xs font-mono font-medium text-stone-200">
+                  {formatCompactDuration(originalFocusSeconds)}
+                </div>
+              </div>
+              <div className="px-3.5 text-center">
+                <div className="text-[10px] uppercase tracking-wider text-stone-500">Focused</div>
+                <div className="mt-0.5 text-xs font-mono font-medium text-emerald-300">
+                  {formatCompactDuration(completedFocusSeconds)}
+                </div>
+              </div>
+              <div className="px-3.5 text-center">
+                <div className="text-[10px] uppercase tracking-wider text-stone-500">Remaining</div>
+                <div className={`mt-0.5 text-xs font-mono font-medium ${isBreak ? 'text-amber-300' : 'text-stone-200'}`}>
                   {formatTime(remainingFocusSeconds)}
-                </strong>
-              </span>
+                </div>
+              </div>
               {(isBreak || actualBreakSeconds > 0) && (
-                <>
-                  <span className="text-stone-700">|</span>
-                  <span>
-                    Break:{' '}
-                    <strong className="text-sky-300">
-                      {formatCompactDuration(actualBreakSeconds)} / {formatCompactDuration(scheduledBreakSeconds)}
-                    </strong>
-                  </span>
-                </>
+                <div className="px-3.5 text-center">
+                  <div className="text-[10px] uppercase tracking-wider text-stone-500">Break</div>
+                  <div className="mt-0.5 text-xs font-mono font-medium text-sky-300">
+                    {formatCompactDuration(actualBreakSeconds)} / {formatCompactDuration(scheduledBreakSeconds)}
+                  </div>
+                </div>
               )}
             </div>
 
             {/* Prominent Skip Break & Resume Focus Banner during Break Phase */}
             {isBreak && (
-              <div className="mt-3.5 sm:mt-4 flex flex-col items-center gap-1.5">
+              <div className="mt-4 flex flex-col items-center gap-1.5">
                 <button
                   id="zen-skip-break-resume-btn"
                   type="button"
                   onClick={handleSkipBreakAndResume}
-                  className="min-h-[44px] px-5 sm:px-7 py-2.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-semibold text-xs sm:text-sm shadow-[0_14px_38px_-10px_rgba(16,185,129,0.55)] transition-all duration-150 ease-out active:scale-95 flex items-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"
+                  className="min-h-[44px] px-5 sm:px-7 py-2.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-semibold text-xs sm:text-sm shadow-[0_12px_32px_-12px_rgba(16,185,129,0.5)] transition-colors active:scale-95 flex items-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"
                   title="End break early and resume remaining focus time (S)"
                 >
                   <SkipForward className="w-4 h-4 shrink-0" />
@@ -1741,23 +1801,23 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
 
             {/* Quick Session Extenders (+5 min, +10 min) */}
             {onAddTime && (
-              <div className="flex items-center space-x-2.5 mt-3.5 sm:mt-4 landscape-extenders-row">
+              <div className="flex items-center space-x-2 mt-3.5 sm:mt-4 landscape-extenders-row">
                 <button
                   type="button"
                   onClick={() => onAddTime(5)}
-                  className="min-h-[38px] px-4 py-1.5 rounded-full text-xs font-mono bg-white/[0.035] hover:bg-white/[0.09] border border-white/[0.09] hover:border-emerald-400/35 text-stone-300 hover:text-white transition-all duration-150 ease-out flex items-center space-x-1 cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
+                  className="min-h-[34px] px-3.5 py-1 rounded-xl text-xs font-mono tabular-nums bg-white/[0.03] hover:bg-white/[0.08] border border-white/[0.07] hover:border-white/[0.14] text-stone-300 hover:text-white transition-colors flex items-center space-x-1 cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
                   title={isBreak ? 'Extend break by 5 minutes (focus time remains preserved)' : 'Add 5 minutes to this focus session'}
                 >
-                  <Plus className="w-3.5 h-3.5 text-emerald-400" />
+                  <Plus className="w-3 h-3 text-emerald-400" />
                   <span>+5 min</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => onAddTime(10)}
-                  className="min-h-[38px] px-4 py-1.5 rounded-full text-xs font-mono bg-white/[0.035] hover:bg-white/[0.09] border border-white/[0.09] hover:border-emerald-400/35 text-stone-300 hover:text-white transition-all duration-150 ease-out flex items-center space-x-1 cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
+                  className="min-h-[34px] px-3.5 py-1 rounded-xl text-xs font-mono tabular-nums bg-white/[0.03] hover:bg-white/[0.08] border border-white/[0.07] hover:border-white/[0.14] text-stone-300 hover:text-white transition-colors flex items-center space-x-1 cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
                   title={isBreak ? 'Extend break by 10 minutes (focus time remains preserved)' : 'Add 10 minutes to this focus session'}
                 >
-                  <Plus className="w-3.5 h-3.5 text-emerald-400" />
+                  <Plus className="w-3 h-3 text-emerald-400" />
                   <span>+10 min</span>
                 </button>
               </div>
@@ -1775,13 +1835,13 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
           className="relative z-10 w-full max-w-sm md:max-w-xl mx-auto flex flex-col items-center space-y-2.5 md:space-y-3 shrink-0 pb-[max(0.75rem,env(safe-area-inset-bottom,12px))] md:pb-1 pt-1 landscape-actions-panel"
         >
           {/* Single Action Buttons Row */}
-          <div className="w-full md:w-auto flex items-center justify-center gap-2.5 md:gap-3.5 px-1 landscape-actions-dock">
+          <div className="w-full md:w-auto flex items-center justify-center gap-2.5 md:gap-3 px-2 py-1.5 rounded-3xl bg-white/[0.025] border border-white/[0.06] landscape-actions-dock">
             {/* Reset / Stop Button */}
             <button
               id="zen-reset-btn"
               type="button"
               onClick={handleRequestStop}
-              className="w-12 h-12 rounded-2xl md:w-auto md:h-auto md:p-3.5 landscape-icon-btn bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.09] hover:border-white/[0.18] text-stone-400 hover:text-stone-100 transition-all duration-150 ease-out flex items-center justify-center shrink-0 active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
+              className="w-12 h-12 rounded-2xl md:w-auto md:h-auto md:p-3.5 landscape-icon-btn hover:bg-white/[0.08] text-stone-400 hover:text-stone-100 transition-all duration-150 ease-out flex items-center justify-center shrink-0 active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
               title="Reset timer"
               aria-label="Reset timer"
             >
@@ -1794,7 +1854,7 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
                 id="zen-primary-action-btn"
                 type="button"
                 onClick={onPause}
-                className="flex-1 md:flex-none h-12 md:h-auto px-5 md:px-10 md:py-4 landscape-primary-btn rounded-2xl md:rounded-3xl bg-white/[0.09] hover:bg-white/[0.14] border border-white/[0.16] text-stone-100 font-semibold text-sm md:text-lg shadow-[0_14px_38px_-12px_rgba(0,0,0,0.8)] transition-all duration-150 ease-out active:scale-95 flex items-center justify-center space-x-2 md:space-x-3 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
+                className="flex-1 md:flex-none h-12 md:h-auto px-5 md:px-10 md:py-4 landscape-primary-btn rounded-2xl md:rounded-3xl bg-white/[0.1] hover:bg-white/[0.15] border border-white/[0.14] text-stone-100 font-semibold text-sm md:text-lg transition-all duration-150 ease-out active:scale-95 flex items-center justify-center space-x-2 md:space-x-3 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
                 title={isBreak ? 'Pause break (Space)' : 'Pause focus session (Space)'}
               >
                 <Pause className="w-5 h-5 md:w-6 md:h-6 shrink-0" />
@@ -1833,7 +1893,7 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
               onClick={() => {
                 void handleCompleteAction(false);
               }}
-              className="w-12 h-12 rounded-2xl md:w-auto md:h-auto md:p-3.5 landscape-icon-btn bg-white/[0.04] hover:bg-emerald-500/15 disabled:opacity-60 disabled:cursor-not-allowed border border-white/[0.09] hover:border-emerald-400/45 text-stone-400 hover:text-emerald-300 transition-all duration-150 ease-out flex items-center justify-center shrink-0 active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
+              className="w-12 h-12 rounded-2xl md:w-auto md:h-auto md:p-3.5 landscape-icon-btn hover:bg-emerald-500/15 disabled:opacity-60 disabled:cursor-not-allowed text-stone-400 hover:text-emerald-300 transition-all duration-150 ease-out flex items-center justify-center shrink-0 active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
               title="Complete Session & Log Time"
               aria-label="Complete Session"
             >
@@ -1846,7 +1906,7 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
                 id="zen-break-btn"
                 type="button"
                 onClick={onStartBreak}
-                className="w-12 h-12 rounded-2xl md:w-auto md:h-auto md:p-3.5 landscape-icon-btn bg-white/[0.04] hover:bg-sky-500/15 border border-white/[0.09] hover:border-sky-400/45 text-stone-400 hover:text-sky-300 transition-all duration-150 ease-out flex items-center justify-center shrink-0 active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70"
+                className="w-12 h-12 rounded-2xl md:w-auto md:h-auto md:p-3.5 landscape-icon-btn hover:bg-sky-500/15 text-stone-400 hover:text-sky-300 transition-all duration-150 ease-out flex items-center justify-center shrink-0 active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70"
                 title="Switch to Restorative Break"
                 aria-label="Switch to Restorative Break"
               >
@@ -1857,7 +1917,7 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
                 id="zen-skip-break-icon-btn"
                 type="button"
                 onClick={handleSkipBreakAndResume}
-                className="w-12 h-12 rounded-2xl md:w-auto md:h-auto md:p-3.5 landscape-icon-btn bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/45 text-emerald-300 hover:text-emerald-200 transition-all duration-150 ease-out flex items-center justify-center shrink-0 active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
+                className="w-12 h-12 rounded-2xl md:w-auto md:h-auto md:p-3.5 landscape-icon-btn bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 hover:text-emerald-200 transition-all duration-150 ease-out flex items-center justify-center shrink-0 active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
                 title="Skip Break & Resume Focus (S)"
                 aria-label="Skip Break & Resume Focus"
               >
@@ -1873,7 +1933,7 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
               type="button"
               onClick={() => setShowSessionNotes((prev) => !prev)}
               aria-expanded={showSessionNotes}
-              className="min-h-[36px] sm:min-h-[30px] inline-flex items-center gap-1.5 px-3 rounded-xl text-[11px] font-semibold bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.09] text-stone-300 transition-colors cursor-pointer"
+              className="min-h-[34px] sm:min-h-[30px] inline-flex items-center gap-1.5 px-3 rounded-lg text-[11px] font-medium hover:bg-white/[0.06] text-stone-400 hover:text-stone-200 transition-colors cursor-pointer"
             >
               <Tag className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
               <span>
@@ -1888,7 +1948,7 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
             {showSessionNotes && (
               <div
                 id="zen-session-notes-panel"
-                className="w-full rounded-2xl bg-stone-950/90 border border-white/[0.1] p-3 text-left space-y-2.5 shadow-xl"
+                className="w-full rounded-2xl bg-stone-950/95 backdrop-blur-xl border border-white/[0.09] p-3 text-left space-y-2.5 shadow-xl"
               >
                 <div className="flex flex-wrap gap-1.5">
                   {FOCUS_SESSION_PRESET_TAGS.map((tag) => {
@@ -1988,17 +2048,19 @@ export const ZenFocusMode: React.FC<ZenFocusModeProps> = ({
       {/* Custom Duration Modal */}
       {showCustomModal && (
         <div className="fixed inset-0 z-60 bg-black/80 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150">
-          <div className="bg-stone-900 border border-stone-800 rounded-2xl max-w-sm w-full p-6 text-stone-100 space-y-4 shadow-2xl">
-            <div className="flex items-center justify-between pb-2 border-b border-stone-800">
-              <h3 className="font-bold text-base flex items-center space-x-2">
+          <div className="bg-stone-950 border border-white/[0.1] rounded-2xl max-w-sm w-full p-6 text-stone-100 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between pb-2.5 border-b border-white/[0.08]">
+              <h3 className="font-semibold text-sm flex items-center space-x-2">
                 <Sliders className="w-4 h-4 text-emerald-400" />
                 <span>Custom Interval Duration</span>
               </h3>
               <button
+                type="button"
                 onClick={() => setShowCustomModal(false)}
-                className="text-stone-400 hover:text-white transition-all duration-150 ease-out active:scale-95 cursor-pointer"
+                aria-label="Close custom duration dialog"
+                className="text-stone-400 hover:text-white p-1 rounded-md hover:bg-white/[0.06] transition-colors cursor-pointer"
               >
-                ✕
+                <X className="w-4 h-4" />
               </button>
             </div>
 

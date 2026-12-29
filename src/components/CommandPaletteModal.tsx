@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import {
   Search,
   Plus,
@@ -19,18 +19,42 @@ import {
   Play,
   ArrowRight,
   CornerDownLeft,
+  Clock,
+  SlidersHorizontal,
   X,
 } from 'lucide-react';
 import { DailySummaryItem, SyllabusPlan, TopicRevisionSchedule } from '../types';
+import {
+  COMMAND_SCOPES,
+  CommandScope,
+  filterMatchesAllTerms,
+  loadRecentCommandIds,
+  parseCommandQuery,
+  saveRecentCommandId,
+} from './commandPaletteHelpers';
 
 export interface CommandPaletteAction {
   id: string;
-  section: 'Quick Add' | 'Actions' | 'Navigate' | 'Today Tasks' | 'Syllabus Topics' | 'Revisions';
+  section:
+    | 'Recent'
+    | 'Quick Add'
+    | 'Actions'
+    | 'Navigate'
+    | 'Today Tasks'
+    | 'Syllabus Topics'
+    | 'Revisions';
   title: string;
   subtitle?: string;
   keywords?: string;
   icon: React.ReactNode;
   run: () => void;
+  /** Optional secondary one-click action (e.g. launch Zen Focus directly on a pending task) */
+  secondaryAction?: {
+    label: string;
+    ariaLabel: string;
+    icon: React.ReactNode;
+    run: () => void;
+  };
 }
 
 export interface CommandPaletteModalProps {
@@ -62,6 +86,14 @@ export interface CommandPaletteModalProps {
   onStartFocusForTopic: (topic: { id: string; name: string }, subjectName: string) => void;
 }
 
+const SCOPE_LABELS: Record<CommandScope, string> = {
+  all: 'All',
+  actions: 'Actions',
+  tasks: 'Tasks',
+  syllabus: 'Syllabus',
+  revisions: 'Revisions',
+};
+
 export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   isOpen,
   onClose,
@@ -91,46 +123,85 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   onStartFocusForTopic,
 }) => {
   const [query, setQuery] = useState('');
+  const [selectedScope, setSelectedScope] = useState<CommandScope>('all');
   const [activeIndex, setActiveIndex] = useState(0);
+  const [recentIds, setRecentIds] = useState<string[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (isOpen) {
       setQuery('');
+      setSelectedScope('all');
       setActiveIndex(0);
+      setRecentIds(loadRecentCommandIds());
       setTimeout(() => inputRef.current?.focus(), 10);
     }
   }, [isOpen]);
 
-  const cleanedQuickAddTitle = useMemo(() => {
-    const trimmed = query.trim();
-    if (!trimmed) return '';
-    return trimmed.replace(/^(add|new|task|\+)\s+/i, '').trim();
-  }, [query]);
+  const parsed = useMemo(() => parseCommandQuery(query), [query]);
+
+  // Prefix shortcuts in the query override the selected scope chip cleanly
+  const effectiveScope: CommandScope = parsed.prefixScope ?? selectedScope;
+  const searchQuery = parsed.searchText;
+
+  const executeAction = useCallback(
+    (action: CommandPaletteAction) => {
+      const updated = saveRecentCommandId(action.id);
+      setRecentIds(updated);
+      onClose();
+      action.run();
+    },
+    [onClose]
+  );
 
   const actions = useMemo<CommandPaletteAction[]>(() => {
-    const q = query.trim().toLowerCase();
+    const q = searchQuery.trim().toLowerCase();
     const list: CommandPaletteAction[] = [];
 
-    // 1. Instant Quick-Add Task whenever user types a query
-    if (cleanedQuickAddTitle.length >= 2) {
-      list.push({
+    const includeActions = effectiveScope === 'all' || effectiveScope === 'actions';
+    const includeTasks = effectiveScope === 'all' || effectiveScope === 'tasks';
+    const includeSyllabus = effectiveScope === 'all' || effectiveScope === 'syllabus';
+    const includeRevisions = effectiveScope === 'all' || effectiveScope === 'revisions';
+
+    // 1. Instant Quick-Add Task whenever user types in All or Tasks scope (or uses + / t prefix)
+    const shouldOfferQuickAdd =
+      !parsed.prefixScope || parsed.prefixScope === 'tasks' || parsed.isQuickAddExplicit;
+    if (
+      shouldOfferQuickAdd &&
+      (effectiveScope === 'all' || effectiveScope === 'tasks' || parsed.isQuickAddExplicit) &&
+      parsed.quickAddTitle.length >= 2
+    ) {
+      const title = parsed.quickAddTitle;
+      const addToday: CommandPaletteAction = {
         id: 'quick-add-today',
         section: 'Quick Add',
-        title: `Add "${cleanedQuickAddTitle}" to Today`,
+        title: `Add "${title}" to Today`,
         subtitle: `Creates task on ${todayDate}`,
         icon: <Plus className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />,
-        run: () => onQuickAddTask(cleanedQuickAddTitle, todayDate),
-      });
-      list.push({
+        run: () => onQuickAddTask(title, todayDate),
+        secondaryAction: {
+          label: 'Full editor',
+          ariaLabel: 'Open full task editor',
+          icon: <SlidersHorizontal className="w-3 h-3" />,
+          run: onOpenDetailedTaskModal,
+        },
+      };
+      const addTomorrow: CommandPaletteAction = {
         id: 'quick-add-tomorrow',
         section: 'Quick Add',
-        title: `Add "${cleanedQuickAddTitle}" to Tomorrow`,
-        subtitle: `Schedules task on ${tomorrowDate}`,
+        title: `Add "${title}" to Tomorrow`,
+        subtitle: parsed.prefersTomorrow
+          ? `Detected "tomorrow" · Schedules on ${tomorrowDate}`
+          : `Schedules task on ${tomorrowDate}`,
         icon: <Calendar className="w-4 h-4 text-sky-600 dark:text-sky-400" />,
-        run: () => onQuickAddTask(cleanedQuickAddTitle, tomorrowDate),
-      });
+        run: () => onQuickAddTask(title, tomorrowDate),
+      };
+      if (parsed.prefersTomorrow) {
+        list.push(addTomorrow, addToday);
+      } else {
+        list.push(addToday, addTomorrow);
+      }
     }
 
     // 2. Core Actions & Shortcuts
@@ -288,51 +359,87 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
       },
     ];
 
-    const matchesQuery = (action: CommandPaletteAction) => {
-      if (!q) return true;
-      const haystack = `${action.title} ${action.subtitle || ''} ${action.keywords || ''}`.toLowerCase();
-      return q.split(/\s+/).every((part) => haystack.includes(part));
-    };
+    const matchesAction = (action: CommandPaletteAction) =>
+      filterMatchesAllTerms(
+        `${action.title} ${action.subtitle || ''} ${action.keywords || ''}`,
+        q
+      );
 
-    list.push(...coreActions.filter(matchesQuery));
-    list.push(...navActions.filter(matchesQuery));
+    // Recent Commands (only when query is empty & browsing All scope)
+    const shownRecentIds = new Set<string>();
+    if (!q && effectiveScope === 'all' && !parsed.isQuickAddExplicit && recentIds.length > 0) {
+      const lookup = new Map<string, CommandPaletteAction>();
+      for (const a of coreActions) lookup.set(a.id, a);
+      for (const a of navActions) lookup.set(a.id, a);
+      const recentSectionItems: CommandPaletteAction[] = [];
+      for (const id of recentIds) {
+        const match = lookup.get(id);
+        if (match && recentSectionItems.length < 4) {
+          shownRecentIds.add(id);
+          recentSectionItems.push({
+            ...match,
+            section: 'Recent',
+            icon: <Clock className="w-4 h-4 text-stone-400 dark:text-stone-500" />,
+          });
+        }
+      }
+      if (recentSectionItems.length > 0) {
+        list.push(...recentSectionItems);
+      }
+    }
 
-    // 4. Today's Tasks (always show pending ones when searching, or top 4 when empty)
-    const matchingTasks = todayItems.filter((item) => {
-      if (!q) return !item.completed;
-      const haystack = `${item.title} ${item.category} ${item.studySubject || ''} ${item.studyTopic || ''}`.toLowerCase();
-      return q.split(/\s+/).every((part) => haystack.includes(part));
-    });
+    if (includeActions && !parsed.isQuickAddExplicit) {
+      list.push(
+        ...coreActions.filter((a) => !shownRecentIds.has(a.id) && matchesAction(a))
+      );
+      list.push(
+        ...navActions.filter((a) => !shownRecentIds.has(a.id) && matchesAction(a))
+      );
+    }
 
-    for (const item of matchingTasks.slice(0, q ? 6 : 4)) {
-      list.push({
-        id: `task-toggle-${item.id}`,
-        section: 'Today Tasks',
-        title: item.completed ? `Unmark "${item.title}"` : `Complete "${item.title}"`,
-        subtitle: `${item.category}${item.isHabit ? ' · Daily Habit' : ''}${item.duration ? ` · ${item.duration}` : ''}`,
-        icon: <CheckCircle2 className={`w-4 h-4 ${item.completed ? 'text-emerald-500' : 'text-stone-400'}`} />,
-        run: () => onToggleTaskItem(item),
+    // 4. Today's Tasks (pending tasks show inline one-click Focus even when query is empty!)
+    if (includeTasks) {
+      const matchingTasks = todayItems.filter((item) => {
+        if (!q) return effectiveScope === 'tasks' ? true : !item.completed;
+        return filterMatchesAllTerms(
+          `${item.title} ${item.category} ${item.studySubject || ''} ${item.studyTopic || ''}`,
+          q
+        );
       });
-      if (!item.completed && q) {
+
+      const limit = q || effectiveScope === 'tasks' ? 8 : 4;
+      for (const item of matchingTasks.slice(0, limit)) {
         list.push({
-          id: `task-focus-${item.id}`,
+          id: `task-toggle-${item.id}`,
           section: 'Today Tasks',
-          title: `Focus on "${item.title}"`,
-          subtitle: `Launch Zen Focus Timer · ${item.category}`,
-          icon: <Play className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />,
-          run: () => onStartFocusForItem(item),
+          title: item.completed ? `Unmark "${item.title}"` : `Complete "${item.title}"`,
+          subtitle: `${item.category}${item.isHabit ? ' · Daily Habit' : ''}${item.duration ? ` · ${item.duration}` : ''}`,
+          icon: (
+            <CheckCircle2
+              className={`w-4 h-4 ${item.completed ? 'text-emerald-500' : 'text-stone-400'}`}
+            />
+          ),
+          run: () => onToggleTaskItem(item),
+          secondaryAction: !item.completed
+            ? {
+                label: 'Focus',
+                ariaLabel: `Focus on ${item.title}`,
+                icon: <Play className="w-3 h-3 fill-current" />,
+                run: () => onStartFocusForItem(item),
+              }
+            : undefined,
         });
       }
     }
 
-    // 5. Syllabus Topics Search (when user types a query)
-    if (q && activeSyllabusPlan) {
+    // 5. Syllabus Topics Search (when user types a query OR actively filters to Syllabus)
+    if (includeSyllabus && activeSyllabusPlan && (q || effectiveScope === 'syllabus')) {
       const topicMatches: CommandPaletteAction[] = [];
+      const maxTopics = effectiveScope === 'syllabus' ? 10 : 6;
       for (const sub of activeSyllabusPlan.subjects || []) {
         for (const chap of sub.chapters || []) {
           for (const top of chap.topics || []) {
-            const hay = `${sub.name} ${chap.name} ${top.name}`.toLowerCase();
-            if (q.split(/\s+/).every((part) => hay.includes(part))) {
+            if (filterMatchesAllTerms(`${sub.name} ${chap.name} ${top.name}`, q)) {
               topicMatches.push({
                 id: `syllabus-topic-${top.id}`,
                 section: 'Syllabus Topics',
@@ -342,23 +449,21 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
                 run: () => onStartFocusForTopic({ id: top.id, name: top.name }, sub.name),
               });
             }
-            if (topicMatches.length >= 6) break;
+            if (topicMatches.length >= maxTopics) break;
           }
-          if (topicMatches.length >= 6) break;
+          if (topicMatches.length >= maxTopics) break;
         }
-        if (topicMatches.length >= 6) break;
+        if (topicMatches.length >= maxTopics) break;
       }
       list.push(...topicMatches);
     }
 
-    // 6. Spaced Revision Schedules Search (when user types a query)
-    if (q && revisionSchedules.length > 0) {
+    // 6. Spaced Revision Schedules Search (when user types a query OR actively filters to Revisions)
+    if (includeRevisions && revisionSchedules.length > 0 && (q || effectiveScope === 'revisions')) {
+      const maxRevs = effectiveScope === 'revisions' ? 10 : 4;
       const revMatches = revisionSchedules
-        .filter((r) => {
-          const hay = `${r.subject} ${r.topic}`.toLowerCase();
-          return q.split(/\s+/).every((part) => hay.includes(part));
-        })
-        .slice(0, 4)
+        .filter((r) => filterMatchesAllTerms(`${r.subject} ${r.topic}`, q))
+        .slice(0, maxRevs)
         .map((r) => ({
           id: `rev-${r.id}`,
           section: 'Revisions' as const,
@@ -372,8 +477,13 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
 
     return list;
   }, [
-    query,
-    cleanedQuickAddTitle,
+    searchQuery,
+    effectiveScope,
+    parsed.prefixScope,
+    parsed.isQuickAddExplicit,
+    parsed.quickAddTitle,
+    parsed.prefersTomorrow,
+    recentIds,
     todayDate,
     tomorrowDate,
     yesterdayUnfinishedCount,
@@ -402,7 +512,15 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
 
   useEffect(() => {
     setActiveIndex(0);
-  }, [query]);
+  }, [query, selectedScope]);
+
+  const cycleScope = useCallback((direction: 1 | -1) => {
+    setSelectedScope((prev) => {
+      const idx = COMMAND_SCOPES.findIndex((s) => s.id === prev);
+      const nextIdx = (idx + direction + COMMAND_SCOPES.length) % COMMAND_SCOPES.length;
+      return COMMAND_SCOPES[nextIdx].id;
+    });
+  }, []);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -410,6 +528,9 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
       if (e.key === 'Escape') {
         e.preventDefault();
         onClose();
+      } else if (e.key === 'Tab') {
+        e.preventDefault();
+        cycleScope(e.shiftKey ? -1 : 1);
       } else if (e.key === 'ArrowDown') {
         e.preventDefault();
         setActiveIndex((prev) => (actions.length > 0 ? (prev + 1) % actions.length : 0));
@@ -420,14 +541,13 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
         e.preventDefault();
         const selected = actions[activeIndex] || actions[0];
         if (selected) {
-          onClose();
-          selected.run();
+          executeAction(selected);
         }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, actions, activeIndex, onClose]);
+  }, [isOpen, actions, activeIndex, onClose, cycleScope, executeAction]);
 
   useEffect(() => {
     if (!listRef.current) return;
@@ -440,8 +560,10 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   if (!isOpen) return null;
 
   // Group actions preserving order for clean section headers
-  const groupedSections: Array<{ section: string; items: Array<{ action: CommandPaletteAction; flatIndex: number }> }> =
-    [];
+  const groupedSections: Array<{
+    section: string;
+    items: Array<{ action: CommandPaletteAction; flatIndex: number }>;
+  }> = [];
   actions.forEach((action, flatIndex) => {
     const last = groupedSections[groupedSections.length - 1];
     if (last && last.section === action.section) {
@@ -451,10 +573,12 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
     }
   });
 
+  const activeOptionId = actions.length > 0 ? `cmd-opt-${activeIndex}` : undefined;
+
   return (
     <div
       id="command-palette-backdrop"
-      className="fixed inset-0 z-[85] flex items-start justify-center pt-[10vh] px-4 bg-stone-950/60 backdrop-blur-xs animate-in fade-in duration-150"
+      className="fixed inset-0 z-[85] flex items-start justify-center pt-[6vh] sm:pt-[10vh] px-3 sm:px-4 bg-stone-950/60 backdrop-blur-xs animate-in fade-in duration-150"
       role="dialog"
       aria-modal="true"
       aria-label="Quick Command Bar"
@@ -462,25 +586,36 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-xl rounded-2xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 shadow-2xl overflow-hidden flex flex-col max-h-[75vh] animate-in zoom-in-95 duration-150">
+      <div className="w-full max-w-xl rounded-2xl bg-white dark:bg-stone-900 border border-stone-200/90 dark:border-stone-800 shadow-2xl overflow-hidden flex flex-col max-h-[82vh] sm:max-h-[75vh] animate-in zoom-in-95 duration-150">
         {/* Search & Quick-Add Input */}
-        <div className="flex items-center gap-3 px-4 py-3.5 border-b border-stone-200 dark:border-stone-800">
+        <div className="flex items-center gap-2.5 px-4 py-3.5 border-b border-stone-200/80 dark:border-stone-800">
           <Search className="w-4 h-4 text-stone-400 shrink-0" aria-hidden="true" />
+          {parsed.prefixSymbol && (
+            <span className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/70 text-[10px] font-mono font-bold shrink-0">
+              {parsed.isQuickAddExplicit ? 'Add' : SCOPE_LABELS[effectiveScope]}
+            </span>
+          )}
           <input
             ref={inputRef}
             id="command-palette-input"
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search tasks, syllabus, tools — or type a task to quick-add..."
-            className="w-full bg-transparent text-sm text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:outline-none"
+            placeholder='Search or type a task (try "Read Polity tomorrow")...'
+            aria-autocomplete="list"
+            aria-controls="command-palette-listbox"
+            aria-activedescendant={activeOptionId}
+            className="w-full bg-transparent text-sm text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:outline-none min-w-0"
             autoComplete="off"
           />
           {query && (
             <button
               type="button"
-              onClick={() => setQuery('')}
-              className="p-1 rounded-lg text-stone-400 hover:text-stone-600 dark:hover:text-stone-200 cursor-pointer"
+              onClick={() => {
+                setQuery('');
+                inputRef.current?.focus();
+              }}
+              className="p-1 rounded-lg text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer shrink-0 transition-colors"
               aria-label="Clear search"
             >
               <X className="w-3.5 h-3.5" />
@@ -489,48 +624,103 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="text-[11px] font-mono text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 px-1.5 py-0.5 rounded border border-stone-200 dark:border-stone-700 cursor-pointer shrink-0"
+            className="text-[11px] font-mono text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 px-1.5 py-0.5 rounded border border-stone-200 dark:border-stone-700 cursor-pointer shrink-0 transition-colors"
           >
             Esc
           </button>
         </div>
 
+        {/* Scope Filter Chips */}
+        <div
+          role="tablist"
+          aria-label="Filter command palette scope"
+          className="flex items-center gap-1 px-3 py-2 border-b border-stone-100 dark:border-stone-800/80 bg-stone-50/70 dark:bg-stone-950/40 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
+          {COMMAND_SCOPES.map((scope) => {
+            const isActive = effectiveScope === scope.id;
+            return (
+              <button
+                key={scope.id}
+                id={`cmd-scope-${scope.id}`}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                onClick={() => {
+                  setSelectedScope(scope.id);
+                  if (parsed.prefixScope) {
+                    setQuery(parsed.searchText);
+                  }
+                  inputRef.current?.focus();
+                }}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all duration-150 cursor-pointer whitespace-nowrap shrink-0 ${
+                  isActive
+                    ? 'bg-stone-900 text-white dark:bg-emerald-500/20 dark:text-emerald-300 dark:border dark:border-emerald-500/40'
+                    : 'text-stone-600 dark:text-stone-400 hover:bg-stone-200/70 dark:hover:bg-stone-800/80 hover:text-stone-900 dark:hover:text-stone-100'
+                }`}
+              >
+                <span>{scope.label}</span>
+                {scope.prefixHint && (
+                  <kbd
+                    className={`hidden sm:inline font-mono text-[9.5px] leading-none ${
+                      isActive
+                        ? 'text-stone-300 dark:text-emerald-300/80'
+                        : 'text-stone-400 dark:text-stone-500'
+                    }`}
+                  >
+                    {scope.prefixHint}
+                  </kbd>
+                )}
+              </button>
+            );
+          })}
+        </div>
+
         {/* Results List */}
-        <div ref={listRef} className="overflow-y-auto flex-1 py-2 px-2">
+        <div
+          ref={listRef}
+          id="command-palette-listbox"
+          role="listbox"
+          aria-label="Command palette results"
+          className="overflow-y-auto flex-1 py-2 px-2 overscroll-contain"
+        >
           {groupedSections.length === 0 ? (
-            <div className="py-10 text-center text-xs text-stone-500 dark:text-stone-400">
-              No matching commands found. Keep typing to create a new task.
+            <div className="py-10 px-4 text-center space-y-2">
+              <p className="text-xs font-medium text-stone-600 dark:text-stone-300">
+                No matching items in {SCOPE_LABELS[effectiveScope]}.
+              </p>
+              <p className="text-[11px] text-stone-400 dark:text-stone-500">
+                Try pressing <kbd className="font-mono px-1 py-0.5 rounded bg-stone-100 dark:bg-stone-800 border border-stone-200 dark:border-stone-700">Tab</kbd> to switch scope, or start with <kbd className="font-mono px-1 py-0.5 rounded bg-stone-100 dark:bg-stone-800 border border-stone-200 dark:border-stone-700">+</kbd> to quick-add a task.
+              </p>
             </div>
           ) : (
             groupedSections.map((group) => (
               <div key={group.section} className="mb-2 last:mb-0">
-                <div className="px-3 py-1.5 text-[11px] font-semibold text-stone-400 dark:text-stone-500">
+                <div className="px-3 py-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-stone-400 dark:text-stone-500">
                   {group.section}
                 </div>
                 <div className="space-y-0.5">
                   {group.items.map(({ action, flatIndex }) => {
                     const isSelected = flatIndex === activeIndex;
                     return (
-                      <button
-                        key={action.id}
-                        type="button"
+                      <div
+                        key={`${group.section}-${action.id}`}
+                        id={`cmd-opt-${flatIndex}`}
+                        role="option"
+                        aria-selected={isSelected}
                         data-cmd-idx={flatIndex}
                         onMouseEnter={() => setActiveIndex(flatIndex)}
-                        onClick={() => {
-                          onClose();
-                          action.run();
-                        }}
-                        className={`w-full px-3 py-2.5 rounded-xl flex items-center justify-between gap-3 text-left transition-colors cursor-pointer ${
+                        onClick={() => executeAction(action)}
+                        className={`w-full px-3 py-2.5 rounded-xl flex items-center justify-between gap-2.5 text-left transition-colors cursor-pointer ${
                           isSelected
-                            ? 'bg-stone-100 dark:bg-stone-800 text-stone-900 dark:text-stone-100'
-                            : 'text-stone-700 dark:text-stone-300 hover:bg-stone-50 dark:hover:bg-stone-800/50'
+                            ? 'bg-emerald-50/90 dark:bg-emerald-950/40 text-stone-900 dark:text-stone-50'
+                            : 'text-stone-700 dark:text-stone-300 hover:bg-stone-100/70 dark:hover:bg-stone-800/50'
                         }`}
                       >
-                        <div className="flex items-center gap-3 min-w-0">
+                        <div className="flex items-center gap-3 min-w-0 flex-1">
                           <span className="shrink-0" aria-hidden="true">
                             {action.icon}
                           </span>
-                          <div className="min-w-0">
+                          <div className="min-w-0 flex-1">
                             <div className="text-xs font-semibold truncate">{action.title}</div>
                             {action.subtitle && (
                               <div className="text-[11px] text-stone-500 dark:text-stone-400 truncate mt-0.5">
@@ -539,12 +729,38 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
                             )}
                           </div>
                         </div>
-                        {isSelected ? (
-                          <CornerDownLeft className="w-3.5 h-3.5 text-stone-400 shrink-0" aria-hidden="true" />
-                        ) : (
-                          <ArrowRight className="w-3.5 h-3.5 text-stone-300 dark:text-stone-700 shrink-0" aria-hidden="true" />
-                        )}
-                      </button>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {action.secondaryAction && (
+                            <button
+                              type="button"
+                              aria-label={action.secondaryAction.ariaLabel}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onClose();
+                                action.secondaryAction!.run();
+                              }}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10.5px] font-semibold bg-white dark:bg-stone-800 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/70 hover:bg-emerald-600 hover:text-white hover:border-emerald-600 transition-colors cursor-pointer"
+                            >
+                              {action.secondaryAction.icon}
+                              <span>{action.secondaryAction.label}</span>
+                            </button>
+                          )}
+                          {isSelected ? (
+                            <CornerDownLeft
+                              className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0"
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            !action.secondaryAction && (
+                              <ArrowRight
+                                className="w-3.5 h-3.5 text-stone-300 dark:text-stone-700 shrink-0"
+                                aria-hidden="true"
+                              />
+                            )
+                          )}
+                        </div>
+                      </div>
                     );
                   })}
                 </div>
@@ -554,9 +770,14 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
         </div>
 
         {/* Footer Hints */}
-        <div className="px-4 py-2.5 border-t border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-950/60 flex items-center justify-between text-[11px] text-stone-500 dark:text-stone-400">
-          <span>↑↓ Navigate · Enter Run · Esc Close</span>
-          <span className="tabular-nums">{actions.length} commands</span>
+        <div className="px-4 py-2.5 border-t border-stone-200/80 dark:border-stone-800 bg-stone-50/90 dark:bg-stone-950/60 flex items-center justify-between gap-2 text-[11px] text-stone-500 dark:text-stone-400">
+          <span className="truncate">
+            <span className="hidden sm:inline">↑↓ Navigate · Tab Filter · Enter Run · Esc Close</span>
+            <span className="sm:hidden">Tap item or Focus · + quick add</span>
+          </span>
+          <span className="font-mono text-[10.5px] tabular-nums shrink-0">
+            {actions.length} {actions.length === 1 ? 'result' : 'results'}
+          </span>
         </div>
       </div>
     </div>

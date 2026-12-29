@@ -141,7 +141,7 @@ export const TodayQuickCaptureBar: React.FC<TodayQuickCaptureBarProps> = React.m
     <section
       id="today-quick-capture"
       aria-label="Quick capture bar"
-      className="bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 rounded-2xl p-3.5 sm:p-4 shadow-2xs space-y-2.5"
+      className="bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 rounded-2xl p-4 sm:p-4.5 shadow-2xs space-y-3"
     >
       <div className="flex items-center justify-between gap-2 flex-wrap">
         {/* Functional segmented mode toggle */}
@@ -258,7 +258,7 @@ export const TodayQuickCaptureBar: React.FC<TodayQuickCaptureBarProps> = React.m
             <button
               type="submit"
               id="quick-capture-task-submit"
-              className="min-h-[44px] sm:min-h-[40px] px-4 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="min-h-[44px] sm:min-h-[40px] px-4 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition-all duration-150 ease-out active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
             >
               Add Task
             </button>
@@ -282,7 +282,7 @@ export const TodayQuickCaptureBar: React.FC<TodayQuickCaptureBarProps> = React.m
             <button
               type="submit"
               id="quick-capture-note-submit"
-              className="min-h-[44px] sm:min-h-[40px] px-4 rounded-xl text-xs font-bold bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-950 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="min-h-[44px] sm:min-h-[40px] px-4 rounded-xl text-xs font-bold bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-950 transition-all duration-150 ease-out active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
             >
               Save Note
             </button>

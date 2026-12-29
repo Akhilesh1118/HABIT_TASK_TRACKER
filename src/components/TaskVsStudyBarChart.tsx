@@ -361,39 +361,45 @@ export const TaskVsStudyBarChart: React.FC<TaskVsStudyBarChartProps> = ({
   return (
     <div
       id="task-vs-study-bar-chart-card"
-      className={`bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 p-4 sm:p-6 shadow-xs transition-colors ${className}`}
+      className={`bg-white dark:bg-stone-900 rounded-2xl border border-stone-200/90 dark:border-stone-800 p-5 sm:p-6 shadow-xs space-y-5 transition-colors ${className}`}
     >
       {/* Header & Controls */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-stone-100 dark:border-stone-800">
-        <div>
-          <div className="flex items-center space-x-2">
-            <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
-              <BarChart2 className="w-4 h-4" />
-            </div>
-            <div>
-              <h3 className="text-base font-bold text-stone-900 dark:text-stone-100 tracking-tight flex items-center space-x-2">
-                <span>Task Hours vs. Study Session Hours</span>
-                <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
-                  Last 7 Days
-                </span>
+      <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4 pb-4 border-b border-stone-100 dark:border-stone-800">
+        <div className="flex items-start gap-2.5">
+          <div className="w-8 h-8 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200/60 dark:border-indigo-900/50 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0 mt-0.5">
+            <BarChart2 className="w-4 h-4" aria-hidden="true" />
+          </div>
+          <div>
+            <div className="flex items-center flex-wrap gap-2">
+              <h3 className="text-base font-semibold text-stone-900 dark:text-stone-100 tracking-tight">
+                Task Hours vs. Study Session Hours
               </h3>
-              <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
-                Visualizing total hours invested in tasks & habits vs. academic study sessions.
-              </p>
+              <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-md bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 border border-stone-200/80 dark:border-stone-700">
+                {windowMode === 'trailing7' ? 'Last 7 Days' : 'Mon–Sun'}
+              </span>
             </div>
+            <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5 leading-relaxed">
+              Comparing hours invested in tasks &amp; habits against academic study sessions.
+            </p>
           </div>
         </div>
 
         {/* Interactive Controls (Scope, Mode, Window) */}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           {/* Grouped vs Stacked Toggle */}
-          <div className="flex items-center p-0.5 bg-stone-100 dark:bg-stone-800 rounded-lg text-xs font-semibold">
+          <div
+            role="group"
+            aria-label="Chart layout mode"
+            className="flex items-center p-1 bg-stone-100/90 dark:bg-stone-950 border border-stone-200/70 dark:border-stone-800 rounded-xl text-xs font-semibold"
+          >
             <button
+              type="button"
               id="chart-mode-grouped-btn"
+              aria-pressed={chartMode === 'grouped'}
               onClick={() => setChartMode('grouped')}
-              className={`px-2.5 py-1 rounded-md transition-all ${
+              className={`min-h-[34px] sm:min-h-0 px-2.5 py-1 rounded-lg transition-all duration-150 ease-out active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60 ${
                 chartMode === 'grouped'
-                  ? 'bg-white dark:bg-stone-900 text-stone-900 dark:text-stone-100 shadow-2xs'
+                  ? 'bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 shadow-2xs'
                   : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200'
               }`}
               title="Compare side-by-side"
@@ -401,11 +407,13 @@ export const TaskVsStudyBarChart: React.FC<TaskVsStudyBarChartProps> = ({
               Grouped
             </button>
             <button
+              type="button"
               id="chart-mode-stacked-btn"
+              aria-pressed={chartMode === 'stacked'}
               onClick={() => setChartMode('stacked')}
-              className={`px-2.5 py-1 rounded-md transition-all ${
+              className={`min-h-[34px] sm:min-h-0 px-2.5 py-1 rounded-lg transition-all duration-150 ease-out active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60 ${
                 chartMode === 'stacked'
-                  ? 'bg-white dark:bg-stone-900 text-stone-900 dark:text-stone-100 shadow-2xs'
+                  ? 'bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 shadow-2xs'
                   : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200'
               }`}
               title="Stacked cumulative daily hours"
@@ -415,13 +423,19 @@ export const TaskVsStudyBarChart: React.FC<TaskVsStudyBarChartProps> = ({
           </div>
 
           {/* Scope Mode: Completed (Actual) vs All Planned */}
-          <div className="flex items-center p-0.5 bg-stone-100 dark:bg-stone-800 rounded-lg text-xs font-semibold">
+          <div
+            role="group"
+            aria-label="Chart item scope"
+            className="flex items-center p-1 bg-stone-100/90 dark:bg-stone-950 border border-stone-200/70 dark:border-stone-800 rounded-xl text-xs font-semibold"
+          >
             <button
+              type="button"
               id="chart-scope-completed-btn"
+              aria-pressed={scopeMode === 'completed'}
               onClick={() => setScopeMode('completed')}
-              className={`px-2.5 py-1 rounded-md transition-all ${
+              className={`min-h-[34px] sm:min-h-0 px-2.5 py-1 rounded-lg transition-all duration-150 ease-out active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60 ${
                 scopeMode === 'completed'
-                  ? 'bg-white dark:bg-stone-900 text-stone-900 dark:text-stone-100 shadow-2xs'
+                  ? 'bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 shadow-2xs'
                   : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200'
               }`}
               title="Actual completed tasks and focus sessions"
@@ -429,11 +443,13 @@ export const TaskVsStudyBarChart: React.FC<TaskVsStudyBarChartProps> = ({
               Completed
             </button>
             <button
+              type="button"
               id="chart-scope-all-btn"
+              aria-pressed={scopeMode === 'all'}
               onClick={() => setScopeMode('all')}
-              className={`px-2.5 py-1 rounded-md transition-all ${
+              className={`min-h-[34px] sm:min-h-0 px-2.5 py-1 rounded-lg transition-all duration-150 ease-out active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60 ${
                 scopeMode === 'all'
-                  ? 'bg-white dark:bg-stone-900 text-stone-900 dark:text-stone-100 shadow-2xs'
+                  ? 'bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 shadow-2xs'
                   : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200'
               }`}
               title="All scheduled & planned items"
@@ -443,13 +459,19 @@ export const TaskVsStudyBarChart: React.FC<TaskVsStudyBarChartProps> = ({
           </div>
 
           {/* Time Window: Trailing 7 vs Calendar Week */}
-          <div className="flex items-center p-0.5 bg-stone-100 dark:bg-stone-800 rounded-lg text-xs font-semibold">
+          <div
+            role="group"
+            aria-label="Chart week window"
+            className="flex items-center p-1 bg-stone-100/90 dark:bg-stone-950 border border-stone-200/70 dark:border-stone-800 rounded-xl text-xs font-semibold"
+          >
             <button
+              type="button"
               id="chart-window-trailing-btn"
+              aria-pressed={windowMode === 'trailing7'}
               onClick={() => setWindowMode('trailing7')}
-              className={`px-2.5 py-1 rounded-md transition-all ${
+              className={`min-h-[34px] sm:min-h-0 px-2.5 py-1 rounded-lg transition-all duration-150 ease-out active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60 ${
                 windowMode === 'trailing7'
-                  ? 'bg-white dark:bg-stone-900 text-stone-900 dark:text-stone-100 shadow-2xs'
+                  ? 'bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 shadow-2xs'
                   : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200'
               }`}
               title="Trailing 7 days ending at selected date"
@@ -457,11 +479,13 @@ export const TaskVsStudyBarChart: React.FC<TaskVsStudyBarChartProps> = ({
               Trailing 7D
             </button>
             <button
+              type="button"
               id="chart-window-calendar-btn"
+              aria-pressed={windowMode === 'calendar'}
               onClick={() => setWindowMode('calendar')}
-              className={`px-2.5 py-1 rounded-md transition-all ${
+              className={`min-h-[34px] sm:min-h-0 px-2.5 py-1 rounded-lg transition-all duration-150 ease-out active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60 ${
                 windowMode === 'calendar'
-                  ? 'bg-white dark:bg-stone-900 text-stone-900 dark:text-stone-100 shadow-2xs'
+                  ? 'bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 shadow-2xs'
                   : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200'
               }`}
               title="Monday to Sunday calendar week"
@@ -472,96 +496,89 @@ export const TaskVsStudyBarChart: React.FC<TaskVsStudyBarChartProps> = ({
         </div>
       </div>
 
-      {/* Summary KPI Badges Row */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 my-4 sm:my-5">
+      {/* Calm Hairline KPI Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 border-b border-stone-100 dark:border-stone-800/80 divide-y lg:divide-y-0 lg:divide-x divide-stone-100 dark:divide-stone-800/80 pb-1 lg:pb-4">
         {/* Total Study Sessions */}
-        <div className="p-3 sm:p-3.5 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-200/80 dark:border-indigo-800/80 flex flex-col justify-between">
-          <div className="flex items-center justify-between text-indigo-700 dark:text-indigo-300 mb-1">
-            <span className="text-xs font-semibold tracking-tight flex items-center space-x-1.5">
-              <GraduationCap className="w-3.5 h-3.5" />
+        <div className="py-3 pr-4 lg:py-0 lg:pr-5 space-y-1">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400 flex items-center gap-1.5">
+              <GraduationCap className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" aria-hidden="true" />
               <span>Study Sessions</span>
             </span>
-            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-200/60 dark:bg-indigo-900/60 text-indigo-900 dark:text-indigo-200">
-              {totals.sumStudyCount} {totals.sumStudyCount === 1 ? 'item' : 'items'}
-            </span>
           </div>
-          <div className="flex items-baseline space-x-1.5">
-            <span className="text-xl sm:text-2xl font-extrabold font-mono text-indigo-900 dark:text-indigo-100">
+          <div className="flex items-baseline gap-2 flex-wrap">
+            <span className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-stone-900 dark:text-stone-100">
               {totals.totalStudyHours}h
             </span>
-            <span className="text-xs text-indigo-600 dark:text-indigo-400">
-              ({totals.studyRatio}% of total)
+            <span className="text-xs font-medium text-indigo-600 dark:text-indigo-400 tabular-nums">
+              {totals.studyRatio}% · {totals.sumStudyCount} {totals.sumStudyCount === 1 ? 'item' : 'items'}
             </span>
           </div>
         </div>
 
         {/* Total Tasks & Habits */}
-        <div className="p-3 sm:p-3.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/40 border border-emerald-200/80 dark:border-emerald-800/80 flex flex-col justify-between">
-          <div className="flex items-center justify-between text-emerald-700 dark:text-emerald-300 mb-1">
-            <span className="text-xs font-semibold tracking-tight flex items-center space-x-1.5">
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>Tasks & Habits</span>
-            </span>
-            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-200/60 dark:bg-emerald-900/60 text-emerald-900 dark:text-emerald-200">
-              {totals.sumTaskCount} {totals.sumTaskCount === 1 ? 'item' : 'items'}
+        <div className="py-3 pl-4 lg:py-0 lg:px-5 space-y-1">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400 flex items-center gap-1.5">
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
+              <span>Tasks &amp; Habits</span>
             </span>
           </div>
-          <div className="flex items-baseline space-x-1.5">
-            <span className="text-xl sm:text-2xl font-extrabold font-mono text-emerald-900 dark:text-emerald-100">
+          <div className="flex items-baseline gap-2 flex-wrap">
+            <span className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-stone-900 dark:text-stone-100">
               {totals.totalTaskHours}h
             </span>
-            <span className="text-xs text-emerald-600 dark:text-emerald-400">
-              ({totals.taskRatio}% of total)
+            <span className="text-xs font-medium text-emerald-600 dark:text-emerald-400 tabular-nums">
+              {totals.taskRatio}% · {totals.sumTaskCount} {totals.sumTaskCount === 1 ? 'item' : 'items'}
             </span>
           </div>
         </div>
 
         {/* Total Combined Productive Hours */}
-        <div className="p-3 sm:p-3.5 rounded-xl bg-stone-50 dark:bg-stone-800/70 border border-stone-200 dark:border-stone-700 flex flex-col justify-between">
-          <div className="flex items-center justify-between text-stone-600 dark:text-stone-400 mb-1">
-            <span className="text-xs font-semibold tracking-tight flex items-center space-x-1.5">
-              <Clock className="w-3.5 h-3.5" />
-              <span>Total Work Time</span>
-            </span>
-            <span className="text-[10px] font-medium text-stone-500 dark:text-stone-400">
-              7-Day Sum
-            </span>
-          </div>
-          <div className="flex items-baseline space-x-1.5">
-            <span className="text-xl sm:text-2xl font-extrabold font-mono text-stone-900 dark:text-stone-100">
+        <div className="py-3 pr-4 lg:py-0 lg:px-5 space-y-1">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400 flex items-center gap-1.5">
+            <Clock className="w-3.5 h-3.5 text-stone-500 dark:text-stone-400 shrink-0" aria-hidden="true" />
+            <span>Total Work Time</span>
+          </span>
+          <div className="flex items-baseline gap-2 flex-wrap">
+            <span className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-stone-900 dark:text-stone-100">
               {totals.totalHoursCombined}h
             </span>
-            <span className="text-xs text-stone-500 dark:text-stone-400">
+            <span className="text-xs text-stone-500 dark:text-stone-400 tabular-nums">
               ~{(totals.totalHoursCombined / 7).toFixed(1)}h/day
             </span>
           </div>
         </div>
 
         {/* Ratio Balance Indicator */}
-        <div className="p-3 sm:p-3.5 rounded-xl bg-stone-50 dark:bg-stone-800/70 border border-stone-200 dark:border-stone-700 flex flex-col justify-between">
-          <div className="flex items-center justify-between text-stone-600 dark:text-stone-400 mb-1">
-            <span className="text-xs font-semibold tracking-tight flex items-center space-x-1.5">
-              <Layers className="w-3.5 h-3.5 text-stone-500" />
-              <span>Study vs Task Split</span>
+        <div className="py-3 pl-4 lg:py-0 lg:pl-5 flex flex-col justify-between gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400 flex items-center gap-1.5">
+              <Layers className="w-3.5 h-3.5 text-stone-500 dark:text-stone-400 shrink-0" aria-hidden="true" />
+              <span>Split</span>
             </span>
-            <span className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 font-mono">
+            <span className="text-[11px] font-semibold text-stone-700 dark:text-stone-300 font-mono tabular-nums">
               {totals.studyRatio} : {totals.taskRatio}
             </span>
           </div>
-          <div>
-            <div className="w-full bg-stone-200 dark:bg-stone-700 rounded-full h-2.5 overflow-hidden flex">
-              <div
-                className="h-2.5 bg-indigo-600 transition-all duration-300"
-                style={{ width: `${Math.max(5, totals.studyRatio)}%` }}
-                title={`Study: ${totals.studyRatio}%`}
-              />
-              <div
-                className="h-2.5 bg-emerald-600 transition-all duration-300"
-                style={{ width: `${Math.max(5, totals.taskRatio)}%` }}
-                title={`Tasks: ${totals.taskRatio}%`}
-              />
+          <div className="space-y-1.5">
+            <div className="w-full bg-stone-100 dark:bg-stone-800 rounded-full h-2 overflow-hidden flex">
+              {totals.studyRatio > 0 && (
+                <div
+                  className="h-2 bg-indigo-600 dark:bg-indigo-500 transition-all duration-300"
+                  style={{ width: `${totals.studyRatio}%` }}
+                  title={`Study: ${totals.studyRatio}%`}
+                />
+              )}
+              {totals.taskRatio > 0 && (
+                <div
+                  className="h-2 bg-emerald-600 dark:bg-emerald-500 transition-all duration-300"
+                  style={{ width: `${totals.taskRatio}%` }}
+                  title={`Tasks: ${totals.taskRatio}%`}
+                />
+              )}
             </div>
-            <div className="flex items-center justify-between text-[10px] text-stone-500 dark:text-stone-400 mt-1 font-medium">
+            <div className="flex items-center justify-between text-[11px] font-medium tabular-nums">
               <span className="text-indigo-600 dark:text-indigo-400">Study {totals.studyRatio}%</span>
               <span className="text-emerald-600 dark:text-emerald-400">Tasks {totals.taskRatio}%</span>
             </div>
@@ -570,7 +587,11 @@ export const TaskVsStudyBarChart: React.FC<TaskVsStudyBarChartProps> = ({
       </div>
 
       {/* Main Recharts Bar Chart Container */}
-      <div className="w-full h-72 sm:h-80 pt-1">
+      <div
+        className="w-full h-72 sm:h-80 pt-1"
+        role="img"
+        aria-label={`Comparison of study session hours (${totals.totalStudyHours}h) and task hours (${totals.totalTaskHours}h) over 7 days in ${chartMode} mode.`}
+      >
         <ResponsiveContainer width="100%" height="100%">
           <BarChart
             data={chartData}
@@ -579,48 +600,51 @@ export const TaskVsStudyBarChart: React.FC<TaskVsStudyBarChartProps> = ({
             <CartesianGrid
               strokeDasharray="3 3"
               vertical={false}
-              stroke="#e2e8f0"
-              opacity={0.7}
+              stroke="#a8a29e"
+              strokeOpacity={0.25}
             />
             <XAxis
               dataKey="shortDay"
               tickLine={false}
-              stroke="#64748b"
+              axisLine={false}
+              stroke="#78716c"
               fontSize={12}
-              tick={{ fill: '#64748b', fontWeight: 500 }}
+              tick={{ fill: '#78716c', fontWeight: 500 }}
             />
             <YAxis
               unit="h"
               tickLine={false}
-              stroke="#64748b"
+              axisLine={false}
+              stroke="#78716c"
               fontSize={11}
               allowDecimals={true}
               domain={[0, 'dataMax + 0.5']}
             />
             <Tooltip
+              cursor={{ fill: 'rgba(120, 113, 108, 0.08)' }}
               content={({ active, payload }) => {
                 if (active && payload && payload.length) {
                   const data: DayBreakdownData = payload[0].payload;
                   return (
-                    <div className="bg-stone-900 text-stone-100 rounded-xl p-3.5 shadow-xl border border-stone-700 text-xs space-y-2 min-w-[240px] max-w-xs animate-in fade-in duration-150">
+                    <div className="bg-stone-900 text-stone-100 rounded-xl p-3.5 shadow-xl border border-stone-700 text-xs space-y-2 min-w-[240px] max-w-xs">
                       {/* Date Header */}
                       <div className="flex items-center justify-between pb-1.5 border-b border-stone-800">
-                        <span className="font-bold text-stone-100">{data.dayLabel}</span>
+                        <span className="font-semibold text-stone-100">{data.dayLabel}</span>
                         {data.isToday ? (
-                          <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-emerald-900/80 text-emerald-300">
+                          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-900/80 text-emerald-300">
                             Today
                           </span>
                         ) : data.isSelected ? (
-                          <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-indigo-900/80 text-indigo-300">
+                          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-indigo-900/80 text-indigo-300">
                             Selected
                           </span>
                         ) : null}
                       </div>
 
                       {/* Total Daily Hours */}
-                      <div className="flex items-center justify-between font-mono bg-stone-800/80 px-2.5 py-1 rounded-md">
-                        <span className="text-stone-300">Total Hours:</span>
-                        <span className="font-extrabold text-white text-sm">
+                      <div className="flex items-center justify-between font-mono tabular-nums bg-stone-800/80 px-2.5 py-1 rounded-md">
+                        <span className="text-stone-300 font-sans">Total Hours:</span>
+                        <span className="font-bold text-white text-sm">
                           {data.totalHours}h
                         </span>
                       </div>
@@ -629,19 +653,19 @@ export const TaskVsStudyBarChart: React.FC<TaskVsStudyBarChartProps> = ({
                       <div className="space-y-1">
                         <div className="flex items-center justify-between">
                           <span className="flex items-center space-x-1.5 text-indigo-400 font-semibold">
-                            <span className="w-2.5 h-2.5 rounded-xs bg-indigo-500 inline-block" />
+                            <span className="w-2.5 h-2.5 rounded-xs bg-indigo-500 inline-block" aria-hidden="true" />
                             <span>Study Sessions ({data.studyCount})</span>
                           </span>
-                          <span className="font-mono font-bold text-indigo-300">
+                          <span className="font-mono font-bold tabular-nums text-indigo-300">
                             {data.studyHours}h
                           </span>
                         </div>
                         {data.studyDetails.length > 0 && (
                           <div className="pl-4 space-y-0.5 text-[11px] text-stone-400 max-h-20 overflow-y-auto">
                             {data.studyDetails.slice(0, 3).map((s, idx) => (
-                              <div key={idx} className="flex items-center justify-between">
+                              <div key={idx} className="flex items-center justify-between gap-2">
                                 <span className="truncate max-w-[140px]">{s.title}</span>
-                                <span className="font-mono text-stone-400 shrink-0">
+                                <span className="font-mono tabular-nums text-stone-400 shrink-0">
                                   {s.minutes}m
                                 </span>
                               </div>
@@ -659,19 +683,19 @@ export const TaskVsStudyBarChart: React.FC<TaskVsStudyBarChartProps> = ({
                       <div className="space-y-1 pt-1 border-t border-stone-800/80">
                         <div className="flex items-center justify-between">
                           <span className="flex items-center space-x-1.5 text-emerald-400 font-semibold">
-                            <span className="w-2.5 h-2.5 rounded-xs bg-emerald-500 inline-block" />
-                            <span>Tasks & Habits ({data.taskCount})</span>
+                            <span className="w-2.5 h-2.5 rounded-xs bg-emerald-500 inline-block" aria-hidden="true" />
+                            <span>Tasks &amp; Habits ({data.taskCount})</span>
                           </span>
-                          <span className="font-mono font-bold text-emerald-300">
+                          <span className="font-mono font-bold tabular-nums text-emerald-300">
                             {data.taskHours}h
                           </span>
                         </div>
                         {data.taskDetails.length > 0 && (
                           <div className="pl-4 space-y-0.5 text-[11px] text-stone-400 max-h-20 overflow-y-auto">
                             {data.taskDetails.slice(0, 3).map((t, idx) => (
-                              <div key={idx} className="flex items-center justify-between">
+                              <div key={idx} className="flex items-center justify-between gap-2">
                                 <span className="truncate max-w-[140px]">{t.title}</span>
-                                <span className="font-mono text-stone-400 shrink-0">
+                                <span className="font-mono tabular-nums text-stone-400 shrink-0">
                                   {t.minutes}m
                                 </span>
                               </div>
@@ -749,52 +773,58 @@ export const TaskVsStudyBarChart: React.FC<TaskVsStudyBarChartProps> = ({
         </ResponsiveContainer>
       </div>
 
-      {/* Interactive 7-Day Quick Strip (Clickable Day Badges) */}
-      <div className="mt-4 pt-4 border-t border-stone-100 dark:border-stone-800">
-        <div className="flex items-center justify-between mb-2">
-          <span className="text-[11px] font-bold text-stone-500 dark:text-stone-400 uppercase tracking-wider">
+      {/* Interactive 7-Day Quick Strip (Horizontally scrollable on narrow mobile screens) */}
+      <div className="pt-4 border-t border-stone-100 dark:border-stone-800">
+        <div className="flex flex-wrap items-center justify-between gap-1 mb-2.5">
+          <span className="text-[11px] font-semibold text-stone-500 dark:text-stone-400 uppercase tracking-wider">
             7-Day Daily Breakdown
           </span>
           <span className="text-[11px] text-stone-400 dark:text-stone-500">
-            Click any day to jump to its detailed plan
+            Select a day to jump to its detailed plan
           </span>
         </div>
 
-        <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
+        <div
+          role="group"
+          aria-label="Jump to day breakdown"
+          className="flex overflow-x-auto pb-1 sm:pb-0 sm:grid sm:grid-cols-7 gap-2 scrollbar-none"
+        >
           {chartData.map((day) => {
             return (
               <button
                 key={day.date}
                 type="button"
                 id={`bar-strip-day-${day.date}`}
+                aria-pressed={day.isSelected}
+                aria-label={`${day.dayLabel}: ${day.totalHours} hours total, ${day.studyHours} hours study, ${day.taskHours} hours tasks`}
                 onClick={() => onSelectDate && onSelectDate(day.date)}
-                className={`p-1.5 sm:p-2 rounded-xl border text-center transition-all ${
+                className={`min-w-[74px] sm:min-w-0 shrink-0 p-2 rounded-xl border text-center transition-all duration-150 ease-out active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60 ${
                   day.isSelected
-                    ? 'ring-2 ring-indigo-500 border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/60 shadow-xs'
+                    ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/40 ring-1 ring-emerald-500/40'
                     : day.isToday
-                    ? 'border-emerald-500 bg-emerald-50/40 dark:bg-emerald-950/40'
-                    : 'border-stone-200 dark:border-stone-800 bg-stone-50/50 dark:bg-stone-800/40 hover:bg-stone-100 dark:hover:bg-stone-800'
+                    ? 'border-stone-300 dark:border-stone-600 bg-stone-50 dark:bg-stone-800/60'
+                    : 'border-stone-200/80 dark:border-stone-800 bg-stone-50/40 dark:bg-stone-950/30 hover:bg-stone-100/80 dark:hover:bg-stone-800/70'
                 }`}
                 title={`${day.dayLabel}: ${day.studyHours}h study, ${day.taskHours}h tasks`}
               >
-                <div className="flex items-center justify-center space-x-1">
-                  <span className="text-[10px] font-bold text-stone-500 dark:text-stone-400">
+                <div className="flex items-center justify-center gap-1">
+                  <span className="text-[10px] font-semibold text-stone-500 dark:text-stone-400">
                     {day.dayName}
                   </span>
                   {day.isToday && (
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
                   )}
                 </div>
 
-                <div className="font-mono font-black text-xs sm:text-sm text-stone-900 dark:text-stone-100 mt-0.5">
+                <div className="font-mono font-bold tabular-nums text-xs sm:text-sm text-stone-900 dark:text-stone-100 mt-0.5">
                   {day.totalHours > 0 ? `${day.totalHours}h` : '0h'}
                 </div>
 
-                <div className="flex items-center justify-center gap-1 text-[9px] sm:text-[10px] font-mono mt-1 pt-1 border-t border-stone-200/60 dark:border-stone-700/60">
+                <div className="flex items-center justify-center gap-1 text-[10px] font-mono tabular-nums mt-1.5 pt-1 border-t border-stone-200/60 dark:border-stone-700/60">
                   <span className="text-indigo-600 dark:text-indigo-400 font-semibold" title="Study Hours">
                     {day.studyHours}h
                   </span>
-                  <span className="text-stone-300 dark:text-stone-600">•</span>
+                  <span className="text-stone-300 dark:text-stone-600" aria-hidden="true">·</span>
                   <span className="text-emerald-600 dark:text-emerald-400 font-semibold" title="Task Hours">
                     {day.taskHours}h
                   </span>

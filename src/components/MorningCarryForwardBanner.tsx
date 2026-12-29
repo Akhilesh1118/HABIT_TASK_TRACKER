@@ -84,7 +84,7 @@ export const MorningCarryForwardBanner: React.FC<MorningCarryForwardBannerProps>
           <button
             type="button"
             onClick={() => setIsExpanded((prev) => !prev)}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-stone-700 dark:text-stone-300 bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-750 border border-stone-200 dark:border-stone-700 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            className="min-h-[38px] sm:min-h-[34px] inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-stone-700 dark:text-stone-300 bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-700 border border-stone-200/80 dark:border-stone-700/80 transition-all duration-150 ease-out active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
           >
             <span>{isExpanded ? 'Hide list' : 'Pick tasks'}</span>
             {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
@@ -95,7 +95,7 @@ export const MorningCarryForwardBanner: React.FC<MorningCarryForwardBannerProps>
             type="button"
             disabled={selectedCount === 0}
             onClick={handleMoveSelected}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums"
+            className="min-h-[38px] sm:min-h-[34px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white transition-all duration-150 ease-out active:scale-95 cursor-pointer whitespace-nowrap shrink-0 tabular-nums"
           >
             <span>
               {selectedCount === unfinishedTasks.length
@@ -108,7 +108,7 @@ export const MorningCarryForwardBanner: React.FC<MorningCarryForwardBannerProps>
           <button
             type="button"
             onClick={onDismissForToday}
-            className="p-2 rounded-xl text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors cursor-pointer shrink-0"
+            className="min-w-[38px] min-h-[38px] sm:min-w-[34px] sm:min-h-[34px] flex items-center justify-center rounded-xl text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 transition-all duration-150 ease-out active:scale-95 cursor-pointer shrink-0"
             title="Dismiss for today"
             aria-label="Dismiss carry-forward prompt for today"
           >

@@ -141,13 +141,14 @@ export const AICoachCard: React.FC<AICoachCardProps> = React.memo(({
             <div
               role="group"
               aria-label="Coach output format"
-              className="flex items-center bg-white dark:bg-stone-900 rounded-lg p-0.5 border border-stone-200 dark:border-stone-700"
+              className="flex items-center bg-white dark:bg-stone-900 rounded-xl p-1 border border-stone-200 dark:border-stone-700"
             >
               <button
                 type="button"
                 id="btn-coach-view-card"
+                aria-pressed={viewMode === 'card'}
                 onClick={() => setViewMode('card')}
-                className={`text-xs px-2.5 py-1.5 rounded-md font-medium transition-colors cursor-pointer ${
+                className={`min-h-[32px] sm:min-h-0 text-xs px-2.5 py-1 rounded-lg font-medium transition-all duration-150 ease-out active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60 ${
                   viewMode === 'card'
                     ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900'
                     : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-white'
@@ -159,8 +160,9 @@ export const AICoachCard: React.FC<AICoachCardProps> = React.memo(({
               <button
                 type="button"
                 id="btn-coach-view-raw"
+                aria-pressed={viewMode === 'raw'}
                 onClick={() => setViewMode('raw')}
-                className={`text-xs px-2.5 py-1.5 rounded-md font-medium transition-colors cursor-pointer ${
+                className={`min-h-[32px] sm:min-h-0 text-xs px-2.5 py-1 rounded-lg font-medium transition-all duration-150 ease-out active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60 ${
                   viewMode === 'raw'
                     ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900'
                     : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-white'
@@ -175,18 +177,19 @@ export const AICoachCard: React.FC<AICoachCardProps> = React.memo(({
             <button
               type="button"
               id="btn-copy-ai-coach"
+              aria-live="polite"
               onClick={handleCopy}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-stone-700 dark:text-stone-300 bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 rounded-lg border border-stone-200 dark:border-stone-700 transition-colors cursor-pointer"
+              className="min-h-[36px] sm:min-h-0 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-stone-700 dark:text-stone-300 bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 rounded-xl border border-stone-200 dark:border-stone-700 transition-all duration-150 ease-out active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60"
               title="Copy analysis text to clipboard"
             >
               {copied ? (
                 <>
-                  <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                  <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
                   <span className="text-emerald-600 dark:text-emerald-400 font-semibold">Copied</span>
                 </>
               ) : (
                 <>
-                  <Copy className="w-3.5 h-3.5" />
+                  <Copy className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Copy</span>
                 </>
               )}
@@ -198,10 +201,10 @@ export const AICoachCard: React.FC<AICoachCardProps> = React.memo(({
               id="btn-regenerate-ai-coach"
               onClick={() => loadAnalysis(true)}
               disabled={regenerating || loading}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] rounded-lg transition-all disabled:opacity-50 cursor-pointer"
+              className="min-h-[36px] sm:min-h-0 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 active:scale-95 rounded-xl transition-all duration-150 ease-out disabled:opacity-50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60"
               title="Regenerate analysis with latest application data"
             >
-              <RotateCw className={`w-3.5 h-3.5 ${regenerating ? 'animate-spin' : ''}`} />
+              <RotateCw className={`w-3.5 h-3.5 ${regenerating ? 'animate-spin' : ''}`} aria-hidden="true" />
               <span>{regenerating ? 'Analyzing...' : 'Regenerate'}</span>
             </button>
           </div>
@@ -209,7 +212,7 @@ export const AICoachCard: React.FC<AICoachCardProps> = React.memo(({
       </div>
 
       {/* Main Content Area */}
-      <div className="p-4 sm:p-6">
+      <div className="p-5 sm:p-6">
         {loading ? (
           <div className="space-y-4" aria-busy="true" aria-label="Loading AI Coach analysis">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -233,7 +236,7 @@ export const AICoachCard: React.FC<AICoachCardProps> = React.memo(({
           </div>
         ) : errorMsg && !analysis ? (
           <div className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 flex items-start gap-3">
-            <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5 text-amber-600" />
+            <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" aria-hidden="true" />
             <div className="text-xs">
               <p className="font-semibold text-sm">Failed to generate AI Coach analysis</p>
               <p className="mt-1">{errorMsg}</p>
@@ -256,7 +259,7 @@ export const AICoachCard: React.FC<AICoachCardProps> = React.memo(({
             <pre className="p-5 rounded-xl bg-stone-900 text-stone-100 font-mono text-sm leading-relaxed whitespace-pre-wrap overflow-x-auto border border-stone-800">
               {analysis.formattedText}
             </pre>
-            <p className="text-xs text-slate-400 italic">
+            <p className="text-xs text-stone-500 dark:text-stone-400 italic">
               Exact format matching specification: YOUR WEEK + RECOMMENDATIONS
             </p>
           </div>
@@ -266,35 +269,35 @@ export const AICoachCard: React.FC<AICoachCardProps> = React.memo(({
             {/* Section 1: YOUR WEEK */}
             <div>
               <div className="flex items-center justify-between mb-3">
-                <h3 className="text-xs font-black uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
-                  YOUR WEEK
+                <h3 className="text-xs font-bold uppercase tracking-wider text-stone-600 dark:text-stone-300">
+                  Your Week
                 </h3>
-                <span className="text-xs font-medium text-slate-400">
+                <span className="text-xs font-medium text-stone-500 dark:text-stone-400 tabular-nums">
                   {analysis.completionRate}% Completion Rate
                 </span>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {/* Task Execution Block */}
-                <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/60">
-                  <div className="flex items-start justify-between">
+                <div className="p-4 rounded-xl bg-stone-50/80 dark:bg-stone-800/50 border border-stone-200/80 dark:border-stone-800">
+                  <div className="flex items-start justify-between gap-3">
                     <div>
-                      <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
-                        You planned <span className="font-bold text-slate-900 dark:text-white">{analysis.plannedTasks}</span> tasks.
+                      <p className="text-sm font-medium text-stone-700 dark:text-stone-300">
+                        You planned <span className="font-bold text-stone-900 dark:text-white tabular-nums">{analysis.plannedTasks}</span> tasks.
                       </p>
-                      <p className="text-sm font-semibold text-emerald-600 dark:text-emerald-400 mt-0.5">
-                        You completed <span className="font-bold">{analysis.completedTasks}</span>.
+                      <p className="text-sm font-semibold text-emerald-700 dark:text-emerald-400 mt-0.5">
+                        You completed <span className="font-bold tabular-nums">{analysis.completedTasks}</span>.
                       </p>
                     </div>
-                    <div className="w-10 h-10 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold text-xs">
+                    <div className="w-10 h-10 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 flex items-center justify-center font-bold text-xs tabular-nums shrink-0">
                       {Math.round((analysis.completedTasks / Math.max(1, analysis.plannedTasks)) * 100)}%
                     </div>
                   </div>
 
                   {/* Progress bar */}
-                  <div className="mt-3 w-full bg-slate-200 dark:bg-slate-700 rounded-full h-2 overflow-hidden">
+                  <div className="mt-3 w-full bg-stone-200/80 dark:bg-stone-700/70 rounded-full h-2 overflow-hidden">
                     <div
-                      className="bg-emerald-500 h-2 rounded-full transition-all duration-500"
+                      className="bg-emerald-600 dark:bg-emerald-500 h-2 rounded-full transition-all duration-500"
                       style={{
                         width: `${Math.min(100, Math.round((analysis.completedTasks / Math.max(1, analysis.plannedTasks)) * 100))}%`,
                       }}
@@ -303,26 +306,26 @@ export const AICoachCard: React.FC<AICoachCardProps> = React.memo(({
                 </div>
 
                 {/* Performance Period & Friction */}
-                <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/60 space-y-3">
+                <div className="p-4 rounded-xl bg-stone-50/80 dark:bg-stone-800/50 border border-stone-200/80 dark:border-stone-800 space-y-3">
                   <div>
-                    <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide">
-                      Your strongest performance period:
+                    <span className="text-[11px] font-semibold text-stone-500 dark:text-stone-400 uppercase tracking-wide">
+                      Strongest performance period
                     </span>
-                    <div className="flex items-center gap-2 mt-0.5">
-                      <Sun className="w-4 h-4 text-amber-500 shrink-0" />
-                      <p className="text-sm font-bold text-slate-900 dark:text-white">
+                    <div className="flex items-center gap-2 mt-1">
+                      <Sun className="w-4 h-4 text-amber-500 shrink-0" aria-hidden="true" />
+                      <p className="text-sm font-semibold text-stone-900 dark:text-white">
                         {analysis.strongestPeriod}
                       </p>
                     </div>
                   </div>
 
-                  <div className="pt-2 border-t border-slate-200/60 dark:border-slate-700/60">
-                    <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide">
-                      You frequently postponed:
+                  <div className="pt-2.5 border-t border-stone-200/60 dark:border-stone-700/60">
+                    <span className="text-[11px] font-semibold text-stone-500 dark:text-stone-400 uppercase tracking-wide">
+                      Frequently postponed
                     </span>
-                    <div className="flex items-center gap-2 mt-0.5">
-                      <Clock className="w-4 h-4 text-rose-500 shrink-0" />
-                      <p className="text-sm font-bold text-rose-600 dark:text-rose-400">
+                    <div className="flex items-center gap-2 mt-1">
+                      <Clock className="w-4 h-4 text-rose-500 dark:text-rose-400 shrink-0" aria-hidden="true" />
+                      <p className="text-sm font-semibold text-rose-600 dark:text-rose-400">
                         {analysis.frequentlyPostponed}
                       </p>
                     </div>
@@ -331,13 +334,13 @@ export const AICoachCard: React.FC<AICoachCardProps> = React.memo(({
               </div>
 
               {/* Study Distribution */}
-              <div className="mt-4 p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/60">
-                <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide block mb-3">
-                  Study distribution:
+              <div className="mt-4 p-4 rounded-xl bg-stone-50/80 dark:bg-stone-800/50 border border-stone-200/80 dark:border-stone-800">
+                <span className="text-[11px] font-semibold text-stone-500 dark:text-stone-400 uppercase tracking-wide block mb-3">
+                  Study distribution
                 </span>
 
                 {/* Progress bar visualizer */}
-                <div className="flex h-2.5 rounded-full overflow-hidden w-full mb-3 bg-slate-200 dark:bg-slate-700">
+                <div className="flex h-2.5 rounded-full overflow-hidden w-full mb-3 bg-stone-200/80 dark:bg-stone-700/70">
                   {analysis.studyDistribution.map((item, idx) => (
                     <div
                       key={idx}
@@ -353,15 +356,15 @@ export const AICoachCard: React.FC<AICoachCardProps> = React.memo(({
                   {analysis.studyDistribution.map((item, idx) => (
                     <div
                       key={idx}
-                      className="p-2.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700/80 flex items-center justify-between shadow-2xs"
+                      className="p-2.5 rounded-lg bg-white dark:bg-stone-900 border border-stone-200/70 dark:border-stone-800 flex items-center justify-between shadow-2xs"
                     >
-                      <div className="flex items-center gap-2">
-                        <span className={`w-2.5 h-2.5 rounded-full ${getSubjectColor(item.subject)}`} />
-                        <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${getSubjectColor(item.subject)}`} aria-hidden="true" />
+                        <span className="text-xs font-semibold text-stone-700 dark:text-stone-300 truncate">
                           {item.subject}
                         </span>
                       </div>
-                      <span className={`text-xs font-extrabold ${getSubjectTextColor(item.subject)}`}>
+                      <span className={`text-xs font-bold tabular-nums shrink-0 ml-1 ${getSubjectTextColor(item.subject)}`}>
                         {item.percentage}%
                       </span>
                     </div>
@@ -371,7 +374,7 @@ export const AICoachCard: React.FC<AICoachCardProps> = React.memo(({
             </div>
 
             {/* Section 2: RECOMMENDATIONS */}
-            <div className="pt-4 border-t border-slate-100 dark:border-slate-800">
+            <div className="pt-4 border-t border-stone-100 dark:border-stone-800">
               <div className="flex items-center gap-2 mb-3">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
                   Recommendations
@@ -383,7 +386,7 @@ export const AICoachCard: React.FC<AICoachCardProps> = React.memo(({
                 {analysis.recommendations.map((rec, idx) => (
                   <div
                     key={idx}
-                    className="p-3.5 rounded-xl bg-stone-50 dark:bg-stone-800/50 border border-stone-200/80 dark:border-stone-800 flex items-start gap-3 transition-colors hover:border-emerald-300 dark:hover:border-emerald-800"
+                    className="p-3.5 rounded-xl bg-stone-50/80 dark:bg-stone-800/50 border border-stone-200/80 dark:border-stone-800 flex items-start gap-3 transition-colors hover:border-emerald-300 dark:hover:border-emerald-800"
                   >
                     <div className="w-6 h-6 rounded-full bg-emerald-600 text-white font-bold text-xs flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
                       {idx + 1}
@@ -401,7 +404,7 @@ export const AICoachCard: React.FC<AICoachCardProps> = React.memo(({
             {/* Coach's Motivation Note */}
             {analysis.coachNote && (
               <div className="p-3.5 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-900/40 flex items-start gap-2.5">
-                <Sparkles className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                <Sparkles className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
                 <p className="text-xs text-emerald-950 dark:text-emerald-200 leading-relaxed italic">
                   &ldquo;{analysis.coachNote}&rdquo;
                 </p>
@@ -410,7 +413,7 @@ export const AICoachCard: React.FC<AICoachCardProps> = React.memo(({
 
             {/* Fallback Notice (if running on rule engine) */}
             {analysis.fallbackReason && (
-              <div className="text-[11px] text-stone-400 dark:text-stone-500 flex items-center justify-between pt-1 border-t border-stone-100 dark:border-stone-800">
+              <div className="text-[11px] text-stone-500 dark:text-stone-400 flex items-center justify-between pt-2 border-t border-stone-100 dark:border-stone-800">
                 <span>{analysis.fallbackReason}</span>
                 <button
                   type="button"

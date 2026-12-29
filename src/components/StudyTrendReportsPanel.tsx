@@ -88,10 +88,10 @@ export const StudyTrendReportsPanel: React.FC<StudyTrendReportsPanelProps> = Rea
       className="space-y-5"
     >
       {/* Header Row + Copy Summary */}
-      <div className="bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 rounded-2xl p-4 sm:p-5 shadow-2xs space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-stone-100 dark:border-stone-800">
+      <div className="bg-white dark:bg-stone-900 border border-stone-200/90 dark:border-stone-800 rounded-2xl p-5 sm:p-6 shadow-xs space-y-5 transition-colors">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-stone-100 dark:border-stone-800">
           <div>
-            <h2 className="text-base sm:text-lg font-bold tracking-tight text-stone-900 dark:text-stone-100">
+            <h2 className="text-base sm:text-lg font-semibold tracking-tight text-stone-900 dark:text-stone-100">
               {report.period === 'monthly' ? 'Monthly Study Trend Report' : 'Goal-vs-Actual & Subject Share'}
             </h2>
             <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5 tabular-nums">
@@ -101,7 +101,8 @@ export const StudyTrendReportsPanel: React.FC<StudyTrendReportsPanelProps> = Rea
           <button
             type="button"
             onClick={() => void handleCopy()}
-            className="min-h-[40px] sm:min-h-[34px] inline-flex items-center justify-center gap-1.5 px-3.5 rounded-xl text-xs font-semibold bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 cursor-pointer whitespace-nowrap shrink-0"
+            aria-live="polite"
+            className="min-h-[38px] sm:min-h-[34px] inline-flex items-center justify-center gap-1.5 px-3.5 rounded-xl text-xs font-semibold bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 transition-all duration-150 ease-out active:scale-95 cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60"
           >
             {copied ? (
               <>
@@ -118,9 +119,9 @@ export const StudyTrendReportsPanel: React.FC<StudyTrendReportsPanelProps> = Rea
         </div>
 
         {/* Clean 4-Metric Strip with Hairline Separators */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="space-y-1">
-            <span className="text-xs font-medium text-stone-500 dark:text-stone-400">Total Focus</span>
+        <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-stone-100 dark:divide-stone-800/80">
+          <div className="space-y-1 py-2 pr-4 lg:py-0 lg:pr-5">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">Total Focus</span>
             <div className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-stone-900 dark:text-stone-100">
               {formatHoursMinutes(report.totalActualMinutes)}
             </div>
@@ -132,8 +133,8 @@ export const StudyTrendReportsPanel: React.FC<StudyTrendReportsPanelProps> = Rea
             </div>
           </div>
 
-          <div className="space-y-1">
-            <span className="text-xs font-medium text-stone-500 dark:text-stone-400 inline-flex items-center gap-1">
+          <div className="space-y-1 py-2 pl-4 lg:py-0 lg:px-5">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400 inline-flex items-center gap-1">
               <Target className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
               Goal Hit Rate
             </span>
@@ -148,8 +149,8 @@ export const StudyTrendReportsPanel: React.FC<StudyTrendReportsPanelProps> = Rea
             </div>
           </div>
 
-          <div className="space-y-1">
-            <span className="text-xs font-medium text-stone-500 dark:text-stone-400 inline-flex items-center gap-1">
+          <div className="space-y-1 py-2 pr-4 lg:py-0 lg:px-5">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400 inline-flex items-center gap-1">
               <Flame className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" aria-hidden="true" />
               Goal Streak
             </span>
@@ -161,8 +162,8 @@ export const StudyTrendReportsPanel: React.FC<StudyTrendReportsPanelProps> = Rea
             </span>
           </div>
 
-          <div className="space-y-1">
-            <span className="text-xs font-medium text-stone-500 dark:text-stone-400">Task Completion</span>
+          <div className="space-y-1 py-2 pl-4 lg:py-0 lg:pl-5">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">Task Completion</span>
             <div className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-stone-900 dark:text-stone-100">
               {report.completionRate}%
             </div>
@@ -179,22 +180,41 @@ export const StudyTrendReportsPanel: React.FC<StudyTrendReportsPanelProps> = Rea
       {/* Charts Grid: Goal vs Actual Hours + Subject Share */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Goal vs Actual Study Hours */}
-        <div className="lg:col-span-7 bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 rounded-2xl p-4 sm:p-5 shadow-2xs space-y-3">
-          <div className="flex items-center justify-between gap-2 flex-wrap">
+        <div className="lg:col-span-7 bg-white dark:bg-stone-900 border border-stone-200/90 dark:border-stone-800 rounded-2xl p-5 sm:p-6 shadow-xs space-y-3.5 transition-colors">
+          <div className="flex items-start justify-between gap-2 flex-wrap">
             <div>
-              <h3 className="text-sm font-bold text-stone-900 dark:text-stone-100">
+              <h3 className="text-sm font-semibold text-stone-900 dark:text-stone-100">
                 Goal vs Actual Study Hours
               </h3>
-              <p className="text-xs text-stone-500 dark:text-stone-400">
-                Emerald bars hit the daily study goal; dashed line shows each day&apos;s target.
+              <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
+                Daily logged hours compared against each day&apos;s target.
               </p>
             </div>
-            <span className="text-xs font-mono tabular-nums text-stone-600 dark:text-stone-400">
+            <span className="text-xs font-mono tabular-nums text-stone-600 dark:text-stone-400 shrink-0">
               Avg {formatHoursMinutes(report.avgDailyMinutes)}/d
             </span>
           </div>
 
-          <div className="w-full h-60 sm:h-64">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-stone-500 dark:text-stone-400">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-xs bg-emerald-600 inline-block" aria-hidden="true" />
+              <span>Goal met</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-xs bg-sky-600 inline-block" aria-hidden="true" />
+              <span>Below goal</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-3 h-0 border-t-2 border-dashed border-amber-600 inline-block" aria-hidden="true" />
+              <span>Daily target</span>
+            </span>
+          </div>
+
+          <div
+            className="w-full h-60 sm:h-64"
+            role="img"
+            aria-label={`Goal vs actual study hours for ${report.label}. Total focus ${formatHoursMinutes(report.totalActualMinutes)}, goal hit rate ${report.goalHitRate}%.`}
+          >
             <ResponsiveContainer width="100%" height="100%">
               <ComposedChart data={chartData} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#a8a29e" strokeOpacity={0.25} />
@@ -214,12 +234,13 @@ export const StudyTrendReportsPanel: React.FC<StudyTrendReportsPanelProps> = Rea
                   unit="h"
                 />
                 <Tooltip
+                  cursor={{ fill: 'rgba(120, 113, 108, 0.08)' }}
                   content={({ active, payload }) => {
                     if (!active || !payload?.length) return null;
                     const d = payload[0].payload;
                     return (
                       <div className="bg-stone-900 text-white rounded-xl p-3 shadow-lg text-xs space-y-1 border border-stone-700 font-mono tabular-nums">
-                        <div className="font-sans font-bold text-stone-100">{d.fullLabel}</div>
+                        <div className="font-sans font-semibold text-stone-100">{d.fullLabel}</div>
                         <div className="text-emerald-400">Actual: {d.actualFormatted}</div>
                         <div className="text-stone-300">Goal: {d.goalFormatted}</div>
                         <div className={d.goalMet ? 'text-emerald-300 font-sans' : 'text-amber-300 font-sans'}>
@@ -243,8 +264,8 @@ export const StudyTrendReportsPanel: React.FC<StudyTrendReportsPanelProps> = Rea
                   {chartData.map((entry, idx) => (
                     <Cell
                       key={`bar-${entry.date}-${idx}`}
-                      fill={entry.isFuture ? '#d6d3d1' : entry.goalMet ? '#059669' : '#0284c7'}
-                      fillOpacity={entry.isFuture ? 0.35 : 0.9}
+                      fill={entry.isFuture ? '#a8a29e' : entry.goalMet ? '#059669' : '#0284c7'}
+                      fillOpacity={entry.isFuture ? 0.25 : 0.9}
                     />
                   ))}
                 </Bar>
@@ -263,7 +284,7 @@ export const StudyTrendReportsPanel: React.FC<StudyTrendReportsPanelProps> = Rea
 
           {/* Weekly Rollup inside Monthly Report for quick scanning on mobile */}
           {report.period === 'monthly' && report.weekBuckets.length > 0 && (
-            <div className="pt-3 border-t border-stone-100 dark:border-stone-800 grid grid-cols-2 sm:grid-cols-5 gap-2">
+            <div className="pt-4 border-t border-stone-100 dark:border-stone-800 grid grid-cols-2 sm:grid-cols-5 gap-3">
               {report.weekBuckets.map((wk) => (
                 <div key={wk.label} className="text-xs font-mono tabular-nums space-y-0.5">
                   <div className="font-sans font-semibold text-stone-500 dark:text-stone-400">{wk.label}</div>
@@ -278,30 +299,34 @@ export const StudyTrendReportsPanel: React.FC<StudyTrendReportsPanelProps> = Rea
         </div>
 
         {/* Subject Share Chart & Breakdown */}
-        <div className="lg:col-span-5 bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 rounded-2xl p-4 sm:p-5 shadow-2xs space-y-3">
+        <div className="lg:col-span-5 bg-white dark:bg-stone-900 border border-stone-200/90 dark:border-stone-800 rounded-2xl p-5 sm:p-6 shadow-xs space-y-3.5 transition-colors">
           <div>
-            <h3 className="text-sm font-bold text-stone-900 dark:text-stone-100">
+            <h3 className="text-sm font-semibold text-stone-900 dark:text-stone-100">
               Subject Share
             </h3>
-            <p className="text-xs text-stone-500 dark:text-stone-400">
+            <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
               Share of total logged focus time across subjects and categories.
             </p>
           </div>
 
           {subjectChartData.length === 0 ? (
-            <div className="py-10 text-center text-xs text-stone-500 dark:text-stone-400">
+            <div className="py-12 rounded-xl border border-dashed border-stone-200 dark:border-stone-800 bg-stone-50/50 dark:bg-stone-950/30 text-center text-xs text-stone-500 dark:text-stone-400">
               No focus sessions logged in this {report.period === 'monthly' ? 'month' : 'week'} yet.
             </div>
           ) : (
             <>
-              <div className="w-full h-44">
+              <div
+                className="w-full h-44"
+                role="img"
+                aria-label={`Subject focus time breakdown for ${report.label}. Top subject: ${subjectChartData[0]?.fullSubject ?? 'none'}.`}
+              >
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart
                     data={subjectChartData}
                     layout="vertical"
                     margin={{ top: 2, right: 16, left: 4, bottom: 2 }}
                   >
-                    <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#a8a29e" strokeOpacity={0.2} />
+                    <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#a8a29e" strokeOpacity={0.25} />
                     <XAxis type="number" fontSize={11} stroke="#78716c" unit="h" tickLine={false} axisLine={false} />
                     <YAxis
                       type="category"

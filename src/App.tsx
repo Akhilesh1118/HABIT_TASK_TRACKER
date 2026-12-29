@@ -1653,6 +1653,7 @@ export default function App() {
             onToggleActive={handleToggleHabitActive}
             onDeleteHabit={handleDeleteHabit}
             todayDate={todayDate}
+            onHabitsChanged={triggerRefresh}
           />
         )}
 

@@ -74,11 +74,21 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
         setDeleteConfirmId(null);
       }
     };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsOpen(false);
+        setIsAdding(false);
+        setEditingId(null);
+        setDeleteConfirmId(null);
+      }
+    };
     if (isOpen) {
       document.addEventListener('mousedown', handleClickOutside);
+      window.addEventListener('keydown', handleKeyDown);
     }
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
+      window.removeEventListener('keydown', handleKeyDown);
     };
   }, [isOpen]);
 
@@ -188,8 +198,10 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
       <button
         type="button"
         id={`${id}-trigger`}
+        aria-expanded={isOpen}
+        aria-haspopup="listbox"
         onClick={() => setIsOpen(!isOpen)}
-        className="w-full px-3 py-2 rounded-xl border border-stone-300 dark:border-stone-700 focus:outline-none focus:ring-2 focus:ring-stone-900 dark:focus:ring-emerald-500 text-sm bg-white dark:bg-stone-850 flex items-center justify-between text-left transition-colors hover:border-stone-400 dark:hover:border-stone-600 cursor-pointer"
+        className="w-full px-3 py-2 rounded-xl border border-stone-300 dark:border-stone-700 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm bg-white dark:bg-stone-850 flex items-center justify-between text-left transition-colors hover:border-stone-400 dark:hover:border-stone-600 cursor-pointer"
       >
         <span className="flex items-center space-x-2 truncate">
           <span className="text-base shrink-0">{selectedItem.icon}</span>
@@ -205,7 +217,7 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
           className="absolute z-50 mt-1.5 w-full min-w-[270px] bg-white dark:bg-stone-900 rounded-xl shadow-xl border border-stone-200 dark:border-stone-800 py-1 text-sm animate-in fade-in zoom-in-95 duration-150 overflow-hidden"
         >
           {/* Header with Quick Info and Add Button */}
-          <div className="px-3 py-2 border-b border-stone-100 dark:border-stone-800 flex items-center justify-between bg-stone-50/80 dark:bg-stone-850">
+          <div className="px-3 py-2 border-b border-stone-100 dark:border-stone-800 flex items-center justify-between bg-stone-50/80 dark:bg-stone-800/60">
             <span className="text-[11px] font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400">
               Select or Manage Category
             </span>
@@ -217,7 +229,7 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
                 className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md text-xs font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition-colors cursor-pointer"
                 title="Add a new category"
               >
-                <Plus className="w-3 h-3" />
+                <Plus className="w-3 h-3" aria-hidden="true" />
                 <span>Add</span>
               </button>
             )}
@@ -225,7 +237,7 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
 
           {/* Inline Add Category Form */}
           {isAdding && (
-            <div className="p-3 bg-stone-50 dark:bg-stone-850 border-b border-stone-200 dark:border-stone-800 space-y-2.5">
+            <div className="p-3 bg-stone-50 dark:bg-stone-800/60 border-b border-stone-200 dark:border-stone-800 space-y-2.5">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-stone-800 dark:text-stone-200 flex items-center gap-1">
                   <Sparkles className="w-3.5 h-3.5 text-amber-500" />
@@ -388,7 +400,7 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
                   className={`group flex items-center justify-between px-3 py-2 cursor-pointer transition-colors ${
                     isSelected
                       ? 'bg-stone-100 dark:bg-stone-800 font-bold text-stone-900 dark:text-stone-100'
-                      : 'hover:bg-stone-50 dark:hover:bg-stone-850 text-stone-700 dark:text-stone-300'
+                      : 'hover:bg-stone-50 dark:hover:bg-stone-800/50 text-stone-700 dark:text-stone-300'
                   }`}
                 >
                   <div className="flex items-center space-x-2 truncate">
@@ -427,15 +439,15 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
 
           {/* Bottom "+ Add New Category" button (exactly requested by user) */}
           {!isAdding && (
-            <div className="p-2 border-t border-stone-100 dark:border-stone-800 bg-stone-50/50 dark:bg-stone-850">
+            <div className="p-2 border-t border-stone-100 dark:border-stone-800 bg-stone-50/50 dark:bg-stone-800/50">
               <button
                 type="button"
                 id={`${id}-bottom-add-btn`}
                 onClick={handleStartAdd}
-                className="w-full py-2 px-3 border border-dashed border-stone-300 dark:border-stone-700 hover:border-stone-400 dark:hover:border-stone-600 hover:bg-white dark:hover:bg-stone-800 text-stone-700 dark:text-stone-300 font-bold text-xs rounded-xl flex items-center justify-center space-x-1.5 transition-colors cursor-pointer"
+                className="w-full py-2 px-3 border border-dashed border-stone-300 dark:border-stone-700 hover:border-stone-400 dark:hover:border-stone-600 hover:bg-white dark:hover:bg-stone-800 text-stone-700 dark:text-stone-300 font-semibold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
               >
-                <Plus className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                <span>+ Add New Category</span>
+                <Plus className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                <span>Add New Category</span>
               </button>
             </div>
           )}

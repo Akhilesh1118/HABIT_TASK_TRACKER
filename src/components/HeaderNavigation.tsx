@@ -211,14 +211,15 @@ export function buildHeaderNavItems({
           : undefined,
       badgeVariant: 'purple',
       tone: 'purple',
-      renderIcon: (ctx) =>
-        ctx === 'tools' ? (
-          <Brain className="w-4 h-4 text-purple-500 shrink-0" />
-        ) : (
-          <span className="text-sm leading-none" aria-hidden="true">
-            🧠
-          </span>
-        ),
+      renderIcon: (ctx) => (
+        <Brain
+          className={
+            ctx === 'strip'
+              ? 'w-3.5 h-3.5 text-purple-600 dark:text-purple-400 shrink-0'
+              : 'w-4 h-4 text-purple-600 dark:text-purple-400 shrink-0'
+          }
+        />
+      ),
       onSelect: onOpenRevisionModal,
     });
   }
@@ -403,7 +404,7 @@ export const HeaderNavigation: React.FC<HeaderNavigationProps> = React.memo(
       return (
         <nav
           aria-label="Primary Navigation"
-          className="hidden md:flex items-center p-1 bg-stone-100 dark:bg-stone-900 border border-stone-200/60 dark:border-stone-800 rounded-xl text-xs font-semibold shrink-0"
+          className="hidden md:flex items-center p-1 bg-stone-100/80 dark:bg-stone-900/80 border border-stone-200/60 dark:border-stone-800/80 rounded-xl text-xs font-semibold shrink-0"
         >
           {primaryItems.map((item) => {
             const activeClass =
@@ -421,7 +422,7 @@ export const HeaderNavigation: React.FC<HeaderNavigationProps> = React.memo(
                 className={`flex items-center space-x-1.5 px-2.5 lg:px-3 py-1.5 rounded-lg transition-all duration-150 ease-out active:scale-95 cursor-pointer whitespace-nowrap shrink-0 ${
                   item.isActive
                     ? activeClass
-                    : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-white'
+                    : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
                 }`}
                 title={item.title}
               >
@@ -445,7 +446,7 @@ export const HeaderNavigation: React.FC<HeaderNavigationProps> = React.memo(
 
       return (
         <>
-          <div className="px-2.5 pt-1 pb-0.5 text-[10px] font-bold uppercase tracking-wider text-stone-400 dark:text-stone-500">
+          <div className="px-2.5 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-stone-400 dark:text-stone-500">
             Study &amp; Habits
           </div>
 
@@ -456,14 +457,14 @@ export const HeaderNavigation: React.FC<HeaderNavigationProps> = React.memo(
               role="menuitem"
               type="button"
               onClick={() => handlePress(item)}
-              className="w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 flex items-center justify-between cursor-pointer transition-all duration-150 ease-out active:scale-95"
+              className="w-full text-left px-2.5 py-2 rounded-xl text-xs font-medium text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 flex items-center justify-between cursor-pointer transition-all duration-150 ease-out active:scale-95"
             >
               <div className="flex items-center space-x-2.5">
                 {item.renderIcon('tools')}
                 <span>{item.label}</span>
               </div>
               {item.badgeText && (
-                <span className="font-mono text-[11px] font-bold tabular-nums text-purple-700 dark:text-purple-300">
+                <span className="font-mono text-[11px] font-semibold tabular-nums text-purple-700 dark:text-purple-300">
                   {item.badgeText} due
                 </span>
               )}
@@ -473,7 +474,7 @@ export const HeaderNavigation: React.FC<HeaderNavigationProps> = React.memo(
           {insightItems.length > 0 && (
             <>
               <div className="my-1 border-t border-stone-100 dark:border-stone-800" />
-              <div className="px-2.5 pt-1 pb-0.5 text-[10px] font-bold uppercase tracking-wider text-stone-400 dark:text-stone-500">
+              <div className="px-2.5 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-stone-400 dark:text-stone-500">
                 Insights &amp; Feedback
               </div>
               {insightItems.map((item) => (
@@ -483,7 +484,7 @@ export const HeaderNavigation: React.FC<HeaderNavigationProps> = React.memo(
                   role="menuitem"
                   type="button"
                   onClick={() => handlePress(item)}
-                  className="w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 flex items-center space-x-2.5 cursor-pointer transition-all duration-150 ease-out active:scale-95"
+                  className="w-full text-left px-2.5 py-2 rounded-xl text-xs font-medium text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 flex items-center space-x-2.5 cursor-pointer transition-all duration-150 ease-out active:scale-95"
                 >
                   {item.renderIcon('tools')}
                   <span>{item.label}</span>
@@ -500,25 +501,19 @@ export const HeaderNavigation: React.FC<HeaderNavigationProps> = React.memo(
         <nav
           id="mobile-navigation-strip"
           aria-label="Horizontal Navigation Bar"
-          className="flex items-center gap-2 px-3 pr-8 py-1.5 overflow-x-auto whitespace-nowrap scrollbar-none select-none touch-pan-x overscroll-x-contain motion-safe:scroll-smooth text-xs font-semibold [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className="flex items-center gap-1.5 px-3 pr-8 py-1.5 overflow-x-auto whitespace-nowrap scrollbar-none select-none touch-pan-x overscroll-x-contain motion-safe:scroll-smooth text-xs font-semibold [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           {items.map((item) => {
             const isPrimary = item.group === 'primary';
             let pillClasses =
-              'bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-300 border border-stone-200/80 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-750';
+              'bg-white/90 dark:bg-stone-800/80 text-stone-700 dark:text-stone-300 border border-stone-200/70 dark:border-stone-700/70 hover:bg-stone-100 dark:hover:bg-stone-800';
 
             if (item.isActive && item.key === 'today') {
               pillClasses =
-                'bg-emerald-600 text-white shadow-xs border border-emerald-500 ring-2 ring-emerald-500/20';
+                'bg-emerald-600 text-white shadow-xs border border-emerald-600';
             } else if (item.isActive) {
               pillClasses =
-                'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-950 shadow-xs ring-2 ring-stone-900/20 dark:ring-stone-100/20';
-            } else if (item.key === 'revisions') {
-              pillClasses =
-                'bg-purple-50 dark:bg-purple-950/40 text-purple-900 dark:text-purple-200 border border-purple-200/90 dark:border-purple-800/80 hover:bg-purple-100 dark:hover:bg-purple-900/60';
-            } else if (item.key === 'ai-coach') {
-              pillClasses =
-                'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-900 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800/70 hover:bg-indigo-100 dark:hover:bg-indigo-900/50';
+                'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-950 shadow-xs border border-stone-900 dark:border-stone-100';
             }
 
             return (
@@ -529,7 +524,7 @@ export const HeaderNavigation: React.FC<HeaderNavigationProps> = React.memo(
                 onClick={() => handlePress(item)}
                 aria-current={item.isActive ? 'page' : undefined}
                 className={`min-h-[40px] ${
-                  isPrimary || item.key === 'revisions' ? 'px-3.5 font-bold' : 'px-3 font-medium'
+                  isPrimary || item.key === 'revisions' ? 'px-3.5 font-semibold' : 'px-3 font-medium'
                 } py-2 rounded-xl shrink-0 transition-all duration-150 ease-out flex items-center space-x-1.5 cursor-pointer text-xs active:scale-95 ${pillClasses}`}
                 title={item.title}
               >
@@ -537,17 +532,17 @@ export const HeaderNavigation: React.FC<HeaderNavigationProps> = React.memo(
                 <span>{item.stripLabel}</span>
                 {item.badgeText && item.badgeVariant === 'emerald' && (
                   <span
-                    className={`font-mono text-[10.5px] px-1.5 py-0.5 rounded-md font-bold ${
+                    className={`font-mono text-[10.5px] px-1.5 py-0.5 rounded-md font-bold tabular-nums ${
                       item.isActive
                         ? 'bg-emerald-500/20 text-emerald-300 dark:text-emerald-700'
-                        : 'bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300'
+                        : 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300'
                     }`}
                   >
                     {item.badgeText}
                   </span>
                 )}
                 {item.badgeText && item.badgeVariant === 'purple' && (
-                  <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-purple-200 dark:bg-purple-900 text-purple-900 dark:text-purple-200 font-extrabold">
+                  <span className="font-mono px-1.5 py-0.5 rounded-md text-[10px] bg-purple-100 dark:bg-purple-950/80 text-purple-800 dark:text-purple-300 font-bold tabular-nums">
                     {item.badgeText}
                   </span>
                 )}
@@ -566,26 +561,13 @@ export const HeaderNavigation: React.FC<HeaderNavigationProps> = React.memo(
     return (
       <nav aria-label="Mobile Navigation Menu" className="grid grid-cols-2 gap-2 text-xs font-semibold">
         {drawerGridItems.map((item) => {
-          let cardClasses =
-            'bg-stone-50 dark:bg-stone-900 border-stone-200 dark:border-stone-800 text-stone-800 dark:text-stone-200';
-          let subtitleClasses = 'text-stone-500 dark:text-stone-400';
+          const cardClasses = item.isActive
+            ? 'bg-emerald-50/90 dark:bg-emerald-950/40 border-emerald-300/90 dark:border-emerald-800/80 text-emerald-950 dark:text-emerald-200'
+            : 'bg-stone-50/90 dark:bg-stone-900/90 border-stone-200/80 dark:border-stone-800 text-stone-800 dark:text-stone-200 hover:bg-stone-100/90 dark:hover:bg-stone-800/70';
 
-          if (item.isActive) {
-            cardClasses =
-              'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800 text-emerald-950 dark:text-emerald-200 shadow-xs';
-          } else if (item.tone === 'purple') {
-            cardClasses =
-              'border-purple-200 dark:border-purple-900/60 bg-purple-50/60 dark:bg-purple-950/30 text-purple-950 dark:text-purple-200';
-            subtitleClasses = 'text-purple-700 dark:text-purple-400';
-          } else if (item.tone === 'amber') {
-            cardClasses =
-              'border-amber-200 dark:border-amber-900/60 bg-amber-50/60 dark:bg-amber-950/30 text-amber-950 dark:text-amber-200';
-            subtitleClasses = 'text-amber-700 dark:text-amber-400';
-          } else if (item.tone === 'indigo') {
-            cardClasses =
-              'border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/60 dark:bg-indigo-950/30 text-indigo-950 dark:text-indigo-200';
-            subtitleClasses = 'text-indigo-700 dark:text-indigo-400';
-          }
+          const subtitleClasses = item.isActive
+            ? 'text-emerald-700/80 dark:text-emerald-400/80'
+            : 'text-stone-500 dark:text-stone-400';
 
           return (
             <button
@@ -600,12 +582,12 @@ export const HeaderNavigation: React.FC<HeaderNavigationProps> = React.memo(
                 {item.renderIcon('drawer')}
                 {item.isActive && <span className="w-2 h-2 rounded-full bg-emerald-500" />}
                 {!item.isActive && item.badgeText && item.badgeVariant === 'emerald' && (
-                  <span className="text-[10px] font-mono font-bold bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 px-1.5 py-0.2 rounded">
+                  <span className="text-[10px] font-mono font-bold tabular-nums bg-emerald-100/90 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 px-1.5 py-0.5 rounded-md">
                     {item.badgeText}
                   </span>
                 )}
                 {!item.isActive && item.badgeText && item.badgeVariant === 'purple' && (
-                  <span className="text-[10px] font-mono font-bold bg-purple-200 dark:bg-purple-900 text-purple-900 dark:text-purple-200 px-1.5 py-0.2 rounded-full">
+                  <span className="text-[10px] font-mono font-bold tabular-nums bg-purple-100 dark:bg-purple-950/80 text-purple-800 dark:text-purple-300 px-1.5 py-0.5 rounded-md">
                     {item.badgeText}
                   </span>
                 )}
